@@ -199,7 +199,7 @@ def plan(vault: Path, source: Path, allow=(), block=(), limit=10, outputs=(), ra
     denied = [checked(local_path(vault, p)) for p in block]
     latest = receipts(vault)
     batch, skipped, failed, blocked = [], [], [], []
-    raw_index = None
+    raw_index, unreadable = None, []
     for item in scope["candidates"]:
         path = checked(local_path(vault, item["source_path"]))
         if (not any(path.is_relative_to(p) for p in allowed)
@@ -220,7 +220,15 @@ def plan(vault: Path, source: Path, allow=(), block=(), limit=10, outputs=(), ra
                     index = {}
                     for capture in sorted(raw_root.rglob("*.md")):
                         checked(capture)
-                        meta = raw_metadata(capture)
+                        try:
+                            meta = raw_metadata(capture)
+                        except (yaml.YAMLError, ValueError) as exc:
+                            # raw/ is immutable, so the user cannot repair this note. One
+                            # unreadable header must not block every source: it is named
+                            # in the report and never matched as a reusable capture.
+                            unreadable.append({"raw_path": identity(vault, capture),
+                                               "error": " ".join(str(exc).split())[:200]})
+                            continue
                         if isinstance(meta, dict) and meta.get("type") == "source":
                             index[(meta.get("source_path"), meta.get("source_file_hash"))] = (
                                 identity(vault, capture))
@@ -230,7 +238,7 @@ def plan(vault: Path, source: Path, allow=(), block=(), limit=10, outputs=(), ra
         except (OSError, ValueError, yaml.YAMLError) as exc:
             failed.append({**item, "error": str(exc)})
     return {**scope, "batch": batch[:limit], "remaining": len(batch), "skipped": skipped,
-            "failed": failed, "blocked": blocked}
+            "failed": failed, "blocked": blocked, "unreadable_captures": unreadable}
 
 
 def log_header(day: str) -> str:

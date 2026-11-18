@@ -322,14 +322,34 @@ def test_reverting_to_an_older_version_is_not_mistaken_for_current_completion(va
     assert next_batch(vault)["skipped"] == []
 
 
-def test_bad_raw_metadata_never_leaves_a_partially_loaded_capture_index(vault):
-    for name in ("a.md", "b.md"):
-        path = source(vault, name)
-        capture(vault, path, name)
+def test_unreadable_raw_header_is_reported_and_does_not_block_the_batch(vault):
+    # raw/ is immutable, so a note with a broken header cannot be repaired by the user.
+    # It must be named in the report, and every readable capture must still be indexed:
+    # the index is complete for readable captures, never partial.
+    paths = {name: source(vault, name) for name in ("a.md", "b.md")}
+    raws = {name: capture(vault, path, name) for name, path in paths.items()}
     (vault / "raw" / "0-bad.md").write_text("---\ntype: [\n---\n", encoding="utf-8")
     result = next_batch(vault)
-    assert result["batch"] == []
-    assert len(result["failed"]) == 2
+    assert result["failed"] == []
+    assert [item["raw_path"] for item in result["batch"]] == [raws["a.md"], raws["b.md"]]
+    assert [item["raw_path"] for item in result["unreadable_captures"]] == ["raw/0-bad.md"]
+    assert result["unreadable_captures"][0]["error"]
+
+
+def test_unreadable_raw_header_is_never_matched_as_a_reusable_capture(vault):
+    path = source(vault)
+    (vault / "raw" / "capture.md").write_text(
+        "---\ntype: source\nsource: Mail (work) - \"Notes: x\" more\nsource_path: "
+        + json.dumps(batch.identity(vault, path)) + "\nsource_file_hash: " + batch.digest(path)
+        + "\n---\n\nA retained source.\n", encoding="utf-8")
+    result = next_batch(vault)
+    assert [item["raw_path"] for item in result["batch"]] == [None]
+    assert [item["raw_path"] for item in result["unreadable_captures"]] == ["raw/capture.md"]
+
+
+def test_readable_vault_reports_no_unreadable_captures(vault):
+    capture(vault, source(vault))
+    assert next_batch(vault)["unreadable_captures"] == []
 
 
 def test_unreadable_subtree_is_reported_instead_of_silently_omitted(vault, monkeypatch):
