@@ -29,6 +29,9 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.delenv("OBSIDIAN_VAULT_PATH", raising=False)
     # A CODEX_HOME from the developer's shell would point setup at their real Codex config.
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    # Running the suite inside Claude Code would tag every `add --agent claude`
+    # with the developer's own session (#398). Tests that want one set it.
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     monkeypatch.chdir(tmp_path)
     return home, folder
 
@@ -163,6 +166,63 @@ def hook_context(agent, event="SessionStart", session="s1"):
     if agent == "cursor":
         return data.get("additional_context", "")
     return data["hookSpecificOutput"]["additionalContext"]
+
+
+def test_sibling_claude_sessions_see_each_others_jobs(sandbox, monkeypatch):
+    """#398: records() hid every line from the reader's own agent, so one Claude
+    Code session never saw what another had just done. A line now carries its
+    writer session, read from CLAUDE_CODE_SESSION_ID, and only that session
+    skips it."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-a")
+    add(text="session A shipped the fix")
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+
+    assert "session A shipped the fix" in hook_context("claude", session="session-b")
+
+
+def test_a_session_never_sees_its_own_job_echoed(sandbox, monkeypatch):
+    """Guard for the change above: the writing session still skips its own line."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-a")
+    add(text="session A shipped the fix")
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+
+    assert "session A shipped the fix" not in hook_context("claude", session="session-a")
+
+
+def test_same_agent_job_without_a_writer_stays_hidden(sandbox, monkeypatch):
+    """A line with no known writer (logged before this change, or from a host
+    with no session id) keeps the old rule, so no session sees its own job
+    echoed back and old history does not flood a new session."""
+    add(text="no session known")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-a")
+    add(agent="codex", text="codex job")
+
+    context = hook_context("claude", session="session-b")
+    assert "no session known" not in context
+    assert "codex job" in context
+
+
+def test_manual_and_plain_reads_keep_hiding_same_agent_jobs(sandbox, monkeypatch):
+    """Only a named session can tell its own jobs from a sibling's. The manual
+    read on the shared default cursor, and plain show, keep hiding them."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "session-a")
+    add(text="session A job")
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+
+    assert "session A job" not in run("show", "--agent", "claude", "--new").stdout
+    assert "session A job" not in run("show", "--agent", "claude").stdout
+    assert "session A job" in run("digest").stdout
+
+
+def test_add_session_flag_names_the_writer_for_other_hosts(sandbox):
+    """Hosts without CLAUDE_CODE_SESSION_ID pass --session; the raw id is
+    never stored, only its hash."""
+    run("add", "--agent", "codex", "--area", "side", "--did", "codex job one",
+        "--where", "a.py", "--session", "thread-1")
+    assert "codex job one" in hook_context("codex", session="thread-2")
+    assert "codex job one" not in hook_context("codex", session="thread-1")
+    stored = "".join(p.read_text(encoding="utf-8") for p in (sandbox[1] / ".crew-writers").glob("*.json"))
+    assert "thread-1" not in stored
 
 
 def test_new_read_keeps_jobs_when_lessons_would_fill_the_window(sandbox):
