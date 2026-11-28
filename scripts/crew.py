@@ -43,6 +43,10 @@ LESSON_COLUMNS = "| ID | Date | From | For | Kind | Status | Text | Evidence |\n
 # both; Codex is lower because short log fields tokenize densely.
 HOST_CAP = 10_000
 HOOK_BUDGET = {"claude": 9_000, "cursor": 9_000, "grokbot": 9_000, "codex": 5_000}
+# Which session wrote each job line, one file per log day (#398). It lets one
+# Claude Code session see jobs that a sibling session of the same agent logged.
+# Values are session_key() hashes, never raw session ids.
+WRITERS = ".crew-writers"
 
 
 def clean(value: str, limit: int = 600, *, delimiters: bool = False) -> str:
@@ -182,13 +186,38 @@ def preamble(kind: str, day: str) -> str:
     )
 
 
+def session_key(agent: str, session: str) -> str:
+    """One reader or writer: an agent plus the host session it runs in."""
+    return hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
+
+
+def writer_session(args) -> str | None:
+    """The session that runs `add`, or None when it cannot be known.
+
+    --session wins. Claude Code exports CLAUDE_CODE_SESSION_ID to the commands
+    its Bash tool runs, and it is the same id its hooks receive as session_id,
+    so a job logged from a Claude session needs no extra flag.
+    """
+    if getattr(args, "session", None):
+        return args.session
+    if args.agent == "claude":
+        return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+    return None
+
+
 def append_job(folder: Path, args) -> str:
     now = datetime.now().astimezone()
     path = folder / f"{now:%Y-%m-%d}.md"
     line = f"- {now:%H:%M} | {args.agent} | {clean(args.area, 40)} | {args.did} | {args.where}"
+    session = writer_session(args)
     with locked(folder):
         text = read(path) or preamble("crew-log", now.date().isoformat())
         write(path, text.rstrip() + "\n" + line + "\n")
+        if session:
+            writers_path = folder / WRITERS / f"{now:%Y-%m-%d}.json"
+            writers = read_json(writers_path)
+            writers[hashlib.sha256(line.encode()).hexdigest()] = session_key(args.agent, session)
+            write_json(writers_path, writers)
     return line
 
 
@@ -258,22 +287,43 @@ def add_lesson(folder: Path, args) -> str:
 
 
 def records(
-    folder: Path, agent: str | None, day: str | None, *, decided: bool = True
+    folder: Path,
+    agent: str | None,
+    day: str | None,
+    *,
+    decided: bool = True,
+    session: str | None = None,
 ) -> list[str]:
     """Job lines from other agents, then lessons addressed to this agent.
 
     decided=False leaves out kept and dropped lessons. A kept lesson is already
     in the rules file, and a dropped one is closed. Leaving them out of `--new`
     also stops a status change from hashing as a new record (#397).
+
+    session is the reader's session_key(). With it, a job line from the same
+    agent is included when a different known session wrote it, so two Claude
+    Code sessions see each other's jobs (#398). A line this session wrote, or
+    one with no recorded writer (older lines, hosts without a session id),
+    stays hidden as before.
     """
     result = []
     for path in sorted(folder.glob("*.md")):
         if not DAY.fullmatch(path.name) or (day and path.stem != day):
             continue
+        writers = None
         for line in read(path).splitlines():
             match = JOB.match(line)
-            if match and match[2].strip() != agent:
-                result.append(f"{path.stem}: {clean(line, 1600, delimiters=True)}")
+            if not match:
+                continue
+            if match[2].strip() == agent:
+                if not session:
+                    continue
+                if writers is None:
+                    writers = read_json(folder / WRITERS / f"{path.stem}.json")
+                writer = writers.get(hashlib.sha256(line.encode()).hexdigest())
+                if writer is None or writer == session:
+                    continue
+            result.append(f"{path.stem}: {clean(line, 1600, delimiters=True)}")
     for row in lesson_rows(read(folder / "lessons.md")):
         if agent and row["for"] not in (agent, "all"):
             continue
@@ -505,13 +555,16 @@ def read_new(folder: Path, args) -> str:
     read already printed: the cursor is one count per hash, so those copies
     are consumed with it.
     """
-    reader = hashlib.sha256(f"{args.agent}:{args.session}".encode()).hexdigest()
+    reader = session_key(args.agent, args.session)
     path = folder / ".crew-readers" / f"{reader}.json"
     seen = read_json(path)
     counts: Counter[str] = Counter()
     jobs = []
     lessons = []
-    for line in records(folder, args.agent, args.date, decided=False):
+    # Only a named session can tell its own jobs from a sibling's. The manual
+    # read on the shared "default" cursor keeps hiding every same-agent line.
+    sibling = reader if args.session != "default" else None
+    for line in records(folder, args.agent, args.date, decided=False, session=sibling):
         key = hashlib.sha256(line.encode()).hexdigest()
         counts[key] += 1
         if counts[key] > int(seen.get(key, 0) or 0):
@@ -840,6 +893,10 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--area", required=True, type=field)
     add.add_argument("--did", required=True, type=field)
     add.add_argument("--where", required=True, type=field)
+    add.add_argument(
+        "--session",
+        help="host session that did the job; Claude Code's is read from the environment",
+    )
     lesson = sub.add_parser("lesson", help="leave a suggestion for human review")
     lesson.add_argument("--from", "--agent", dest="agent", required=True, choices=AGENTS)
     lesson.add_argument("--for", dest="target", required=True, choices=(*AGENTS, "all"))
