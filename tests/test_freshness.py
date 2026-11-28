@@ -159,6 +159,42 @@ def test_supersession_edges_reads_every_documented_shape():
     assert read('relations:\n  superseded_by: ["[[new#Summary|the new one]]"]') == (set(), {"new"})
 
 
+def test_supersession_edges_keep_the_dots_in_a_title():
+    """A title is not a path: `PurePosixPath.stem` cut `Pricing v2.1` to
+    `pricing v2`, so the link never matched the note `Pricing v2.1.md`."""
+    def read(fm: str):
+        return vault_ops._supersession_edges(f"---\n{fm}\n---\n\nbody\n")
+
+    assert read('supersedes: "[[Pricing v2.1]]"') == ({"pricing v2.1"}, set())
+    assert read('relations:\n  superseded_by: ["[[Notes/Pricing v2.2.md|new]]"]') == (
+        set(), {"pricing v2.2"},
+    )
+    assert read('relations: {supersedes: ["[[Python 3.14 notes#Intro]]"]}') == (
+        {"python 3.14 notes"}, set(),
+    )
+
+
+def test_rerank_fades_a_superseded_note_with_a_dotted_title(tmp_path):
+    """The old raw note `/obsidian-ingest` names in `supersedes:` is called
+    `YYYY-MM-DD - Source Title.md`, and source titles often hold a dot."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    old = "2026-11-13 - Python 3.14 release notes"
+    (vault / f"{old}.md").write_text(
+        "---\ntype: source\nstatus: accepted\n---\n"
+        "release release release release release release notes\n", encoding="utf-8",
+    )
+    for name, fm in (("new-legacy", f'supersedes: "[[{old}]]"'),
+                     ("new-typed", f'relations:\n  supersedes: ["[[{old}]]"]')):
+        (vault / f"{name}.md").write_text(
+            f"---\ntype: source\nstatus: accepted\n{fm}\n---\nrelease notes\n",
+            encoding="utf-8",
+        )
+        results = [{"path": f"{old}.md", "title": "old"}, {"path": f"{name}.md", "title": "new"}]
+        out = vault_ops._freshness_rerank(results, vault, current_intent=False)
+        assert out[0]["path"] == f"{name}.md", (name, [r["path"] for r in out])
+
+
 def test_inline_mapping_reads_every_target_in_an_array():
     """The array ends at the `]` before `,` or `}`. Ending at the first `]`
     closed the first wikilink and dropped every target after it."""
