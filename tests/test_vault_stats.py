@@ -130,3 +130,31 @@ def test_entities_block_counts_every_entity_kind(tmp_path):
     stats = _json_of(_run("--path", str(vault), "--json"))
     assert stats["entities"] == {"total": 4, "by_kind": {"person": 2, "company": 1, "tool": 1}}
     assert stats["people"]["total"] == 2
+
+
+def test_a_trailing_comment_is_not_part_of_the_value(tmp_path):
+    """The schemas in references/ai-first-rules.md and vault-schema.md put a
+    `# ...` comment after the value. A note written from them kept the comment in
+    its `type` and `status`, so it was counted under a type and a status of its
+    own and the person never reached the people count."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "proj.md").write_text(
+        "---\ntype: project\nstatus: active   # active | planning | completed | archived | on-hold\n---\nbody\n",
+        encoding="utf-8",
+    )
+    (vault / "proj2.md").write_text("---\ntype: project\nstatus: 'active' # done\n---\nbody\n", encoding="utf-8")
+    (vault / "ann.md").write_text(
+        "---\ntype: person                    # or: company, tool (schemas in references/ai-first-rules.md)\n---\nbody\n",
+        encoding="utf-8",
+    )
+    # A `#` inside the value or inside quotes is part of the value.
+    (vault / "tag.md").write_text('---\ntype: idea\nstatus: "c#"\n---\nbody\n', encoding="utf-8")
+
+    result = _run("--path", str(vault), "--json")
+    assert result.returncode == 0, result.stderr
+    stats = _json_of(result)
+    assert stats["by_type"] == {"project": 2, "person": 1, "idea": 1}
+    assert stats["projects"]["by_status"] == {"active": 2}
+    assert stats["people"]["total"] == 1
+    assert stats["ideas"]["by_status"] == {"c#": 1}
