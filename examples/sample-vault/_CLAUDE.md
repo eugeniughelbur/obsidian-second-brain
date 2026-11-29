@@ -6,10 +6,10 @@ This is a sample vault belonging to the fictional **Alex Rivera**. The structure
 
 ## Section 0 - AI-first rule (non-negotiable)
 
-This vault is for **future-Claude**, not human reading. Every note Claude writes or updates must follow [`references/ai-first-rules.md`](https://github.com/eugeniughelbur/obsidian-second-brain/blob/main/references/ai-first-rules.md):
+This vault is for **future agent**, not human reading. Every note Claude writes or updates must follow [`references/ai-first-rules.md`](https://github.com/eugeniughelbur/obsidian-second-brain/blob/main/references/ai-first-rules.md):
 
 1. Self-contained context (no "see above")
-2. `## For future Claude` preamble after frontmatter
+2. `## For future agent` preamble after frontmatter
 3. Rich frontmatter with `type`, `date`, `tags`, `ai-first: true`
 4. Recency markers per external claim
 5. Source URLs preserved verbatim
@@ -34,6 +34,7 @@ If a note Claude is about to write would not pass this rule, fix the note before
 - `Decisions/` - standalone decision records (most decisions live inside project notes)
 - `Knowledge/` - synthesis, ADRs, learning notes
 - `Research/` - outputs from `/research`, `/research-deep`, `/x-read`, `/x-pulse`, `/youtube`
+- `wiki/entities/` - companies and tools worth remembering
 - `wiki/logs/` - dev logs and session logs
 - `social-media/` - content pipeline (ideas, swipe file, data points)
 - `Boards/` - kanban boards for tasks per project

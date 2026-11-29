@@ -20,6 +20,21 @@ When a user asks Claude to create their `_CLAUDE.md`, Claude should:
 
 ## The Template
 
+For the optional First-Brain wiki-style variant selected through `/obsidian-init`, insert the following section into the generated manual. Replace the human-first Folder Map, auto-save destinations, propagation destinations, and key-file paths with the selected wiki routes. Scope Section 0 and Frontmatter Requirements to agent-generated notes; replace the claim that the owner rarely reads notes with the distinction between human sources and derived knowledge. Keep the user's sensitive-content rules. Write the source folder's exact name as `/obsidian-init` recorded it (for example `First_Brain/`) wherever this section says `First-Brain/`; a protection rule that names a different spelling protects nothing. This section is conditional; do not add it to other layouts.
+
+```markdown
+## First Brain Protection
+
+- **Vault style:** wiki
+- **Vault variant:** first-brain-wiki
+- `First-Brain/` and all current and future descendants are human-maintained sources. Read eligible sources only; never edit, format, convert, rename, move, delete, or add agent-generated files there. Source references are provenance, not write destinations.
+- Respect sensitive-content permissions before reading, copying into raw captures, or deriving knowledge. A selected source does not authorize reading other private notes.
+- The AI-first write rule applies to agent-generated knowledge; human originals need not follow it. Raw captures retain the existing verbatim-body exception.
+- Create immutable ingestion captures under the resolved raw-source folder; consolidate knowledge under the resolved wiki destinations. Record conflicts involving human sources in the derived decisions/conflicts folder, without proposing edits to the originals.
+- Every vault-writing command must honor this First Brain Protection section, including reconciliation, synthesis, health fixes, and background agents. These rules take precedence over auto-save and propagation defaults. Pass them to every subagent. Retain the existing rewrite approval policy for derived and structural files.
+- Protection is instruction-based, not a filesystem sandbox. Search remains vault-wide; initialization does not ingest sources or monitor changes.
+```
+
 Copy this, fill in the bracketed values, and save as `_CLAUDE.md` in the vault root.
 
 ```markdown
@@ -32,17 +47,17 @@ Copy this, fill in the bracketed values, and save as `_CLAUDE.md` in the vault r
 
 ## Section 0 - AI-First Vault Rule (read first, applies to every note)
 
-This vault is designed for **future-Claude** to read and reason over, not for human review. The owner rarely reads notes directly - they call Claude to retrieve, synthesize, and connect dots across years of accumulated knowledge.
+This vault is designed for **future agent** to read and reason over, not for human review. The owner rarely reads notes directly - they call Claude to retrieve, synthesize, and connect dots across years of accumulated knowledge.
 
 **Every note Claude writes to this vault must follow these rules:**
 
 1. **Self-contained context** - Each note must explain itself. Future-Claude may pull this single note via search with no surrounding context. Don't rely on backlinks alone for meaning.
-2. **"For future Claude" preamble** - Every note begins with a 2-3 sentence summary in plain English so Claude can decide relevance in 10 seconds before parsing the structured data.
+2. **"For future agent" preamble** - Every note begins with a 2-3 sentence summary in plain English so Claude can decide relevance in 10 seconds before parsing the structured data.
 3. **Rich, consistent frontmatter** - Filterable metadata (`type`, `date`, `topic`, `tags`, `related-people`, `related-projects`, `sources`, `confidence`). Different note types may have different schemas, but every note has machine-readable frontmatter.
-4. **Recency markers per claim** - When stating external facts, attach the date: "Mem0 raised $24M (as of 2026-04)" so future-Claude knows what to verify before trusting.
+4. **Recency markers per claim** - When stating external facts, attach the date: "Mem0 raised $24M (as of 2026-04)" so future agent knows what to verify before trusting.
 5. **Sources preserved verbatim** - Every external claim has its source URL inline so it can be re-verified or refreshed.
 6. **Cross-links are mandatory** - Every person, project, idea, decision, or concept referenced uses `[[wikilinks]]` so the graph is traversable.
-7. **Confidence levels** - Where applicable, mark claims as `stated | high | medium | speculation` so future-Claude knows what to trust vs verify.
+7. **Confidence levels** - Where applicable, mark claims as `stated | high | medium | speculation` so future agent knows what to trust vs verify.
 
 This rule applies to all `/obsidian-*` and `/research*` commands, all scheduled agents, and any direct vault writes.
 
@@ -150,13 +165,19 @@ Claude should **ask before saving**:
 Every note must have at minimum:
 ```yaml
 ---
+type: [note-type]
 date: YYYY-MM-DD
 tags:
   - [note-type]
+ai-first: true
 ---
 ```
 
-Note types: `daily` | `project` | `task` | `person` | `devlog` | `deal` | `goal` | `mention` | `content`
+These four are exactly what the write-time validator checks (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`. A note missing any of them warns on every write.
+
+Note types: `daily` | `project` | `task` | `person` | `devlog` | `log` | `deal` | `goal` | `mention` | `content`
+
+That is the common set for this vault, not the whole vocabulary. The canonical schema per type - including `source`, `idea`, `decision`, `adr`, `meeting`, `review`, `conflict`, `redirect` and the research types - lives in `references/ai-first-rules.md` under "Type Schemas".
 
 ---
 
@@ -236,3 +257,9 @@ Completed:
 - Active priorities shift significantly
 
 The user can trigger this with: *"Update my `_CLAUDE.md`"* or *"Regenerate my vault manifest."*
+
+<!-- author-credit -->
+
+---
+
+From [obsidian-second-brain](https://github.com/eugeniughelbur/obsidian-second-brain), created by Eugeniu Ghelbur (AI Automation Engineer working on agent memory). Questions or consulting: [LinkedIn](https://www.linkedin.com/in/eugeniu-ghelbur/) or [e.ghelbur@gmail.com](mailto:e.ghelbur@gmail.com). More: [The AI Operator](https://theaioperator.io/?utm_source=github&utm_medium=file-credit) | [X](https://x.com/eugeniu_ghelbur) | [GitHub](https://github.com/eugeniughelbur). MIT license.

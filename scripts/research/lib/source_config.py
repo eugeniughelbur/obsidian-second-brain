@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Tunables for the free (key-less) research sources.
 
 Deliberately separate from `config.py`: that module requires
@@ -12,7 +16,7 @@ defaults below applied when unset.
 
 Recognized environment variables (all optional):
   RESEARCH_CONTACT_EMAIL          polite-pool email for arXiv/CrossRef/OpenAlex User-Agent
-  RESEARCH_CACHE_TTL_HOURS        source-result cache TTL (default 24)
+  RESEARCH_CACHE_TTL_HOURS        source-result cache TTL (default 24; 0 means every lookup misses)
   RESEARCH_SEARXNG_INSTANCES      comma-separated SearXNG base URLs (DuckDuckGo fallback)
   RESEARCH_ARXIV_SECONDS          arXiv politeness delay (default 3.0)
   RESEARCH_REDDIT_SECONDS         Reddit politeness delay (default 0.5)
@@ -26,10 +30,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Load the same optional .env the paid config uses, but never require it.
+# scripts/osb_env.py owns where that file is; spelling it out again here is how
+# OBSIDIAN_ENV_FILE ends up meaning two different things in one toolkit.
 try:
+    import sys
+
     from dotenv import load_dotenv
 
-    _ENV_PATH = Path.home() / ".config" / "obsidian-second-brain" / ".env"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import osb_env
+
+    _ENV_PATH = osb_env.env_file()
     load_dotenv(_ENV_PATH)
 except Exception:
     pass

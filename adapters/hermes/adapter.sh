@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 # =============================================================================
 # adapters/hermes/adapter.sh - Nous Research Hermes Agent platform adapter
 # =============================================================================
@@ -25,6 +29,20 @@ HERMES_SKILLS_DIR="skills"
 HERMES_AUTHOR="Eugeniu Ghelbur"
 HERMES_LICENSE="MIT"
 
+# Where INSTALL.md below tells the user to copy the tree, and therefore the only
+# path a `uv run --directory` can name. It has to be a concrete path rather than
+# `.`: this adapter's own install doc says "point Hermes at your vault as the
+# working directory", and a cron blueprint is armed with `--workdir <vault>`, so
+# the CWD at run time is the vault, never the skill root. `--directory "."` from
+# there resolves to the vault (no pyproject.toml, no scripts/) and every
+# Python-backed skill dies on `No such file or directory` (#191).
+#
+# `$HOME` rather than `~` on purpose, and single-quoted so it reaches the built
+# markdown unexpanded: commands write the placeholder inside double quotes
+# (`--directory "SKILL_ROOT"`), and a tilde does not expand there, so `~/...`
+# would hand uv a literal directory named `~`.
+HERMES_INSTALL_ROOT='$HOME/.hermes/skills/obsidian-second-brain'
+
 adapter_build() {
   local src="$1" dst="$2"
 
@@ -38,7 +56,7 @@ adapter_build() {
   _hermes_emit_hooks_doc "$dst"
 }
 
-# Copy the Hermes lifecycle-hook artifacts (the on_session_end maintenance script
+# Copy the Hermes lifecycle-hook artifacts (the on_session_finalize maintenance script
 # and its ~/.hermes/config.yaml hooks-block template) into the build.
 _hermes_copy_hooks() {
   local src="$1" dst="$2"
@@ -79,9 +97,15 @@ _hermes_emit_skills() {
 
     trig_clean=""
     if [[ -n "$triggers" ]]; then
-      trig_clean="$(echo "$triggers" | tr -d '[]"' | sed 's/,/, /g; s/  */ /g; s/^ *//; s/ *$//')"
+      trig_clean="$(format_triggers "$triggers")"
       [[ -n "$trig_clean" ]] && desc="$desc Triggers: $trig_clean."
     fi
+
+    # This build writes its own frontmatter, so a source trigger-mode does not
+    # travel unless it is encoded here (#181).
+    local trigmode
+    trigmode="$(parse_frontmatter "$f" trigger-mode)"
+    desc="$(with_trigger_policy "$desc" "$trigmode")"
 
     mkdir -p "$dst/$category/$name"
     out="$dst/$category/$name/SKILL.md"
@@ -109,7 +133,8 @@ _hermes_emit_skills() {
     } > "$out"
 
     rewrite_tool_neutral "$out"
-    rewrite_platform_paths "$out" "$HERMES_DIR"
+    rewrite_skill_root "$out" "$HERMES_INSTALL_ROOT"
+    rewrite_platform_paths "$out" ""
   done
 }
 
@@ -143,13 +168,20 @@ Phase 1 - Close the day:
 - Move any completed kanban tasks to Done.
 
 Phase 2 - Reconcile:
-- Scan \`wiki/entities/\` for outdated roles, companies, or descriptions that conflict with newer daily notes.
-- Scan \`wiki/concepts/\` for claims contradicted by recently ingested sources.
-- Auto-resolve clear winners. Flag ambiguous ones in \`wiki/decisions/\`.
+- First resolve the entities, concepts, and decisions folders per \`references/folder-map.md\` (at the install root,
+  \`$HERMES_INSTALL_ROOT/references/folder-map.md\`): the vault's \`_CLAUDE.md\` Folder Map wins, else wiki-style
+  \`wiki/entities/\` + \`wiki/concepts/\` + \`wiki/decisions/\`, else Obsidian-style \`People/\` + \`Knowledge/\` (and \`Ideas/\`) + \`Knowledge/\`.
+  A resolved folder that does not exist is a skip, not an error. Never scan a hardcoded \`wiki/\` path on a vault with no \`wiki/\` folder -
+  unattended, that is three tool failures a night with nothing to show for them.
+- Scan the entities folder for outdated roles, companies, or descriptions that conflict with newer daily notes.
+- Scan the concepts folder for claims contradicted by recently ingested sources.
+- Flag EVERY contradiction as a \`type: conflict\` note with \`status: open\` in the decisions folder. Do NOT rewrite any existing page -
+  resolving a contradiction rewrites the outdated note, which is destructive and irreversible while the user sleeps. Leave that to an
+  interactive obsidian-reconcile run.
 
 Phase 3 - Synthesize:
 - Scan sources ingested today and yesterday. Find concepts that appear in 2+ unrelated sources.
-- If patterns found: create \`wiki/concepts/Synthesis - Title.md\` with evidence and interpretation.
+- If patterns found: create \`Synthesis - Title.md\` in the concepts folder resolved in Phase 2, with evidence and interpretation.
 
 Phase 4 - Heal:
 - Find notes created today with no incoming links. Add links from relevant existing pages.
@@ -157,7 +189,8 @@ Phase 4 - Heal:
 - Rebuild \`index.md\` to reflect today's changes.
 
 Phase 5 - Log:
-- Append to \`log.md\`: ## [YYYY-MM-DD] nightly | End of day + X reconciled, Y synthesized, Z orphans linked
+- Append an operation-log entry: if \`Logs/\` exists write \`**HH:MM** - nightly | End of day + X flagged, Y synthesized, Z orphans linked\`
+  to \`Logs/YYYY-MM-DD.md\`; otherwise append \`## [YYYY-MM-DD] nightly | ...\` to \`log.md\`.
 
 Do not ask questions. Do not fix anything destructive - only add, update, link. Save and stop."
 
@@ -171,8 +204,11 @@ Do not ask questions. Save and stop."
 
   _hermes_write_blueprint "$dst" obsidian-health-check "0 21 * * 0" "every Sunday at 9:00 PM" \
 "Run the vault health check and log a report (report only, never auto-fixes)." \
-"Read \`_CLAUDE.md\`. Run: \`uv run -m scripts.vault_health --path <vault> --json\`
-Parse the output. Write a health report to \`Knowledge/Vault Health YYYY-MM-DD.md\`
+"Read \`_CLAUDE.md\`. Run: \`uv run --directory $HERMES_INSTALL_ROOT scripts/vault_health.py --path <vault> --json\`
+(the \`--directory\` is load-bearing: a cron job is armed with \`--workdir <vault>\`, so the working directory is the vault and a bare
+\`uv run -m scripts.vault_health\` cannot see \`scripts/\` at all. Substitute the real install root if the tree lives elsewhere.)
+Parse the output. Write the health report to the concepts folder resolved per \`references/folder-map.md\`
+(wiki-style \`wiki/concepts/\`, Obsidian-style \`Knowledge/\`) as \`Vault Health YYYY-MM-DD.md\`,
 summarizing findings by severity (critical, warning, info).
 Do not fix anything autonomously - only report.
 Do not ask questions. Save and stop."
@@ -210,7 +246,7 @@ _hermes_write_blueprint() {
 }
 
 # Box 4 - the lifecycle-hook story. Shell hooks are declared under `hooks:` in
-# ~/.hermes/config.yaml and fire on plugin events like on_session_end; the
+# ~/.hermes/config.yaml and fire on plugin events like on_session_finalize; the
 # nightly cron job is the cron-native substitute for the Claude PostCompact
 # maintenance pass.
 _hermes_emit_hooks_doc() {
@@ -253,15 +289,16 @@ None of them delete or archive - they only add, update, link.
 ## PostCompact analog (lifecycle hook) - shipped
 
 The Claude PostCompact hook fires on context compaction to propagate the session
-into the vault. Hermes's analog is the `on_session_end` event hook (declared
+into the vault. Hermes's analog is the `on_session_finalize` event hook (declared
 under the `hooks:` block of `~/.hermes/config.yaml`). This build ships it:
 
-- **`hooks/obsidian-hermes-session-end.sh`** - an `on_session_end` hook that, on
+- **`hooks/obsidian-hermes-session-end.sh`** - an `on_session_finalize` hook that, on
   a completed (non-interrupted) session, runs the `obsidian-nightly`
   consolidation pass and prints `{}` (the observer-hook contract). It mirrors the
   Claude bg-agent's trust model exactly: OPT-IN, ships INERT, no-ops unless BOTH
   `OBSIDIAN_VAULT_PATH` and `OBSIDIAN_HERMES_HOOK_ENABLED=1` are set; add/update
-  /link only, never delete or archive.
+  /link only, never delete or archive. It starts at most one consolidation per
+  `OBSIDIAN_HERMES_MIN_INTERVAL` seconds (default 21600, 6 hours; 0 turns it off).
 - **`hooks/hermes-hooks.config.example.yaml`** - the paste-in
   `hooks:` block for `~/.hermes/config.yaml` registering the hook.
 
@@ -271,9 +308,46 @@ Install:
 mkdir -p ~/.hermes/agent-hooks
 cp hooks/obsidian-hermes-session-end.sh ~/.hermes/agent-hooks/
 chmod +x ~/.hermes/agent-hooks/obsidian-hermes-session-end.sh
-# merge hooks/hermes-hooks.config.example.yaml into your ~/.hermes/config.yaml,
-# then: export OBSIDIAN_VAULT_PATH=... OBSIDIAN_HERMES_HOOK_ENABLED=1
+# merge hooks/hermes-hooks.config.example.yaml into your ~/.hermes/config.yaml
 ```
+
+Add these two lines to `~/.hermes/.env` (`$HERMES_HOME/.env` if you set
+`HERMES_HOME`):
+
+```bash
+OBSIDIAN_VAULT_PATH=/absolute/path/to/your/vault
+OBSIDIAN_HERMES_HOOK_ENABLED=1
+```
+
+Then record your consent and check it:
+
+```bash
+hermes --accept-hooks -z "reply OK"   # spends one model call
+hermes hooks list                     # the hook should now show as allowed
+```
+
+Both steps fail silently if skipped, because the hook can run inside the gateway:
+
+- A shell `export` does not reach a gateway that is already running or runs as a
+  service, and without the two variables the hook does nothing.
+- Hermes skips a shell hook nobody consented to, and only a foreground
+  `hermes chat` asks. The gateway logs a warning and carries on.
+
+When the event fires (read from Hermes source at commit 071d31f, 2026-11-07;
+not live-tested, #374):
+
+- CLI chat: `/new` and closing the chat fire it.
+- One-shot `hermes -z`: the run closes its session through the gateway, and the
+  gateway fires `on_session_finalize` once that session is idle. If the close
+  never reaches the gateway, the gateway ends the session after
+  `sessions.orphan_end_grace_s` (default 300 seconds). Keep the gateway running
+  at least that long when you test.
+- Messaging gateway (Telegram etc.): it fires when the chat starts a new session
+  (`/new`) or the gateway shuts down, not after each message.
+
+Builds before November 2026 ran `-z` outside the gateway, and live runs on them
+never saw the event. If your build never fires it, the `obsidian-nightly` cron
+job still runs the same maintenance once a day.
 
 The consolidation runs headlessly via `hermes -z` (one-shot mode: prompt passed
 as the argument, only the final response printed). Override the command with
@@ -283,26 +357,9 @@ the same maintenance on a daily cadence regardless.
 EOF
 }
 
-_hermes_copy_references() {
-  local src="$1" dst="$2"
-  [[ -d "$src" ]] || return 0
-  mkdir -p "$dst"
-  cp -R "$src/." "$dst/"
-  find "$dst" -type f -name '*.md' -print0 | while IFS= read -r -d '' f; do
-    rewrite_platform_paths "$f" "$HERMES_DIR"
-  done
-}
+_hermes_copy_references() { copy_references_rewritten "$1" "$2" ""; }  # see adapters/lib.sh
 
-_hermes_copy_scripts() {
-  local src="$1" dst="$2"
-  [[ -d "$src" ]] || return 0
-  mkdir -p "$dst"
-  cp -R "$src/." "$dst/"
-  # Ship the Python project next to the scripts so the documented
-  # `uv run -m scripts.research.<name>` actually resolves modules AND deps
-  # (stress-test fix 24/24: the dist shipped scripts with no project).
-  cp "$src/../pyproject.toml" "$(dirname "$dst")/pyproject.toml"
-}
+_hermes_copy_scripts() { copy_scripts_with_project "$1" "$2"; }  # see adapters/lib.sh
 
 _hermes_emit_install_hint() {
   local dst="$1"
@@ -311,6 +368,10 @@ _hermes_emit_install_hint() {
 
 The obsidian-second-brain commands are emitted here as native Hermes skills
 under `skills/<category>/<name>/SKILL.md` (agentskills.io-compatible).
+
+`hermes plugins install <repo-url>` does not work for this repo: its root is
+not a Hermes plugin (no `plugin.yaml`), and Hermes reports success while
+registering nothing (#298). Use one of the options below instead.
 
 ## Option A - install from this built tree
 
@@ -321,6 +382,10 @@ cp -R dist/hermes/skills/. ~/.hermes/skills/obsidian-second-brain/
 # Shared specs + Python helpers the skills reference:
 cp -R dist/hermes/references ~/.hermes/skills/obsidian-second-brain/references
 cp -R dist/hermes/scripts    ~/.hermes/skills/obsidian-second-brain/scripts
+cp -R dist/hermes/integrations ~/.hermes/skills/obsidian-second-brain/integrations
+mkdir -p ~/.hermes/skills/obsidian-second-brain/hooks
+cp dist/hermes/hooks/validate-ai-first.sh ~/.hermes/skills/obsidian-second-brain/hooks/validate-ai-first.sh
+cp dist/hermes/pyproject.toml ~/.hermes/skills/obsidian-second-brain/pyproject.toml
 ```
 
 ## Option B - add as a tap (when published to a skills repo)
@@ -335,11 +400,20 @@ Then in Hermes:
   the task and let Hermes select a skill from its description.
 - Skills run in your Hermes session. The AI-first vault rule lives in
   `references/ai-first-rules.md` - it is non-negotiable for every note a skill
-  writes (`## For future Claude` preamble, rich frontmatter, `[[wikilinks]]`,
-  recency markers, sources verbatim, confidence levels).
-- Python helpers under `scripts/` run via `uv run -m scripts.research.<name>`
-  from the install directory (it ships a `pyproject.toml`, so modules and
-  dependencies both resolve there - e.g. `~/.hermes/skills/obsidian-second-brain/`).
+  writes (`## For future agent` preamble, rich frontmatter, `[[wikilinks]]`,
+  recency markers, sources verbatim, confidence levels). That path is relative
+  to the install root, which is load-bearing: start Hermes elsewhere and it does
+  not resolve. A skill that cannot read it must search upward for it, and say so
+  before writing if it still cannot - the requirements in parentheses are the
+  floor either way.
+- Python helpers under `scripts/` run via
+  `uv run --directory ~/.hermes/skills/obsidian-second-brain -m scripts.research.<name>`.
+  The install root ships a `pyproject.toml`, so modules and dependencies both
+  resolve there. Name it explicitly rather than relying on the working
+  directory: Hermes is pointed at your *vault* as the working directory (and a
+  cron job is armed with `--workdir <vault>`), so a bare `uv run -m scripts.X`
+  looks for `scripts/` inside the vault and fails with `No module named
+  'scripts'`.
 
 ## Scheduled agents (opt-in)
 

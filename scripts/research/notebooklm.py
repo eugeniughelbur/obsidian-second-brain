@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """/notebooklm [topic]: vault-first source-grounded research via Gemini File Search.
 
 Same shape as /research-deep: one command, one HTTP call, no browser. Uses Google's
@@ -19,8 +23,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import re
 import shutil
 import sys
 import tempfile
@@ -32,25 +34,30 @@ from google import genai
 from google.genai import types
 
 from .lib.config import NOTEBOOKLM_MODEL, VAULT_PATH, get_required
+from .lib.gemini import GEMINI_DEFAULT_MODEL, MODEL_LADDER
+from .lib.vault import slugify
+from .lib.vault_terms import topic_terms
 
-VAULT_SCAN_DIRS = ["wiki", "Research", "Knowledge", "Projects", "Ideas"]
 MAX_BUNDLE_NOTES = 12
 NOTEBOOKLM_DIR = VAULT_PATH / "Research" / "NotebookLM"
 
 
-def slugify(text: str) -> str:
-    text = text.lower()
-    text = re.sub(r"[^a-z0-9\s-]", "", text)
-    text = re.sub(r"\s+", "-", text.strip())
-    return text[:80]
+def _vault_scan_dirs() -> list[str]:
+    """Top-level vault folders that actually exist - never a hardcoded name (folder-map.md)."""
+    if not VAULT_PATH.exists():
+        return []
+    return [p.name for p in VAULT_PATH.iterdir() if p.is_dir() and not p.name.startswith(".")]
 
 
 def vault_scan(topic: str) -> list[dict]:
-    keywords = [w for w in re.split(r"\s+", topic.lower()) if len(w) > 2]
+    # Tokenize via the search tokenizer, never a private copy: the old
+    # whitespace split + len(w) > 2 here returned nothing for CJK topics and
+    # survived #159/#188/#192 because each fix landed elsewhere (issue #212).
+    keywords = topic_terms(topic)
     if not keywords:
         return []
     hits: list[dict] = []
-    for sub in VAULT_SCAN_DIRS:
+    for sub in _vault_scan_dirs():
         root = VAULT_PATH / sub
         if not root.exists():
             continue
@@ -58,7 +65,11 @@ def vault_scan(topic: str) -> list[dict]:
             if "Research/NotebookLM/" in str(path):
                 continue
             try:
-                text = path.read_text(errors="ignore").lower()
+                # encoding named: vault notes are UTF-8 (Obsidian writes them so)
+                # and the platform default on Windows is the ANSI code page
+                # (cp1252 on a Western-European system), where a CJK topic then
+                # matched nothing.
+                text = path.read_text(encoding="utf-8", errors="ignore").lower()
             except OSError:
                 continue
             score = sum(text.count(k) for k in keywords)
@@ -119,7 +130,7 @@ model: {model}
 
 # {topic}: NotebookLM synthesis ({date})
 
-## For future Claude
+## For future agent
 
 Source-grounded synthesis on "{topic}" via Gemini File Search (model: {model}). Vault baseline: {baseline_count} notes from the vault scan, uploaded as grounded sources. Output cites source titles where the model included them. This is the parallel research track to `/research-deep` (Perplexity-based, open-web); this one is grounded in the user's own sources, not the open web. Confidence: stated (grounded retrieval is reliable on the sources you give it; less reliable on synthesis breadth).
 
@@ -169,9 +180,31 @@ def upload_and_wait(client: genai.Client, store_name: str, hit: dict) -> None:
             operation = client.operations.get(operation)
     finally:
         try:
-            os.unlink(tmp_path)
+            Path(tmp_path).unlink()
         except OSError:
             pass
+
+
+def save_note(
+    topic: str, slug: str, today: str, used_model: str, hits: list[dict], response_text: str
+) -> Path:
+    """Write the synthesis note. UTF-8 by name: the platform default on Windows
+    is the ANSI code page, which cannot encode a body carrying a CJK topic
+    (UnicodeEncodeError, on a Western-European system) and stores the
+    characters it can encode as bytes Obsidian reads as mojibake."""
+    NOTEBOOKLM_DIR.mkdir(parents=True, exist_ok=True)
+    note_path = NOTEBOOKLM_DIR / f"{today} - {slug}.md"
+    body = NOTEBOOKLM_NOTE_TEMPLATE.format(
+        date=today,
+        topic=topic,
+        slug=slug,
+        model=used_model,
+        baseline_count=len(hits),
+        baseline_links="\n".join(f"- [[{h['path']}]]" for h in hits),
+        response=response_text,
+    )
+    note_path.write_text(body, encoding="utf-8")
+    return note_path
 
 
 def run(topic: str) -> int:
@@ -182,7 +215,7 @@ def run(topic: str) -> int:
         return 1
 
     today = datetime.now().strftime("%Y-%m-%d")
-    slug = slugify(topic)
+    slug = slugify(topic) or "untitled"
 
     print(f"=== /notebooklm: {topic} ===", file=sys.stderr)
     print(f"Vault baseline: {len(hits)} notes", file=sys.stderr)
@@ -204,19 +237,44 @@ def run(topic: str) -> int:
             upload_and_wait(client, store.name, h)
 
         print("Asking Gemini, grounded against the uploaded sources...", file=sys.stderr)
-        resp = client.models.generate_content(
-            model=NOTEBOOKLM_MODEL,
-            contents=PROMPT_TEMPLATE.format(topic=topic),
-            config=types.GenerateContentConfig(
-                tools=[
-                    types.Tool(
-                        file_search=types.FileSearch(
-                            file_search_store_names=[store.name],
-                        ),
-                    )
-                ],
-            ),
-        )
+        # Same per-key-cohort 404 problem as lib/gemini.py (issue #211): the
+        # default walks the shared ladder; an explicit NOTEBOOKLM_MODEL is
+        # never laddered and fails loud with the fix named.
+        candidates = ([NOTEBOOKLM_MODEL] if NOTEBOOKLM_MODEL != GEMINI_DEFAULT_MODEL
+                      else list(MODEL_LADDER))
+        resp = None
+        used_model = candidates[0]
+        last_404: Exception | None = None
+        for m in candidates:
+            try:
+                resp = client.models.generate_content(
+                    model=m,
+                    contents=PROMPT_TEMPLATE.format(topic=topic),
+                    config=types.GenerateContentConfig(
+                        tools=[
+                            types.Tool(
+                                file_search=types.FileSearch(
+                                    file_search_store_names=[store.name],
+                                ),
+                            )
+                        ],
+                    ),
+                )
+                used_model = m
+                break
+            except Exception as e:
+                if "NOT_FOUND" in str(e) or "404" in str(e):
+                    last_404 = e
+                    print(f"NOTE: model {m} not available to this key (404); "
+                          f"trying the next fallback...", file=sys.stderr)
+                    continue
+                raise
+        if resp is None:
+            print(f"ERROR: no Gemini model available to this key "
+                  f"(tried: {', '.join(candidates)}). Set NOTEBOOKLM_MODEL in "
+                  f"~/.config/obsidian-second-brain/.env to a model your key can "
+                  f"generate with. Last error: {last_404}", file=sys.stderr)
+            return 1
         response_text = resp.text or ""
         if not response_text.strip():
             print("ERROR: Gemini returned an empty response.", file=sys.stderr)
@@ -228,18 +286,7 @@ def run(topic: str) -> int:
         except Exception as e:
             print(f"WARNING: failed to delete store {store.name}: {e}", file=sys.stderr)
 
-    NOTEBOOKLM_DIR.mkdir(parents=True, exist_ok=True)
-    note_path = NOTEBOOKLM_DIR / f"{today} - {slug}.md"
-    body = NOTEBOOKLM_NOTE_TEMPLATE.format(
-        date=today,
-        topic=topic,
-        slug=slug,
-        model=NOTEBOOKLM_MODEL,
-        baseline_count=len(hits),
-        baseline_links="\n".join(f"- [[{h['path']}]]" for h in hits),
-        response=response_text,
-    )
-    note_path.write_text(body)
+    note_path = save_note(topic, slug, today, used_model, hits, response_text)
 
     payload = {
         "topic": topic,
@@ -247,7 +294,7 @@ def run(topic: str) -> int:
         "slug": slug,
         "saved_note": str(note_path.relative_to(VAULT_PATH)),
         "vault_baseline_notes": [h["path"] for h in hits],
-        "model": NOTEBOOKLM_MODEL,
+        "model": used_model,
     }
 
     print(f"\n=== SAVED ===\n{note_path}\n")

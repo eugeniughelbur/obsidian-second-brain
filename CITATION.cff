@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software in research or write about it, please cite as below."
 title: "obsidian-second-brain"
 abstract: >
-  A 45-command cross-CLI skill that turns any Obsidian vault into a living
+  A 49-command cross-CLI skill that turns any Obsidian vault into a living
   AI-first second brain. Runs in Claude Code, OpenAI Codex CLI, Google
   Gemini CLI, OpenCode, Google Antigravity, Nous Research Hermes, and Pi
   from one platform-neutral source via a build-time adapter pattern,
@@ -15,19 +15,19 @@ abstract: >
   Gemini File Search. Also ships a write-time AI-first validator hook with
   secret detection, an opt-in bounded-recall hook, a guarded updater, and
   an interview-driven /create-command flow. Vault notes follow a strict
-  AI-first design rule optimized for future-Claude retrieval rather than
+  AI-first design rule optimized for future-agent retrieval rather than
   human reading.
 authors:
   - family-names: "Ghelbur"
     given-names: "Eugeniu"
-    affiliation: "Single Grain"
     email: "e.ghelbur@gmail.com"
+    website: "https://github.com/eugeniughelbur"
 type: software
 license: MIT
 repository-code: "https://github.com/eugeniughelbur/obsidian-second-brain"
 url: "https://github.com/eugeniughelbur/obsidian-second-brain"
-version: "0.14.0"
-date-released: "2026-07-18"
+version: "0.20.0"
+date-released: "2026-10-25"
 keywords:
   - claude-code
   - claude-ai

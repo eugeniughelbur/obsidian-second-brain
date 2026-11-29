@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Semantic Scholar Graph API. Free; 100 req/5min unauth, polite to throttle."""
 
 from __future__ import annotations
@@ -5,8 +9,8 @@ from __future__ import annotations
 import json
 
 from .. import cache, http
-from ..source_config import load
 from ..result import Result
+from ..source_config import load
 
 ENDPOINT = "https://api.semanticscholar.org/graph/v1/paper/search"
 FIELDS = "title,abstract,authors,year,url,externalIds"

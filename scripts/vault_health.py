@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """
 vault_health.py - Obsidian Second Brain Health Check
 
@@ -20,9 +24,15 @@ Optional per-vault config at `<vault>/.vault-config.json` extends the built-in
 exclude list (additive, never overrides the hardcoded EXCLUDE_DIRS):
     {
       "exclude-dirs":  ["_card-pool", "_candidates"],  # dir names anywhere in the tree
-      "exclude-paths": ["Archive/Backup"]              # vault-relative path prefixes
+      "exclude-paths": ["Archive/Backup"],             # vault-relative path prefixes
+      "rewrite_policy": "unattended",                  # opt out of the /obsidian-ingest
+                                                       # confirm-before-rewrite gate (#250)
+      "source_quality_policy": "silent"                # mute the speculation-only-sources
+                                                       # warning (#258); default is warn
     }
-A missing or malformed file is ignored silently. See VaultExcludes.
+A missing or malformed file is ignored silently. See VaultExcludes, and
+load_rewrite_policy and load_source_quality_policy for the keys that are not about
+exclusions.
 """
 
 import argparse
@@ -31,23 +41,23 @@ import fnmatch
 import json
 import re
 import sys
+import sys as _sys
+import unicodedata
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from vault_scan import BASE_EXCLUDE_DIRS, embed_exclude_prefixes, is_embed_excluded  # noqa: E402
 
 TODAY = date.today()
-EXCLUDE_DIRS = {
-    ".obsidian",
-    ".trash",
-    "_trash",
-    ".git",
-    ".claude",
-    ".agents",
-    ".codex",
-    "_export",
-    "Templates",
-}
-FILE_INDEX_EXCLUDE_DIRS = EXCLUDE_DIRS - {"Templates"}
+# Shared base, see scripts/vault_scan.py. This module owns the user-facing
+# extension point (.vault-config.json via VaultExcludes); the base is the floor.
+EXCLUDE_DIRS = frozenset(d.lower() for d in BASE_EXCLUDE_DIRS)
+# The file index deliberately keeps Templates visible: a link pointing AT a
+# template should still resolve, even though templates are not scanned as notes.
+FILE_INDEX_EXCLUDE_DIRS = EXCLUDE_DIRS - {"templates"}
 EXCLUDE_ROOT_FILES = {"AGENTS.md", "INSTALL.md"}
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---", re.DOTALL)
 # A note whose entire body was accidentally saved inside a ```markdown code fence:
@@ -59,9 +69,18 @@ CODE_FENCE_WRAP_RE = re.compile(r"\A\s*```[^\n]*\n\s*---\s*\n")
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
 DATE_RE = re.compile(r"due:\s*(\d{4}-\d{2}-\d{2})")
 TEMPLATE_RE = re.compile(r"<%.*?%>")
-ALIAS_RE = re.compile(r"^aliases:\s*\n((?:\s+-\s+.+\n?)+)", re.MULTILINE)
-ALIAS_ITEM_RE = re.compile(r"^\s+-\s+(.+)$", re.MULTILINE)
+# `\s*-\s*`, not `\s+-\s+`: a list written with the dash at column 0, or with
+# no space after it, is valid YAML. Requiring surrounding whitespace made those
+# aliases invisible here while link_graph (which uses `\s*`) resolved them, so
+# the same note was an orphan to one tool and linked to the other.
+ALIAS_RE = re.compile(r"^aliases:\s*\n((?:\s*-\s*.+\n?)+)", re.MULTILINE)
+ALIAS_ITEM_RE = re.compile(r"^\s*-\s*(.+)$", re.MULTILINE)
 ALIAS_INLINE_RE = re.compile(r"^aliases:\s*\[(.+)\]\s*$", re.MULTILINE)
+# Same two shapes as aliases, different key - `tags:` is at least as often a
+# block list (see references/vault-schema.md's own frontmatter examples) as
+# the inline `tags: [...]` form this project's own notes use (#221).
+TAG_RE = re.compile(r"^tags:\s*\n((?:\s*-\s*.+\n?)+)", re.MULTILINE)
+TAG_INLINE_RE = re.compile(r"^tags:\s*\[(.*)\]\s*$", re.MULTILINE)
 
 
 def parse_aliases(frontmatter: str) -> list:
@@ -77,6 +96,41 @@ def parse_aliases(frontmatter: str) -> list:
     if not block:
         return []
     return [m.strip().strip('"\'').lower() for m in ALIAS_ITEM_RE.findall(block.group(1))]
+
+
+def parse_tags(frontmatter: str) -> list:
+    """Extract tags from frontmatter text - block style AND inline style, same
+    shape as parse_aliases. Feeds check_taxonomy (#221); lowercased to match
+    this project's tag convention (see CLAUDE.md Conventions)."""
+    m = TAG_INLINE_RE.search(frontmatter)
+    if m:
+        return [t.strip().strip('"\'').lower() for t in m.group(1).split(",") if t.strip()]
+    block = TAG_RE.search(frontmatter)
+    if not block:
+        return []
+    return [t.strip().strip('"\'').lower() for t in ALIAS_ITEM_RE.findall(block.group(1))]
+
+
+def _is_hidden(parts) -> bool:
+    """True for a path with a dot-prefixed component, which is not vault content.
+
+    The case that bit a real vault (#290): on a volume with no native extended
+    attributes (exFAT, FAT32, many SMB shares) macOS writes a small binary
+    `._<name>` companion beside every file it touches, to carry the xattrs the
+    filesystem cannot hold. `rglob("*.md")` matches `._Note.md`, so each
+    companion was parsed as a note and reported three times over - as an orphan,
+    as missing frontmatter, and as a same-title duplicate of the real note. On an
+    exFAT vault those findings outnumbered the real ones, and no
+    `.vault-config.json` key could suppress them: `exclude-dirs` matches
+    directory names and `exclude-paths` matches prefixes. Deleting them does not
+    help either, because macOS writes them again on the next save.
+
+    Dot-prefixed generally, not `._` specifically, because that is the rule
+    Obsidian itself applies: it indexes no dot-prefixed file or folder. The
+    named dot-directories in BASE_EXCLUDE_DIRS stay listed there; this catches
+    the ones nobody thought to name.
+    """
+    return any(str(p).startswith(".") for p in parts)
 
 
 class VaultExcludes:
@@ -114,9 +168,15 @@ class VaultExcludes:
 
     def skip(self, parts, rel_posix) -> bool:
         """True if a vault path is excluded from the scan (hardcoded + user rules)."""
-        if any(p in EXCLUDE_DIRS for p in parts):
+        # Casefolded: the bootstrapper writes Templates/ while three sibling
+        # tools spelled it templates, so the same folder was skipped or scanned
+        # depending on which tool ran.
+        if _is_hidden(parts):
             return True
-        if self.dirs and any(p in self.dirs for p in parts):
+        lowered = [str(p).lower() for p in parts]
+        if any(p in EXCLUDE_DIRS for p in lowered):
+            return True
+        if self.dirs and any(p in {d.lower() for d in self.dirs} for p in lowered):
             return True
         return any(rel_posix == pre or rel_posix.startswith(pre + "/") for pre in self.paths)
 
@@ -137,6 +197,8 @@ class VaultExcludes:
         template assets still resolve) and the user's noisy `exclude-dirs` are
         pruned here. User `exclude-paths` are deliberately NOT applied, so a live
         link into an excluded path still resolves instead of ringing as broken."""
+        if _is_hidden(parts):
+            return True
         if any(p in FILE_INDEX_EXCLUDE_DIRS for p in parts):
             return True
         return bool(self.dirs) and any(p in self.dirs for p in parts)
@@ -174,6 +236,81 @@ def load_vault_config(vault: Path) -> VaultExcludes:
     return VaultExcludes(dirs, paths, link_scan)
 
 
+REWRITE_POLICIES = ("confirm", "unattended")
+
+
+def load_rewrite_policy(vault: Path) -> str:
+    """Read `rewrite_policy` from `<vault>/.vault-config.json` (#250).
+
+    `confirm` (the default) keeps /obsidian-ingest's confirm-before-rewrite
+    gate; `unattended` lets the command write rewrites of existing notes
+    without asking. The opt-out is never inferred: a missing file, a missing
+    key, a malformed file, a non-string, or any other value all mean
+    `confirm`, the same missing-file contract as load_vault_config."""
+    cfg_path = vault / ".vault-config.json"
+    if not cfg_path.is_file():
+        return "confirm"
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "confirm"
+    if not isinstance(data, dict):
+        return "confirm"
+    value = data.get("rewrite_policy")
+    if isinstance(value, str) and value.strip().lower() == "unattended":
+        return "unattended"
+    return "confirm"
+
+
+def check_rewrite_policy(vault: Path) -> list:
+    """One info line when the vault runs without the rewrite gate, so a reader
+    of the health report knows rewrites land unreviewed by a person. Nothing
+    is reported for the default; there is nothing to fix either way."""
+    if load_rewrite_policy(vault) != "unattended":
+        return []
+    return [{
+        "type": "rewrite_policy",
+        "severity": "info",
+        "message": ("rewrite_policy: unattended - /obsidian-ingest rewrites existing "
+                    "notes without confirmation (#250); this vault reviews rewrites "
+                    "through its own layer, not a prompt. Remove the key from "
+                    ".vault-config.json to restore the default"),
+        "files": [".vault-config.json"],
+    }]
+
+
+# One `##` heading per canonical tag, its synonyms as a `-` list underneath -
+# see references/taxonomy-format.md for the full spec and rationale.
+TAXONOMY_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+
+
+def load_taxonomy(vault: Path) -> dict:
+    """Read `<vault>/_meta/taxonomy.md` if present: {canonical_tag: [synonym, ...]}.
+
+    Empty dict (not an error) when the file is absent - the taxonomy audit is
+    opt-in per #221, so a vault that never created this file must see zero
+    findings, same contract as load_vault_config's missing-file case above."""
+    path = vault / "_meta" / "taxonomy.md"
+    if not path.is_file():
+        return {}
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return {}
+    taxonomy: dict[str, list] = {}
+    headings = list(TAXONOMY_HEADING_RE.finditer(text))
+    for i, heading in enumerate(headings):
+        canonical = _nfc(heading.group(1)).strip().lower()
+        if not canonical:
+            continue
+        end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
+        block = text[heading.end():end]
+        taxonomy[canonical] = [
+            _nfc(s).strip().lower() for s in ALIAS_ITEM_RE.findall(block) if s.strip()
+        ]
+    return taxonomy
+
+
 def index_vault_files(vault: Path, excludes=None) -> set:
     """Lowercased relative paths and bare filenames of every non-excluded vault file.
 
@@ -192,15 +329,23 @@ def index_vault_files(vault: Path, excludes=None) -> set:
             continue
         if not f.is_file():
             continue
-        files.add(f.relative_to(vault).as_posix().lower())
-        files.add(f.name.lower())
+        files.add(_nfc(f.relative_to(vault).as_posix()).lower())
+        files.add(_nfc(f.name).lower())
     return files
 
 
-def load_vault(vault: Path, excludes=None) -> dict:
+def load_vault(vault: Path, excludes=None, only: str | None = None) -> dict:
+    """Parse every note under `vault` into {rel: note-dict}.
+
+    `only` restricts the walk to a single vault-relative path. heal_links
+    rewrites one file per iteration and previously re-read the entire vault to
+    learn about it; a full rglob to re-parse one note is the expensive part of
+    that loop. Same parsing path either way, so the two cannot drift.
+    """
     excludes = excludes or _NO_EXCLUDES
     notes = {}
-    for md in vault.rglob("*.md"):
+    source = [vault / only] if only else vault.rglob("*.md")
+    for md in source:
         parts = md.relative_to(vault).parts
         # Also skip any template folder (Templates, 20_Templates, ...): its
         # <%...%> Templater syntax is intentional, not a "template leftover" bug.
@@ -208,13 +353,28 @@ def load_vault(vault: Path, excludes=None) -> dict:
             continue
         if any(p.lower().endswith("templates") for p in parts):
             continue
+        # _meta/ holds tool config (_meta/taxonomy.md, #221), not vault
+        # content - scanning it as a note would false-positive it into
+        # missing-frontmatter and orphan findings for every vault that adopts
+        # a taxonomy. Local to load_vault, not BASE_EXCLUDE_DIRS: the other
+        # tools sharing that base (freshness_lint, export_okf, MCP vault_ops)
+        # have no reason to know about a vault_health-only convention yet.
+        if parts and parts[0].lower() == "_meta":
+            continue
         if excludes.skip(parts, md.relative_to(vault).as_posix()):
             continue
         # rglob matches names, not files: a dangling symlink or a directory named
         # *.md would crash the read and abort the whole scan (stress-test fix 2/24).
         if not md.is_file():
             continue
-        rel = str(md.relative_to(vault))
+        # POSIX form, not str(): on Windows str(WindowsPath) yields backslashes,
+        # so every `rel.split("/")` below saw no separator. Top-folder logic then
+        # returned "" for every note, and the whole skip_folders/dated-series
+        # exemption collapsed - every note under Daily/, Journal/, Private/ was
+        # reported as an orphan. CI is ubuntu-only so nothing caught it.
+        # Consumers rebuild paths as `vault / rel`, which accepts forward slashes
+        # on Windows, so no downstream change is needed.
+        rel = md.relative_to(vault).as_posix()
         try:
             content = md.read_text(encoding="utf-8-sig", errors="replace")
         except OSError:
@@ -236,6 +396,7 @@ def load_vault(vault: Path, excludes=None) -> dict:
             "code_fence_wrapped": bool(not fm_match and CODE_FENCE_WRAP_RE.match(content)),
             "links": links,
             "aliases": parse_aliases(frontmatter),
+            "tags": parse_tags(frontmatter),
             "due": due_match.group(1) if due_match else None,
             "size": len(content),
         }
@@ -247,12 +408,28 @@ def load_vault(vault: Path, excludes=None) -> dict:
 # duplicate, so they are exempt from duplicate detection (issue #82).
 DATED_SERIES_FOLDERS = {"daily", "logs", "dev logs", "reviews"}
 
+# Minimum normalized-title length for the truncated-title pass (see
+# _truncated_title_groups). Short titles are prefixes of each other by accident
+# ("api" prefixes "api keys"); long ones are not.
+_TRUNC_TITLE_MIN_LEN = 20
+
 
 def _norm_title(stem: str) -> str:
     """Normalize a filename stem to a comparable title. Keeps digits and dates -
     the old version stripped ISO dates, which collapsed every dated note in a
-    series onto one bucket and flagged them all as duplicates (issue #82)."""
-    norm = re.sub(r"[^a-z0-9 ]", " ", stem.lower())
+    series onto one bucket and flagged them all as duplicates (issue #82).
+
+    Unicode-aware by necessity: the class must NOT be spelled [^a-z0-9 ], which
+    deletes every non-Latin letter. Measured on a Ukrainian/Russian vault
+    (591 notes, 2026-07): "Зустріч команди 1" and "Огляд кварталу 1"
+    both normalized to "1", and any title carrying a Latin fragment collapsed
+    onto that fragment ("Огляд ринку та KPI" -> "kpi", "Підсумки за 2024" -> "2024"). 12 of the 14 reported duplicates were unrelated notes grouped this
+    way. str.isalnum() is script-agnostic, so Cyrillic, Greek, CJK and Latin
+    titles all keep their letters.
+    """
+    norm = "".join(
+        ch if (ch.isalnum() or ch.isspace()) else " " for ch in _nfc(stem).lower()
+    )
     return re.sub(r"\s+", " ", norm).strip()
 
 
@@ -261,12 +438,16 @@ def _max_pairwise_similarity(notes: dict, files: list) -> float:
     Used as the content signal that separates real duplicates from notes that
     merely share a title."""
     # Compare prose, not skeleton: every AI-first note shares frontmatter keys
-    # and the "## For future Claude" preamble heading, and that shared
+    # and the "## For future agent" preamble heading, and that shared
     # boilerplate alone pushed two unrelated notes to 0.80 similarity
     # (stress-test fix 8/24). Strip what all notes share, compare what's unique.
     def _prose(rel: str) -> str:
         text = FRONTMATTER_RE.sub("", notes[rel]["content"], count=1)
-        text = text.replace("## For future Claude", "")
+        # Both spellings rule 2 accepts: the heading and the callout form (#237).
+        text = re.sub(
+            r"(?:##|>[ \t]*\[![A-Za-z][\w-]*\][-+]?)[ \t]+For future (?:agent|AI|Claude|Codex)",
+            "", text,
+        )
         return re.sub(r"\s+", " ", text).strip()[:1000]
 
     bodies = [_prose(f) for f in files]
@@ -275,6 +456,58 @@ def _max_pairwise_similarity(notes: dict, files: list) -> float:
         for j in range(i + 1, len(bodies)):
             best = max(best, difflib.SequenceMatcher(None, bodies[i], bodies[j]).ratio())
     return best
+
+
+def _truncated_title_groups(candidates: list) -> list:
+    """Group notes whose title is a truncation of another note's title.
+
+    Exporters that derive a filename from a title cut it at a fixed length, so
+    one source item can land twice under names that differ only in the tail:
+    "...про управління компанією.md" and "...про управління компанією та.md" are one
+    book stored twice. Exact-title grouping cannot see that.
+
+    Strict prefix, not fuzzy similarity. That distinction was measured, not
+    assumed: a 0.90 difflib ratio on normalized titles rated the numbered series
+    "Огляд кварталу 1"/"2" at 0.95 and grouped them as duplicates, while a
+    genuine truncation pair scored 0.98 - the two are indistinguishable by ratio.
+    Body similarity cannot break the tie either: the false pair scored 1.00
+    (both are short stubs) and the true pair 0.40. A strict prefix separates them
+    cleanly, because a trailing "1" vs "2" is never a prefix of the other.
+
+    `candidates` is a list of (norm_title, rel). Returns lists of rels.
+    """
+    by_folder = defaultdict(list)
+    for norm, rel in candidates:
+        by_folder[rel.rsplit("/", 1)[0] if "/" in rel else ""].append((norm, rel))
+
+    groups = []
+    for bucket in by_folder.values():
+        if len(bucket) < 2:
+            continue
+        # Shortest first, so a truncated stem is compared as the prefix.
+        bucket.sort(key=lambda pair: len(pair[0]))
+        used = set()
+        for i, (norm_a, rel_a) in enumerate(bucket):
+            if rel_a in used:
+                continue
+            group = [rel_a]
+            for norm_b, rel_b in bucket[i + 1:]:
+                if rel_b in used or norm_b == norm_a:
+                    continue
+                if not norm_b.startswith(norm_a):
+                    continue
+                # "Notes" vs "Notes 2" is a numbered series, not a truncated
+                # title: an exporter cutting a title never appends a bare
+                # number. Requiring the tail to carry a word keeps parts of a
+                # series out of the duplicate report.
+                if not norm_b[len(norm_a):].strip().strip("0123456789 ."):
+                    continue
+                group.append(rel_b)
+                used.add(rel_b)
+            if len(group) > 1:
+                used.add(rel_a)
+                groups.append(group)
+    return groups
 
 
 def check_duplicates(notes: dict) -> list:
@@ -301,7 +534,110 @@ def check_duplicates(notes: dict) -> list:
             ),
             "files": files,
         })
+
+    # Second pass: one title is a truncation of another, which exact grouping
+    # cannot see. Severity still follows the body signal - a truncated title
+    # says the pair came from one source, the bodies say whether it is a copy.
+    already = {rel for files in groups.values() if len(files) > 1 for rel in files}
+    candidates = [
+        (norm, rel)
+        for norm, files in groups.items()
+        for rel in files
+        if rel not in already and len(norm) >= _TRUNC_TITLE_MIN_LEN
+    ]
+    for files in _truncated_title_groups(candidates):
+        similar = _max_pairwise_similarity(notes, files) >= 0.6
+        issues.append({
+            "type": "duplicate",
+            "severity": "warning" if similar else "info",
+            "message": (
+                "Truncated title of another note"
+                f"{' with matching content' if similar else ''}: "
+                f"{[Path(f).stem for f in files]}"
+            ),
+            "files": files,
+        })
     return issues
+
+
+def check_taxonomy(notes: dict, taxonomy: dict) -> list:
+    """Notes whose tags disagree with `_meta/taxonomy.md` (#221's opt-in half -
+    the digit-only/syntax half of that issue is a write-time check the
+    maintainer is adding separately, unrelated to this function).
+
+    No-op when `taxonomy` is empty: an absent (or heading-less) taxonomy file
+    must produce zero findings, never flag every tag as unknown - see
+    references/taxonomy-format.md.
+
+    Two disjoint findings, matching the maintainer's spec verbatim:
+    - `tag_synonym`: the tag IS a known synonym of a canonical tag - the fix
+      is unambiguous (rename to the canonical form), so this is a warning.
+    - `tag_not_in_taxonomy`: the tag matches neither a canonical tag nor any
+      synonym - informational only, since an unlisted tag is not necessarily
+      wrong, just not (yet) in the vocabulary.
+    """
+    if not taxonomy:
+        return []
+    canonical_tags = set(taxonomy)
+    synonym_to_canonical = {syn: canon for canon, syns in taxonomy.items() for syn in syns}
+
+    issues = []
+    for rel, note in notes.items():
+        for tag in note["tags"]:
+            if tag in canonical_tags:
+                continue
+            canonical = synonym_to_canonical.get(tag)
+            if canonical:
+                issues.append({
+                    "type": "tag_synonym",
+                    "severity": "warning",
+                    "message": f"#{tag} should be folded to #{canonical}: {rel}",
+                    "files": [rel],
+                    "tag": tag,
+                    "canonical": canonical,
+                })
+            else:
+                issues.append({
+                    "type": "tag_not_in_taxonomy",
+                    "severity": "info",
+                    "message": f"#{tag} is not in the taxonomy: {rel}",
+                    "files": [rel],
+                    "tag": tag,
+                })
+    return issues
+
+
+# Folders whose notes are a dated series or machine-written: nothing is expected
+# to link them, so an orphan finding here recurs every day forever in a vault
+# behaving exactly as documented.
+_ORPHAN_EXEMPT_FOLDERS = frozenset({
+    "daily", "dev logs", "logs", "boards", "templates", "reviews",
+    "life chapters", "private", "journal", "faith", "partner", "family",
+})
+
+
+def _orphan_exempt_folder(rel: str) -> bool:
+    """True when this note lives in a folder the orphan check should skip.
+
+    The old test read the top folder against a set of Obsidian-style names,
+    spelled with capitals. It therefore knew one of the two documented layouts
+    (#292): wiki-style daily notes sit at `wiki/daily/YYYY-MM-DD.md`, whose top
+    folder is `wiki`, so every one of them rang, while `Daily/YYYY-MM-DD.md` in
+    a vault next door did not. The same note was noise or not depending only on
+    which documented layout its owner picked. `Logs/`, the operations log
+    `/obsidian-init` writes and nothing is meant to link, was in neither list.
+
+    Wiki-style nests one level deeper under `wiki/`, per
+    `references/folder-map.md`, so the folder that decides this is the second
+    component there and the first everywhere else. Matching is casefolded, and
+    a slugged name (`wiki/life-chapters/`, which bootstrap writes for a preset
+    folder with no explicit mapping) reads as its spaced form.
+    """
+    parts = rel.lower().split("/")
+    if len(parts) < 2:
+        return False  # a note at the vault root is never exempt
+    head = parts[1] if parts[0] == "wiki" and len(parts) > 2 else parts[0]
+    return head.replace("-", " ").replace("_", " ") in _ORPHAN_EXEMPT_FOLDERS
 
 
 def check_orphans(notes: dict) -> list:
@@ -311,32 +647,52 @@ def check_orphans(notes: dict) -> list:
     # let a short stem like "ai" hide inside "detail" and never ring the alarm
     # (stress-test fix 8/24). Path-qualified links count via their basename.
     link_sources: dict[str, set] = defaultdict(set)
+    # Path-qualified links are kept apart. Folding them in by basename, which is
+    # what this used to do, made one link vouch for every note sharing a
+    # filename anywhere in the vault (#290): linking `[[wiki/daily/2026-01-05]]`
+    # hid `Logs/2026-01-05.md` from the scan, and one linked
+    # `projects/*/README.md` covered all the others.
+    path_link_sources: dict[str, set] = defaultdict(set)
     for src_rel, note in notes.items():
         for link in note["links"]:
-            lk = link.lower()
-            # An incoming link may carry the .md extension ([[note.md]]); it still
-            # targets the same note, so strip it before matching against stems.
+            lk = _nfc(link).lower()
+            # An incoming link may carry a redundant .md extension ([[note.md]]),
+            # so register the stripped form. Keep the link as written too: a note
+            # titled `... _CLAUDE.md` is saved as `... _CLAUDE.md.md`, and its stem
+            # keeps the trailing `.md`.
+            keys = {lk}
             if lk.endswith(".md"):
-                lk = lk[:-3]
-            for key in {lk, lk.replace(" ", "-"), lk.rsplit("/", 1)[-1]}:
-                link_sources[key].add(src_rel)
+                keys.add(lk[:-3])
+            target = path_link_sources if "/" in lk else link_sources
+            for key in keys | {k.replace(" ", "-") for k in keys}:
+                target[key].add(src_rel)
 
     def _has_incoming(rel: str, keys) -> bool:
-        return any(link_sources.get(k, set()) - {rel} for k in keys)
+        if any(link_sources.get(k, set()) - {rel} for k in keys):
+            return True
+        # A path-qualified link resolves to the note it points at, and Obsidian
+        # accepts the shortest path that is unique, so `[[alpha/README]]` reaches
+        # `projects/alpha/README.md`. Matched as a path suffix on a component
+        # boundary for that reason - never as a bare filename, which is the
+        # collision this separation exists to prevent.
+        rel_key = _nfc(rel[:-3] if rel.endswith(".md") else rel).lower()
+        return any(
+            (rel_key == pk or rel_key.endswith("/" + pk)) and (srcs - {rel})
+            for pk, srcs in path_link_sources.items()
+        )
 
     issues = []
-    skip_folders = {"Daily", "Dev Logs", "Boards", "Templates", "Life Chapters",
-                    "Private", "Journal", "Faith", "Reviews", "Partner", "Family"}
 
     for rel, note in notes.items():
-        top_folder = rel.split("/")[0] if "/" in rel else ""
-        if top_folder in skip_folders:
+        if _orphan_exempt_folder(rel):
             continue
         if rel in ("Home.md", "_CLAUDE.md"):
             continue
-        stem_lower = note["stem"].lower()
+        stem_lower = _nfc(note["stem"]).lower()
         stem_norm = stem_lower.replace("-", " ").replace("_", " ")
-        linked = _has_incoming(rel, {stem_lower, stem_norm, *note["aliases"]})
+        linked = _has_incoming(
+            rel, {stem_lower, stem_norm, *(_nfc(a) for a in note["aliases"])}
+        )
         if not linked:
             issues.append({
                 "type": "orphan",
@@ -351,6 +707,9 @@ def check_stale_tasks(notes: dict) -> list:
     issues = []
     for rel, note in notes.items():
         if "task" not in note["frontmatter"].lower() and "kanban" not in note["content"][:200].lower():
+            continue
+        # A finished task is not stale, however old its due date.
+        if re.search(r"(?mi)^status:\s*[\"']?(done|cancelled|completed)[\"']?\s*(#.*)?$", note["frontmatter"]):
             continue
         if note["due"]:
             try:
@@ -369,13 +728,21 @@ def check_stale_tasks(notes: dict) -> list:
     return issues
 
 
+# System files that carry no frontmatter by design. The same set, matched by
+# filename at any depth, that hooks/validate-ai-first.sh exempts at write time, so
+# a file the hook lets through is not reported here later.
+_FRONTMATTER_EXEMPT_FILES = frozenset({
+    "_CLAUDE.md", "Home.md", "index.md", "log.md", "catchup.md",
+})
+
+
 def check_missing_frontmatter(notes: dict) -> list:
     issues = []
     skip = {"Templates", "_trash", ".obsidian"}
     for rel, note in notes.items():
         if any(s in rel for s in skip):
             continue
-        if rel in ("Home.md", "_CLAUDE.md"):
+        if rel.rsplit("/", 1)[-1] in _FRONTMATTER_EXEMPT_FILES:
             continue
         if note.get("code_fence_wrapped"):
             # Reported by check_code_fence_wrapped instead. The frontmatter exists but is
@@ -388,6 +755,48 @@ def check_missing_frontmatter(notes: dict) -> list:
                 "message": f"Missing frontmatter: {rel}",
                 "files": [rel],
             })
+    return issues
+
+
+# Obsidian tag syntax (#221). A tag may contain letters in any script, digits,
+# `_`, `-` and `/` for nesting, and must contain at least one non-numeric
+# character. Anything else renders struck through in the UI with no error
+# anywhere, so an agent that wrote `tags: [33]` or `[2.0]` never finds out.
+# Mirrors check 7 in hooks/validate-ai-first.sh - keep the two in step.
+# Tags come from parse_tags() (#230) so taxonomy and syntax read one parser.
+_TAG_ALLOWED_RE = re.compile(r"^[\w/-]+$")
+_TAG_HAS_NON_DIGIT_RE = re.compile(r"[^\d/]")
+def tag_problem(tag: str):
+    """Why Obsidian would render `tag` broken, or None if it is valid."""
+    t = tag.lstrip("#")
+    if not t:
+        return "empty tag"
+    if " " in t or "\t" in t:
+        return "contains whitespace - use `-` between words"
+    if "." in t:
+        return "contains `.` - use `-` or spell it out"
+    if not _TAG_ALLOWED_RE.match(t):
+        return "contains characters outside letters/digits/_/-//"
+    if not _TAG_HAS_NON_DIGIT_RE.search(t):
+        return f"is digits only - prefix a word, e.g. `store-{t}`"
+    return None
+
+
+def check_tag_syntax(notes: dict) -> list:
+    issues = []
+    for rel, note in notes.items():
+        if not note["has_frontmatter"]:
+            continue
+        for tag in parse_tags(note["frontmatter"]):
+            why = tag_problem(tag)
+            if why:
+                issues.append({
+                    "type": "invalid_tag",
+                    "severity": "warning",
+                    "message": f"Tag `{tag}` {why} (Obsidian renders it broken, silently): {rel}",
+                    "files": [rel],
+                    "tag": tag,
+                })
     return issues
 
 
@@ -414,7 +823,12 @@ def check_empty_folders(vault: Path, excludes=None) -> list:
     excludes = excludes or _NO_EXCLUDES
     issues = []
     for folder in vault.rglob("*/"):
-        if excludes.skip(folder.parts, folder.relative_to(vault).as_posix()):
+        # Relative parts, like every other call site. `folder` is absolute here,
+        # so folder.parts included every ancestor outside the vault - a vault
+        # under any dir named Templates/.git/_export silently skipped every
+        # folder and the check reported zero findings with no warning.
+        _rel = folder.relative_to(vault)
+        if excludes.skip(_rel.parts, _rel.as_posix()):
             continue
         if not folder.is_dir():
             continue
@@ -427,6 +841,106 @@ def check_empty_folders(vault: Path, excludes=None) -> list:
                 "files": [],
             })
     return issues
+
+
+SEMANTIC_INDEX_FILE = ".obsidian-semantic-index.json"
+# A note key inside the index. Paths end in .md and every other string in the
+# file is a model name or a bare number, so this cannot match a vector element.
+_INDEX_KEY_RE = re.compile(r'"((?:[^"\\]|\\.)+?\.md)"\s*:\s*\{')
+# Below this share of the vault missing, an index is "current enough" - a couple
+# of notes written since the last build is normal, not a problem to report.
+INDEX_STALE_PCT = 5.0
+
+
+def _decode_index_key(raw: str) -> str:
+    """One captured index key, as the path it names.
+
+    The capture is the body of a JSON string, so `json.loads` on it quoted is
+    the decoder - it is only called when there is an escape to resolve, which
+    keeps an all-ASCII index on the same fast path it had before. A malformed
+    escape is left alone: an unreadable key should read as one missing note,
+    never as a crashed health check.
+    """
+    if "\\" not in raw:
+        return raw
+    try:
+        return json.loads(f'"{raw}"')
+    except json.JSONDecodeError:
+        return raw
+
+
+def _indexed_paths(index_path: Path, chunk: int = 1 << 20) -> set:
+    """Note paths present in the semantic index, read as a stream.
+
+    The index is vectors, so it runs to tens of megabytes on a real vault (66MB
+    at 1,300 notes). json.loads would make every health check pay for parsing
+    every float to answer a question about keys, so this scans in chunks with an
+    overlap wide enough that a key split across a boundary is still matched.
+
+    `chunk` is a parameter only so the seam behaviour can be tested deterministically
+    at a small size; at the default a note key cannot span two boundaries.
+
+    Keys are decoded as JSON strings before they are returned (#259). Scanning
+    text rather than parsing it means a `\\uXXXX` escape arrives here verbatim,
+    and an index written by any build before the writer switched to
+    `ensure_ascii=False` stores every non-ASCII path that way - so a Cyrillic or
+    CJK note read out of it never matched its own vault path and was reported
+    missing from an index that held it.
+    """
+    found = set()
+    tail = ""
+    with index_path.open("r", encoding="utf-8", errors="replace") as fh:
+        while block := fh.read(chunk):
+            buf = tail + block
+            found.update(_decode_index_key(m.group(1)) for m in _INDEX_KEY_RE.finditer(buf))
+            tail = buf[-4096:]
+    return found
+
+
+def check_semantic_index(vault: Path, notes) -> list:
+    """Notes the semantic index does not cover.
+
+    The index is built on demand and never invalidates itself - the README even
+    said to "build the index once" - so it silently drifts behind the vault. A
+    missing note is still findable by literal word match, but nothing else: on a
+    query in a language the note is not written in, the lexical arm contributes
+    nothing and the note cannot be retrieved at all. Measured at 29% of a real
+    vault uncovered, with no warning anywhere.
+    """
+    index_path = vault / SEMANTIC_INDEX_FILE
+    if not index_path.exists():
+        return []  # semantic search is optional; not having it is not a defect
+    indexed = _indexed_paths(index_path)
+    if not indexed:
+        return [{
+            "type": "semantic_index",
+            "severity": "warning",
+            "message": (f"{SEMANTIC_INDEX_FILE} exists but no notes could be read from it; "
+                        "semantic search is falling back to literal word match"),
+            "files": [],
+        }]
+    # Notes OBSIDIAN_EMBED_EXCLUDE keeps out of the index are not missing from it:
+    # the build skips them on purpose and the rebuild this warning recommends
+    # would skip them again, so counting them made the warning permanent (#273).
+    prefixes = embed_exclude_prefixes()
+    expected = [rel for rel in notes if not is_embed_excluded(rel, prefixes)]
+    missing = sorted(rel for rel in expected if rel not in indexed)
+    if not missing:
+        return []
+    pct = 100.0 * len(missing) / len(expected)
+    if pct < INDEX_STALE_PCT:
+        return []
+    return [{
+        "type": "semantic_index",
+        "severity": "warning",
+        "message": (
+            f"Semantic index covers {len(expected) - len(missing)} of {len(expected)} notes; "
+            f"{len(missing)} ({pct:.0f}%) are missing and can only be found by literal "
+            f"word match. Rebuild: uv run python scripts/eval/semantic_search.py "
+            f'--path "{vault}" --build'
+        ),
+        "files": missing[:20],
+    }]
 
 
 # Built from code points so the source stays ASCII and the non-ASCII sweep
@@ -478,6 +992,19 @@ def replace_outside_code(text: str, old: str, new: str) -> tuple[str, int]:
     return "".join(out), total
 
 
+def _nfc(s: str) -> str:
+    """Canonical (NFC) form of a string, for link/stem/alias comparison only.
+
+    Filenames and note content can disagree on Unicode composition: a decomposed
+    filename ("Gru" + U+0308 + "ndung.md") and a composed wikilink ("[[Grundung]]"
+    with U+00FC) are the same title to a human and to the filesystem, but not to a
+    plain string compare. Normalizing both sides at the comparison boundary keeps
+    accented titles from being reported as wanted notes or orphans. NFC (not NFKC):
+    only canonical equivalence, never compatibility folding.
+    """
+    return unicodedata.normalize("NFC", s)
+
+
 def _normalize_dashes(s: str) -> str:
     """Convert em-dash (U+2014) and en-dash (U+2013) to a regular hyphen.
 
@@ -489,26 +1016,40 @@ def _normalize_dashes(s: str) -> str:
     return s.replace(_EM_DASH, "-").replace(_EN_DASH, "-")
 
 
+# Suffixes that mean "this link points at an attachment, not at a note yet to be
+# written". A missing note is a knowledge gap worth writing; a missing attachment
+# is an import-cleanup task. Reporting both under one label hides the first
+# inside the second - on the vault this was found on, 43 of 43 "wanted notes"
+# were attachment links, so a genuine knowledge gap would have been invisible.
+_ASSET_SUFFIXES = (
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".tiff", ".heic",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".rtf",
+    ".zip", ".gz", ".tar", ".7z", ".xmind", ".mp3", ".mp4", ".mov", ".wav",
+    ".m4a", ".webm", ".epub", ".mobi",
+)
+
+
 def check_wanted_notes(notes: dict, vault: Path, excludes=None) -> list:
     """Find links whose target note does not exist yet. These are NOT errors -
     in a wiki-style vault you link a thing the moment you mention it, long before
     (or instead of) writing its note. They are a demand-ranked wishlist of notes
     worth writing, so they are reported as info, not warnings. Named after
     MediaWiki's "Wanted pages"."""
-    all_stems = {note["stem"].lower(): rel for rel, note in notes.items()}
+    all_stems = {_nfc(note["stem"]).lower(): rel for rel, note in notes.items()}
     # Full-file index so links to non-markdown assets and links written with an
     # explicit extension resolve instead of being flagged broken.
     all_files = index_vault_files(vault, excludes)
     # also index stems with em-dashes normalized to regular hyphens so a
     # wikilink written with `-` still matches a filename written with `-`
     all_stems_dash_norm = {
-        _normalize_dashes(note["stem"]).lower(): rel for rel, note in notes.items()
+        _normalize_dashes(_nfc(note["stem"])).lower(): rel
+        for rel, note in notes.items()
     }
     # build alias → rel lookup so [[Full Name]] resolves if the note has that alias
     all_aliases: dict[str, str] = {}
     for rel, note in notes.items():
         for alias in note["aliases"]:
-            all_aliases[alias.lower()] = rel
+            all_aliases[_nfc(alias).lower()] = rel
 
     # Some notes echo links without owning them: operating manuals show example
     # wikilinks as syntax demonstrations, and activity logs / prior health
@@ -536,7 +1077,7 @@ def check_wanted_notes(notes: dict, vault: Path, excludes=None) -> list:
             link_name = link.rsplit("/", 1)[-1]
             if link_name.lower().endswith(".md"):
                 link_name = link_name[:-3]
-            link_stem = link_name.lower()
+            link_stem = _nfc(link_name).lower()
             link_norm = link_stem.replace("-", " ").replace("_", " ")
             link_dash_norm = _normalize_dashes(link_stem)
             resolved = (
@@ -545,14 +1086,33 @@ def check_wanted_notes(notes: dict, vault: Path, excludes=None) -> list:
                 or link_stem in all_aliases
                 or link_norm in all_aliases
                 or link_dash_norm in all_stems_dash_norm
-                or link.lower() in all_files
-                or f"{link.lower()}.md" in all_files
+                or _nfc(link).lower() in all_files
+                or f"{_nfc(link).lower()}.md" in all_files
+                # Path-form links to assets. Notion exports write
+                # [[Attachments Folder/Screenshot_11.png]], where the folder
+                # segment is relative to the *note*, not to the vault root - so
+                # the full-path lookup above can never match. index_vault_files()
+                # already indexes bare filenames (and Obsidian itself resolves a
+                # link by name), so the last path component has to be checked
+                # too. Without this line every imported attachment link is
+                # reported as a wanted note: 43 of 43 on the vault where this
+                # was found, with all 43 files present on disk.
+                or link_stem in all_files
+                or link_dash_norm in all_files
             )
             if not resolved:
-                potential_folder = vault / link
-                if not potential_folder.is_dir():
+                # A "link" longer than the filesystem allows for a name (inline
+                # script in a captured page, `[[null,null,...]]`) makes is_dir()
+                # raise OSError before Python 3.14, which aborted the scan for the
+                # whole vault (#272). A path that cannot exist is not a folder.
+                try:
+                    is_folder = (vault / link).is_dir()
+                except OSError:
+                    is_folder = False
+                if not is_folder:
+                    is_asset = link_name.lower().endswith(_ASSET_SUFFIXES)
                     issues.append({
-                        "type": "wanted_note",
+                        "type": "missing_attachment" if is_asset else "wanted_note",
                         "severity": "info",
                         # A '[' inside the captured name means the real filename
                         # contains brackets and the regex capture stopped early -
@@ -563,6 +1123,300 @@ def check_wanted_notes(notes: dict, vault: Path, excludes=None) -> list:
                         ),
                         "files": [rel],
                     })
+    return issues
+
+
+# --- source-payload completeness (#194) --------------------------------------
+# A source card can carry a live `source_url`, pass every structural check, and
+# still retain no evidence at all. The three checks below are about that gap
+# only; none of them judges how long a source ought to be.
+_FM_FIELD_RE_CACHE: dict = {}
+SOURCE_CAPTURE_SCOPES = ("full-local", "bounded-local", "url-only")
+# Deliberately tiny. This is not an opinion about how much text a source should
+# hold - a captured tweet is legitimately three lines. It is the floor at which
+# "I retained this content locally" is self-evidently untrue.
+MIN_RETAINED_PAYLOAD_CHARS = 50
+
+
+def _fm_field(frontmatter: str, field: str) -> str:
+    """One scalar frontmatter value, lowercased and unquoted, or ""."""
+    rx = _FM_FIELD_RE_CACHE.get(field)
+    if rx is None:
+        rx = re.compile(rf"^{re.escape(field)}:\s*(.+?)\s*$", re.MULTILINE)
+        _FM_FIELD_RE_CACHE[field] = rx
+    m = rx.search(frontmatter)
+    return m.group(1).strip().strip("\"'").lower() if m else ""
+
+
+def load_source_policy(vault: Path) -> str:
+    """`source_policy` from `<vault>/.vault-config.json`: "default" or "strict-local".
+
+    Same contract as load_rewrite_policy (#250): a missing file, a missing key,
+    a malformed file or any other value all mean "default". Strict mode raises
+    the severity of an unretained source, it does not invent new findings.
+    """
+    cfg_path = vault / ".vault-config.json"
+    if not cfg_path.is_file():
+        return "default"
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "default"
+    if not isinstance(data, dict):
+        return "default"
+    value = data.get("source_policy")
+    if isinstance(value, str) and value.strip().lower() == "strict-local":
+        return "strict-local"
+    return "default"
+
+
+def _dependents_of(notes: dict, targets: set, skip: set) -> dict:
+    """{target: {notes in `notes` that link it}}, never counting a note in `skip`.
+
+    Same link indexing as check_orphans: match on the stem and its
+    path-qualified and hyphenated spellings. Shared by the payload and
+    source-quality checks so the two cannot drift apart."""
+    by_key: dict = defaultdict(set)
+    for rel in targets:
+        stem = _nfc(Path(rel).stem).lower()
+        for key in {stem, stem.replace(" ", "-"), rel[:-3].lower()}:
+            by_key[key].add(rel)
+    supported: dict = defaultdict(set)
+    for src_rel, note in notes.items():
+        if src_rel in skip:
+            continue
+        for link in note["links"]:
+            lk = _nfc(link).lower()
+            # Both forms, as in check_orphans: `... _CLAUDE.md.md` keeps its `.md`.
+            forms = {lk, lk[:-3]} if lk.endswith(".md") else {lk}
+            keys = set()
+            for f in forms:
+                keys |= {f, f.replace(" ", "-"), f.rsplit("/", 1)[-1]}
+            for key in keys:
+                for target in by_key.get(key, ()):
+                    supported[target].add(src_rel)
+    return supported
+
+
+def check_source_payload(notes: dict, vault: Path) -> list:
+    """Sources whose retained evidence does not match what they claim (#194).
+
+    Three distinct problems, deliberately separated because they carry very
+    different weight:
+
+    1. A note that declares it retained the content locally and has no body.
+       That is a self-contradiction inside one file, so it is an error and needs
+       no policy to justify it.
+    2. Active knowledge resting on a `url-only` record. The vault kept a
+       locator, not evidence: if the page dies or changes, the concept and
+       synthesis notes built on it have nothing behind them and nothing says so.
+       A warning, because keeping only a URL is a legitimate choice.
+    3. Sources with no `capture_scope` at all - every source written before this
+       field existed. Reported once, as info, never per note: a research vault
+       has thousands and a wall of findings would bury 1 and 2.
+
+    `source_policy: strict-local` raises 2 and 3 by one level for a vault that
+    has decided a locator is not a source.
+    """
+    strict = load_source_policy(vault) == "strict-local"
+    sources, unscoped, empty_claims = {}, [], []
+    for rel, note in notes.items():
+        if _fm_field(note["frontmatter"], "type") != "source":
+            continue
+        scope = _fm_field(note["frontmatter"], "capture_scope")
+        sources[rel] = scope
+        body = FRONTMATTER_RE.sub("", note["content"], count=1).strip()
+        if not scope:
+            unscoped.append(rel)
+        elif scope in ("full-local", "bounded-local") and len(body) < MIN_RETAINED_PAYLOAD_CHARS:
+            empty_claims.append((rel, scope, len(body)))
+
+    issues = []
+    for rel, scope, size in sorted(empty_claims):
+        issues.append({
+            "type": "source_payload",
+            "severity": "error",
+            "message": (f"declares capture_scope: {scope} but retains a {size}-character body - "
+                        "the note claims evidence it does not hold. Re-capture the source, or "
+                        "set capture_scope: url-only to say plainly that only the locator was kept"),
+            "files": [rel],
+        })
+
+    url_only = {rel for rel, scope in sources.items() if scope == "url-only"}
+    if url_only:
+        supported = _dependents_of(notes, url_only, skip=set(sources))
+        for rel in sorted(supported):
+            dependents = sorted(supported[rel])
+            shown = ", ".join(dependents[:5]) + ("..." if len(dependents) > 5 else "")
+            issues.append({
+                "type": "source_payload",
+                "severity": "error" if strict else "warning",
+                "message": (f"capture_scope: url-only, and {len(dependents)} note(s) rest on it "
+                            f"({shown}). The vault kept the locator, not the evidence: if the page "
+                            "changes or dies, nothing behind those claims can be re-read"),
+                "files": [rel] + dependents,
+            })
+
+    if unscoped:
+        issues.append({
+            "type": "source_payload",
+            "severity": "warning" if strict else "info",
+            "message": (f"{len(unscoped)} source note(s) have no capture_scope, so how much of each "
+                        "source was actually retained is unknown (e.g. "
+                        + ", ".join(sorted(unscoped)[:3])
+                        + "). Sources written before the field existed read this way; "
+                          "set full-local, bounded-local or url-only as you touch them"),
+            "files": sorted(unscoped),
+        })
+    return issues
+
+
+# --- source quality (#258) ---------------------------------------------------
+# `source_quality` says whether a source's provenance was worth building on.
+# It is orthogonal to `capture_scope` (how much was kept) and never a verdict on
+# truth. Spec: references/source-quality-check.md.
+SOURCE_QUALITY_VALUES = ("high", "medium", "speculation")
+SOURCE_QUALITY_POLICIES = ("warn", "silent")
+# Notes that record activity or navigate, rather than hold claims. A daily note
+# that says "captured [[x]] today" is not knowledge resting on x; reporting it
+# would be the nag that gets a check policy-toggled to silent within a week.
+_ACTIVITY_NOTE_TYPES = frozenset({
+    "daily", "log", "devlog", "index", "review", "learnings-review",
+    "agenda-snapshot", "task", "recurring-task",
+})
+_ACTIVITY_NOTE_FILES = frozenset({"index.md", "log.md", "catchup.md", "home.md"})
+
+
+def load_source_quality_policy(vault: Path) -> str:
+    """`source_quality_policy` from `<vault>/.vault-config.json`: "warn" or "silent".
+
+    Same never-inferred contract as load_rewrite_policy (#250): a missing file,
+    a missing key, a malformed file, a non-string or any other value all mean
+    "warn". There is deliberately no value that blocks a capture."""
+    cfg_path = vault / ".vault-config.json"
+    if not cfg_path.is_file():
+        return "warn"
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "warn"
+    if not isinstance(data, dict):
+        return "warn"
+    value = data.get("source_quality_policy")
+    if isinstance(value, str) and value.strip().lower() == "silent":
+        return "silent"
+    return "warn"
+
+
+def check_source_quality(notes: dict, vault: Path) -> list:
+    """Active knowledge whose every cited source is `speculation` grade (#258).
+
+    A note is reported only when it links at least one source AND every source
+    it links carries a recognised `source_quality` of `speculation`. A source
+    with no field is unjudged, not speculative, so one unlabelled source in the
+    mix keeps the note quiet: this check never turns "not yet labelled" into a
+    finding, which is what makes it safe on a vault written before the field.
+    Daily, log, index and other activity notes are skipped: they record that a
+    source was captured, they do not rest on it.
+    A warning, because a speculative source is a legitimate thing to have read.
+    """
+    if load_source_quality_policy(vault) == "silent":
+        return []
+    graded = {}
+    for rel, note in notes.items():
+        if _fm_field(note["frontmatter"], "type") != "source":
+            continue
+        # Drop a trailing `# high | medium | ...` template comment first, then the
+        # quotes: stripping quotes first leaves `speculation"` for a quoted value.
+        m = re.search(r"^source_quality:\s*(.+?)\s*$", note["frontmatter"], re.MULTILINE)
+        grade = m.group(1).split("#", 1)[0].strip().strip("\"'").lower() if m else ""
+        if grade in SOURCE_QUALITY_VALUES:
+            graded[rel] = grade
+    speculative = {rel for rel, grade in graded.items() if grade == "speculation"}
+    if not speculative:
+        return []
+    all_sources = {rel for rel, n in notes.items() if _fm_field(n["frontmatter"], "type") == "source"}
+    by_note: dict = defaultdict(set)
+    for source, dependents in _dependents_of(notes, all_sources, skip=all_sources).items():
+        for dep in dependents:
+            by_note[dep].add(source)
+    issues = []
+    for dep in sorted(by_note):
+        if (_fm_field(notes[dep]["frontmatter"], "type") in _ACTIVITY_NOTE_TYPES
+                or Path(dep).name.lower() in _ACTIVITY_NOTE_FILES):
+            continue
+        cited = by_note[dep]
+        if cited and all(src in speculative for src in cited):
+            shown = ", ".join(sorted(cited)[:3]) + ("..." if len(cited) > 3 else "")
+            issues.append({
+                "type": "source_quality",
+                "severity": "warning",
+                "message": (f"{dep} cites only speculation-grade sources ({shown}). Their "
+                            "provenance is unknown, derived or conflicting: corroborate the "
+                            "claims with a better source, or say plainly in the note that "
+                            "they are unverified"),
+                "files": [dep] + sorted(cited),
+            })
+    return issues
+
+
+# A source that says in its own preamble that it is unverified, while its
+# frontmatter carries no `source_quality`, is a correction that lives only in
+# prose: every check that reads fields, including check_source_quality above,
+# treats it as unjudged. The markers are deliberately few and explicit; a
+# "summary" or "not verbatim" note is not on the list, because the spec says
+# those do not by themselves lower the grade.
+_SPECULATIVE_PROSE_RE = re.compile(
+    r"\b(unverified|not verified|unconfirmed|speculative|speculation|"
+    r"provenance(?::|\s+is)?\s+unknown)\b",
+    re.IGNORECASE,
+)
+_PREAMBLE_LINES = 12
+
+
+def _preamble(content: str) -> str:
+    """The first non-empty body lines after the frontmatter, then code removed.
+
+    The window is cut before code is stripped, so a long code block at the top
+    uses up the window instead of pulling deeper prose into it. A fence the cut
+    leaves open is closed, so its tail is treated as code too."""
+    body = FRONTMATTER_RE.sub("", content, count=1)
+    head = "\n".join([ln for ln in body.splitlines() if ln.strip()][:_PREAMBLE_LINES])
+    if head.count("```") % 2:
+        head += "\n```"
+    return _strip_code(head)
+
+
+def check_source_quality_unlabelled(notes: dict, vault: Path) -> list:
+    """A `type: source` note whose preamble calls itself unverified, with no label (#258).
+
+    Only notes with no `source_quality` key at all are read, so a labelled
+    vault and a vault that never uses the words stay silent. The finding names
+    the phrase it matched, so a reviewer can check it by reading the note.
+    Muted by `source_quality_policy: "silent"`, like check_source_quality.
+    """
+    if load_source_quality_policy(vault) == "silent":
+        return []
+    issues = []
+    for rel in sorted(notes):
+        note = notes[rel]
+        if _fm_field(note["frontmatter"], "type") != "source":
+            continue
+        # Any value, recognised or not, means someone already wrote a label;
+        # a malformed one is a different problem with a different fix.
+        if re.search(r"^source_quality:", note["frontmatter"], re.MULTILINE):
+            continue
+        m = _SPECULATIVE_PROSE_RE.search(_preamble(note["content"]))
+        if not m:
+            continue
+        issues.append({
+            "type": "source_quality_unlabelled",
+            "severity": "warning",
+            "message": (f"{rel} says \"{m.group(0)}\" near the top but has no source_quality. "
+                        "Checks read the field, not the prose: add `source_quality: speculation`, "
+                        "or a higher grade if capture saw the provenance"),
+            "files": [rel],
+        })
     return issues
 
 
@@ -591,15 +1445,32 @@ def run_health_check(vault: Path) -> dict:
     notes = load_vault(vault, excludes)
     print(f"   Found {len(notes)} notes\n", file=sys.stderr)
 
+    # Wanted notes and missing attachments come out of one scan but mean
+    # different things and get counted separately: a missing note is a gap to
+    # write, a missing attachment is import cleanup.
+    link_gaps = check_wanted_notes(notes, vault, excludes)
+    # Empty dict when _meta/taxonomy.md does not exist - check_taxonomy is a
+    # no-op on that input, so this stays wired unconditionally (#221).
+    taxonomy = load_taxonomy(vault)
+
     checks = [
         ("Duplicates", check_duplicates(notes)),
+        ("Tag taxonomy", check_taxonomy(notes, taxonomy)),
         ("Orphans", check_orphans(notes)),
         ("Stale tasks", check_stale_tasks(notes)),
         ("Code-fence-wrapped notes", check_code_fence_wrapped(notes)),
         ("Missing frontmatter", check_missing_frontmatter(notes)),
+        ("Invalid tags", check_tag_syntax(notes)),
         ("Empty folders", check_empty_folders(vault, excludes)),
-        ("Wanted notes", check_wanted_notes(notes, vault, excludes)),
+        ("Wanted notes", [i for i in link_gaps if i["type"] == "wanted_note"]),
+        ("Missing attachments",
+         [i for i in link_gaps if i["type"] == "missing_attachment"]),
         ("Template leftovers", check_template_leftovers(notes)),
+        ("Source payload", check_source_payload(notes, vault)),
+        ("Source quality", check_source_quality(notes, vault)),
+        ("Source quality (unlabelled)", check_source_quality_unlabelled(notes, vault)),
+        ("Semantic index coverage", check_semantic_index(vault, notes)),
+        ("Rewrite policy", check_rewrite_policy(vault)),
     ]
 
     all_issues = []
@@ -679,6 +1550,17 @@ def main():
         print(json.dumps(result, indent=2, default=str))
     else:
         print_report(result)
+        # Only on a clean run, and only ever once. A tool asking for a favour
+        # right after reporting problems it found in your vault has the tone
+        # exactly backwards.
+        if result["total_issues"] == 0 and result["total_notes"] > 0:
+            try:
+                from star_prompt import maybe_ask
+                maybe_ask(
+                    f"Clean bill of health across {result['total_notes']} notes."
+                )
+            except Exception:
+                pass  # a growth prompt must never be able to fail a health check
 
 
 if __name__ == "__main__":

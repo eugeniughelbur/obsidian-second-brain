@@ -1,12 +1,22 @@
-"""xAI Grok client with Live Search support. Uses the /v1/responses endpoint."""
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
+"""xAI Grok client. Uses the Agent Tools API at /v1/responses.
+
+Live Search (`search_parameters` on /v1/chat/completions) was deprecated by xAI and
+now returns HTTP 410 - do not reintroduce it. Live X/web access comes from the
+`tools` argument below instead.
+"""
 
 import re
 import time
-import requests
 from typing import Any
 
-from .config import GROK_MODEL, XAI_API_KEY
+import requests
+
 from . import usage
+from .config import GROK_MODEL, XAI_API_KEY
 
 # Strip Grok's internal tool-call protocol XML if it leaks into output text.
 # Seen patterns:
@@ -64,9 +74,11 @@ def call(
                                extra={"tools": [t.get("type") for t in (tools or [])]})
                 return {
                     "text": text,
+                    "model": model,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
                     "cost_usd": cost,
+                    "cost_is_estimate": usage.is_estimate(model),
                     "raw": data,
                 }
             if r.status_code in (429, 500, 502, 503, 504):

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 # =============================================================================
 # scripts/build.sh - Compile platform-neutral source into dist/<platform>/
 # =============================================================================
@@ -36,8 +40,9 @@ Available platforms:
   claude-code   - Claude Code (slash commands + CLAUDE.md)
   codex-cli     - OpenAI Codex CLI (native Agent Skills, .agents/skills/)
   gemini-cli    - Gemini CLI (GEMINI.md + .gemini/commands/)
-  opencode      - OpenCode (AGENTS.md + .opencode/commands/)
+  grok-bot      - Grok Bot / Sand (SKILL.md + MCP user-obsidian-second-brain)
   hermes        - Nous Research Hermes Agent (native skills, skills/<category>/)
+  opencode      - OpenCode (AGENTS.md + .opencode/commands/)
   pi            - Pi Coding Agent (package.json + .pi/prompts/ + .pi/skills/)
 EOF
       exit 0
@@ -75,9 +80,43 @@ build_one() {
   mkdir -p "$dist_dir"
 
   adapter_build "$REPO_ROOT" "$dist_dir"
+  # Credit ships inside the build, not only in adapters/OWNERS.md. Done here
+  # rather than in each adapter so claiming a platform stays a one-line edit to
+  # one table instead of a change to seven files.
+  append_owner_credit "$dist_dir" "$platform"
 
   success "$platform → dist/$platform/"
 }
+
+# ── Validate exclude: tokens ────────────────────────────────────────────────
+# `exclude:` is the only mechanism keeping a Claude-only command out of a
+# platform where it cannot work, and it was an unvalidated string match. A
+# plausible misspelling (codex for codex-cli, agentskills for agent-skills)
+# shipped the command everywhere with exit 0 and no warning. The one command
+# that relies on this today spells all six correctly by luck.
+validate_excludes() (
+  # Subshell + its own source: adapters/lib.sh is sourced inside build_one, so
+  # parse_frontmatter is not available at this scope.
+  source "$REPO_ROOT/adapters/lib.sh"
+  local valid; valid=" $(discover_platforms | tr '\n' ' ')"
+  local bad=0 f raw tok
+  for f in "$REPO_ROOT"/commands/*.md; do
+    [[ -f "$f" ]] || continue
+    raw="$(parse_frontmatter "$f" exclude)"
+    [[ -z "$raw" || "$raw" == "[]" ]] && continue
+    for tok in $(echo "$raw" | tr -d '[]"' | tr ',' ' '); do
+      [[ -z "$tok" ]] && continue
+      case "$valid" in
+        *" $tok "*) ;;
+        *) echo "error: $(basename "$f") excludes unknown platform '$tok'" >&2
+           echo "       valid platforms:$valid" >&2
+           bad=1 ;;
+      esac
+    done
+  done
+  [[ $bad -eq 0 ]]
+)
+validate_excludes || exit 1
 
 # ── Main ────────────────────────────────────────────────────────────────────
 if [[ -n "$PLATFORM" ]]; then
@@ -91,5 +130,9 @@ else
 fi
 
 # Never ship Python bytecode into user vaults (stress-test fix 22/24).
-find dist -name "__pycache__" -type d -prune -exec rm -rf {} + 2>/dev/null || true
-find dist -name "*.pyc" -delete 2>/dev/null || true
+# Anchored to $REPO_ROOT, not the caller's cwd. scripts/update-vault-integration.sh
+# invokes build.sh by absolute path with no cd, so `find dist ...` resolved against
+# whatever directory the user was in, found nothing, and the `|| true` swallowed it -
+# then install_build copied the bytecode straight into the user's vault.
+find "$REPO_ROOT/dist" -name "__pycache__" -type d -prune -exec rm -rf {} + 2>/dev/null || true
+find "$REPO_ROOT/dist" -name "*.pyc" -delete 2>/dev/null || true

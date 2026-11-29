@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """
 triage_links.py - the loop that sorts dangling wikilinks into keep / create / delete.
 
@@ -18,8 +22,8 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from note_io import read_exact, write_exact
-from vault_health import load_vault, check_wanted_notes, replace_outside_code
+from note_io import NoteChangedError, read_exact, write_exact_if_unchanged
+from vault_health import check_wanted_notes, load_vault, load_vault_config, replace_outside_code
 
 LINK_IN_MSG = re.compile(r"\[\[(.+?)\]\]")
 MODEL = "claude-haiku-4-5"
@@ -81,7 +85,8 @@ def load_verdicts(path):
 
 
 def apply_verdicts(vault, verdicts, create_cap):
-    broken = check_wanted_notes(load_vault(vault), vault)
+    broken = check_wanted_notes(load_vault(vault, load_vault_config(vault)), vault,
+                                    load_vault_config(vault))
     deleted, created, skipped = 0, 0, 0
     seen_create = set()
     for iss in broken:
@@ -101,7 +106,15 @@ def apply_verdicts(vault, verdicts, create_cap):
             # inline code is example text the counter never reported.
             new_text, n = replace_outside_code(text, f"[[{link}]]", link)
             if n:
-                write_exact(path, new_text)
+                try:
+                    write_exact_if_unchanged(path, new_text, text)
+                except NoteChangedError:
+                    # Another writer got there first (#217). Its edit is on disk
+                    # and this one is not; overwriting would drop theirs with no
+                    # trace, so the link is left for the next run.
+                    print(f"  SKIPPED (changed on disk during triage): {rel}")
+                    skipped += 1
+                    continue
                 deleted += 1
         elif v == "CREATE" and link not in seen_create and created < create_cap:
             seen_create.add(link)
@@ -127,7 +140,7 @@ def apply_verdicts(vault, verdicts, create_cap):
                 today = date.today().isoformat()
                 safe_stub.write_text(
                     f"---\ntype: stub\ndate: {today}\ntags: [stub]\nai-first: true\n---\n\n"
-                    f"## For future Claude\n\nStub created by link triage on {today}. "
+                    f"## For future agent\n\nStub created by link triage on {today}. "
                     f"`{link}` was referenced across the vault but had no note. "
                     f"Classify it (person, project, concept, decision, etc.), fill it from "
                     f"context, set the real `type:`, and move it to the matching folder when "
@@ -152,7 +165,8 @@ def main():
             ap.error("--from <prior triage output> is required with --apply")
         verdicts = load_verdicts(args.src)
         d, c, s = apply_verdicts(vault, verdicts, args.create_cap)
-        after = len(check_wanted_notes(load_vault(vault), vault))
+        after = len(check_wanted_notes(load_vault(vault, load_vault_config(vault)), vault,
+                                    load_vault_config(vault)))
         print(f"\nDeleted {d} junk links, created {c} stub notes.")
         if s:
             print(f"Skipped {s} (non-UTF-8 file or unsafe link path, left untouched).")
@@ -162,7 +176,8 @@ def main():
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
         raise SystemExit("set ANTHROPIC_API_KEY")
-    broken = check_wanted_notes(load_vault(vault), vault)
+    broken = check_wanted_notes(load_vault(vault, load_vault_config(vault)), vault,
+                                    load_vault_config(vault))
 
     # One verdict per DISTINCT link text. apply_verdicts keys by link text and acts on
     # every occurrence, so triaging each unique dangling link once (instead of re-asking

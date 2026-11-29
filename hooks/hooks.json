@@ -6,7 +6,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/load_vault_context.py\""
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/load_vault_context.sh\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|create_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/validate-ai-first.sh\"",
+            "timeout": 10
           }
         ]
       }

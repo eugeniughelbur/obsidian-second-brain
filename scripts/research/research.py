@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """/research [topic] [--free] [--academic] - web research with citations.
 
 Two modes, chosen automatically:
@@ -97,6 +101,14 @@ def _free_sources(academic: bool):
 
         sources.append(BraveSource())
 
+    # Keenable needs no key, so it opts in through RESEARCH_KEENABLE=1 instead.
+    # Unset means it never runs and makes no request; KEENABLE_API_KEY alone
+    # never switches it on (the key only lifts the anonymous rate limit).
+    if os.environ.get("RESEARCH_KEENABLE", "").strip() == "1":
+        from .lib.sources.keenable import KeenableSource
+
+        sources.append(KeenableSource())
+
     return sources
 
 
@@ -156,7 +168,7 @@ def run_paid(topic: str) -> int:
 
     now = datetime.now()
     preamble = (
-        f"For future Claude: This note is a Perplexity Sonar deep dossier on \"{topic}\" "
+        f"For future agent: This note is a Perplexity Sonar deep dossier on \"{topic}\" "
         f"performed on {now.strftime('%Y-%m-%d %H:%M')}. It captures key facts with recency markers, "
         f"timeline, key players, contrarian views, and open questions. "
         f"Every claim was sourced at the time of research - verify recency markers before relying on individual facts."
@@ -184,7 +196,7 @@ def run_paid(topic: str) -> int:
     if sources_list:
         sources_md = "\n## Sources\n\n" + "\n".join(f"- {s}" for s in sources_list) + "\n"
     note_body = (
-        f"## For future Claude\n\n{preamble}\n\n"
+        f"## For future agent\n\n{preamble}\n\n"
         f"## Topic\n\n{topic}\n\n"
         f"## Dossier\n\n{body}\n"
         f"{sources_md}"

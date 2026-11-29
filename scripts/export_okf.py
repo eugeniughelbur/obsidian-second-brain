@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 # /// script
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml>=6"]
@@ -10,12 +14,19 @@ YAML frontmatter" - a vendor-neutral way to hand a knowledge corpus to any AI ag
 An obsidian-second-brain vault is already ~90% OKF; this emits a compliant bundle so the
 vault "speaks the standard" without changing how it works natively.
 
+Targets OKF v0.2 (published 2026-07-25), which supersedes v0.1 in two breaking ways:
+a concept's production time moved from `timestamp` to `generated: {by, at}`, and
+provenance moved from a body `# Citations` list to a frontmatter `sources` list.
+v0.2 also adds optional lifecycle fields; this exporter emits only the ones the
+vault actually knows, because a guessed lifecycle is worse than an absent one.
+
 What it does, per note:
   - frontmatter -> OKF fields: `type` (required), `title`, `description`, `resource`
-    (only if the note actually has a source/url), `tags`, `timestamp` (ISO-8601)
+    (only if the note actually has a source/url), `tags`, `generated: {by, at}`,
+    plus `status` and `sources` where the vault has them
   - `[[wikilinks]]` -> relative-path markdown links (OKF's cross-link convention);
     unresolved links degrade to plain text, embeds (`![[x]]`) keep a relative path
-  - the full AI-first body (incl. the `## For future Claude` preamble) is preserved -
+  - the full AI-first body (incl. the `## For future agent` preamble) is preserved -
     OKF is minimally opinionated, so the richer content rides along
 Plus a generated `index.md` (progressive disclosure) and a copied `log.md` if present.
 
@@ -23,22 +34,57 @@ Usage:
   uv run scripts/export_okf.py --path "/path/to/Vault" [--out _export/okf]
 """
 import argparse
+import datetime
 import html
 import os
+import pathlib
 import re
 import sys
-import datetime
-import pathlib
+import unicodedata
 
 import yaml
 
-FM_RE = re.compile(r"^---\n(.*?)\n---\n?(.*)$", re.DOTALL)
+# Tolerates trailing whitespace on either fence, matching vault_health and
+# vault_stats. Without it a note whose opening fence carried a trailing space
+# had frontmatter to those two and none here, so the export wrote the
+# frontmatter into the body as prose and typed the note `note`.
+# `\r?\n` on each fence for the same reason: handed the byte-exact text of a
+# note saved with CRLF line endings (merge_notes.py passes note_io's read
+# straight in; this script's own text-mode read normalizes newlines first),
+# the pattern saw no frontmatter at all, while vault_health and vault_stats
+# read the same text correctly because their `\s*` absorbs the `\r`. PyYAML
+# reads the `\r\n` inside the block as line breaks, so the captured text
+# needs no further normalization. After the closing fence a whole terminator
+# (`\n` or `\r\n`) is optional, not its two halves separately, so a body that
+# starts with a bare `\r` keeps it, as it did before.
+# Two groups (fm, body) is this module's own shape; the pattern is pinned to
+# vault_scan.FRONTMATTER_RE by tests/test_frontmatter_parity.py.
+FM_RE = re.compile(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n)?(.*)$", re.DOTALL)
 WIKILINK_RE = re.compile(r"(!?)\[\[([^\]]+)\]\]")
 # Compared lowercased; any folder ENDING in "templates" is also skipped (matching
 # vault_health.load_vault), so the canonical capital Templates/ stays out too.
-SKIP_DIRS = {".obsidian", "_export", ".git", ".trash", ".claude", "excalidraw"}
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from vault_scan import BASE_EXCLUDE_DIRS, EXPORT_ONLY_EXCLUDES  # noqa: E402
+
+# Base policy plus the one skip that is specific to exporting: drawings are
+# not exportable prose.
+SKIP_DIRS = frozenset(d.lower() for d in (*BASE_EXCLUDE_DIRS, *EXPORT_ONLY_EXCLUDES))
 # frontmatter fields that point at a real external asset -> OKF `resource`
 RESOURCE_KEYS = ("resource", "url", "source_url", "post-url", "post_url", "repo", "linkedin")
+# `generated.by` names the actor that produced the concept file (OKF v0.2).
+GENERATED_BY = "obsidian-second-brain"
+# OKF v0.2 `status` is `draft | stable | deprecated`, defaulting to stable. Only
+# vault statuses that mean "this knowledge no longer holds" map to deprecated.
+# `done`, `closed`, `parked` and `inactive` deliberately do NOT: a finished
+# project is completed knowledge, not withdrawn knowledge, and exporting it as
+# deprecated would tell every downstream consumer to discount a true record.
+DEPRECATED_STATUSES = frozenset({
+    "superseded", "obsolete", "archived", "rejected", "declined", "cancelled",
+})
+DRAFT_STATUSES = frozenset({"draft", "wip"})
 
 
 def _skipped(parts) -> bool:
@@ -53,6 +99,12 @@ def parse_note(text):
     not guess: the whole text rides along as body so no prose is dropped, and
     the type falls back to plain "note", never the folder name. A note with no
     frontmatter at all is NOT malformed - folder inference stays fair game."""
+    # A UTF-8 BOM ahead of the opening fence hid the whole block. The export
+    # reads with utf-8-sig, but merge_notes hands over note_io's byte-exact
+    # text, BOM included, and then carried the retired note's values into the
+    # canonical note as its own; skip it the way vault_scan.split_frontmatter does.
+    if text.startswith("\ufeff"):
+        text = text[1:]
     m = FM_RE.match(text)
     if not m:
         return {}, text, False
@@ -117,6 +169,25 @@ def to_iso(fm, src_file):
     return mtime.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def okf_status(fm, ntype):
+    """OKF v0.2 `status`, or None to let the spec's `stable` default stand.
+
+    Emitted only where the vault states it plainly: a note retired by
+    /obsidian-merge is deprecated by construction, and a status this project
+    already treats as withdrawn maps across. Everything else is omitted rather
+    than guessed - `stable` is the spec default, so silence says the same thing
+    without asserting it.
+    """
+    if ntype == "redirect":
+        return "deprecated"
+    raw = str(fm.get("status") or "").strip().lower()
+    if raw in DEPRECATED_STATUSES:
+        return "deprecated"
+    if raw in DRAFT_STATUSES:
+        return "draft"
+    return None
+
+
 def infer_type(fm, rel):
     t = fm.get("type")
     if t:
@@ -135,7 +206,31 @@ def infer_type(fm, rel):
 _YAML_LEAD = set("&*@`!|>%?:#-[]{},\"'")
 
 
-def yaml_val(v):
+def _nfc(s: str) -> str:
+    """Canonical Unicode form, matching vault_health._nfc.
+
+    macOS stores filenames decomposed while a typed wikilink is usually
+    composed, so without this an accented title never matched and the link
+    silently degraded to plain text in the exported bundle. Same defect PR #161
+    fixed in vault_health and link_graph.
+    """
+    return unicodedata.normalize("NFC", s)
+
+
+def _reads_as_non_string(s: str) -> bool:
+    """True when a plain (unquoted) YAML scalar `s` would not load as the string `s`.
+
+    This asks PyYAML, so the guarantee is that PyYAML reads the value back as text.
+    A calendar-invalid date such as `2026-02-30` matches the timestamp pattern and
+    then raises ValueError, so it is quoted as well.
+    """
+    try:
+        return yaml.safe_load(s) != s
+    except (yaml.YAMLError, ValueError):
+        return True
+
+
+def yaml_val(v, *, flow: bool = False):
     """Render a value for OKF frontmatter (lists inline, strings quoted if needed).
 
     Quotes (and fully escapes) any scalar that YAML would otherwise misparse:
@@ -143,11 +238,25 @@ def yaml_val(v):
     leading YAML indicator char (e.g. `@sentropic/...`, `&gt; ...`). In the quoted
     branch backslashes are escaped BEFORE quotes, so source `\\(` / `\\"` from
     markdown-escaped links stay valid inside a double-quoted YAML scalar.
+
+    `flow=True` marks a value being emitted inside a `[...]` sequence, where `,`
+    and `]` are structural. A tag like "a, b" is a perfectly safe block scalar
+    but splits into two items inside a flow sequence, so it needs quoting there
+    and only there.
     """
     if isinstance(v, list):
-        return "[" + ", ".join(str(x) for x in v) + "]"
+        # Recurse per item rather than joining raw str(). Unquoted items meant a
+        # tag containing a comma split in two, one containing a colon became a
+        # nested mapping, and a leading '#' truncated the sequence into a parse
+        # error - so the bundle failed to load in the agents OKF exists to serve.
+        return "[" + ", ".join(yaml_val(x, flow=True) for x in v) + "]"
     s = str(v)
-    if s == "" or s != s.strip() or (s[0] in _YAML_LEAD) or any(c in s for c in ':#"'):
+    unsafe = ':#"' + (",]" if flow else "")
+    # A text value that YAML reads back as a number, date, bool or null ("2026",
+    # "2026-01-05", "No", "1.10") must be quoted too, or a daily note's title
+    # comes back from the bundle as a date and a "No" note's as False.
+    if (s == "" or s != s.strip() or (s[0] in _YAML_LEAD) or any(c in s for c in unsafe)
+            or (isinstance(v, str) and _reads_as_non_string(s))):
         return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
     return s
 
@@ -161,7 +270,7 @@ def main():
     if not vault.is_dir():
         print(f"vault not found: {vault}", file=sys.stderr)
         sys.exit(1)
-    out = (vault / args.out) if not os.path.isabs(args.out) else pathlib.Path(args.out)
+    out = (vault / args.out) if not pathlib.Path(args.out).is_absolute() else pathlib.Path(args.out)
 
     # 1) collect notes (relative path -> (src_file, fm, body, malformed))
     notes = {}
@@ -192,10 +301,10 @@ def main():
     name_to_rel = {}
     for rel in notes:
         stem = pathlib.PurePath(rel).stem
-        name_to_rel.setdefault(stem.lower(), rel)
+        name_to_rel.setdefault(_nfc(stem).lower(), rel)
         fm = notes[rel][1]
         for a in (fm.get("aliases") or []):
-            name_to_rel.setdefault(str(a).lower(), rel)
+            name_to_rel.setdefault(_nfc(str(a)).lower(), rel)
 
     # 2b) index real non-note vault files (pdf, png, canvas, ...) so links to
     # them export as links, exactly like embeds already do, instead of silently
@@ -225,14 +334,14 @@ def main():
             embed, inner = m.group(1), m.group(2)
             target = inner.split("|", 1)[0].split("#", 1)[0].strip()
             display = inner.split("|", 1)[1].strip() if "|" in inner else target
-            tgt_rel = name_to_rel.get(_link_name(target).lower())
+            tgt_rel = name_to_rel.get(_nfc(_link_name(target)).lower())
             if tgt_rel:
                 relpath = os.path.relpath(tgt_rel, from_dir) if str(from_dir) != "." else tgt_rel
                 relpath = relpath.replace(os.sep, "/")
                 href = f"<{relpath}>" if " " in relpath else relpath
                 return f"![{display}]({href})" if embed else f"[{display}]({href})"
             # a real vault file (asset) that just isn't a note: keep the link
-            asset_rel = asset_to_rel.get(target.lower())
+            asset_rel = asset_to_rel.get(_nfc(target).lower())
             if asset_rel:
                 href = f"<{asset_rel}>" if " " in asset_rel else asset_rel
                 return f"![{display}]({href})" if embed else f"[{display}]({href})"
@@ -241,6 +350,46 @@ def main():
             return f"![{display}]({href})" if embed else display
 
         return WIKILINK_RE.sub(repl, body)
+
+    def okf_sources(fm, from_rel):
+        """The note's `sources:` frontmatter as OKF v0.2 source entries.
+
+        v0.2 moved provenance out of a body `# Citations` list and into
+        frontmatter, where each entry requires a `resource`. Vault sources are a
+        mix of URLs and wikilinks; a wikilink resolves to the bundle-relative
+        path of the note it names, exactly as body links do, so the citation and
+        the link it came from point at the same file. An entry that resolves to
+        neither a URL nor a real note is dropped rather than exported as a
+        dangling resource - OKF requires `resource` per entry, and a made-up one
+        is worse than a shorter list.
+        """
+        raw = fm.get("sources")
+        if not raw:
+            return []
+        items = raw if isinstance(raw, list) else [raw]
+        from_dir = pathlib.PurePath(from_rel).parent
+        out_entries = []
+        for item in items:
+            s = str(item).strip()
+            if not s:
+                continue
+            m = WIKILINK_RE.fullmatch(s)
+            if m:
+                target = m.group(2).split("|", 1)[0].split("#", 1)[0].strip()
+                tgt_rel = name_to_rel.get(_nfc(_link_name(target)).lower())
+                if not tgt_rel:
+                    continue
+                rp = os.path.relpath(tgt_rel, from_dir) if str(from_dir) != "." else tgt_rel
+                out_entries.append(rp.replace(os.sep, "/"))
+            elif "://" in s:
+                out_entries.append(s)
+        # Order preserved, duplicates dropped: the same note cited twice is one source.
+        seen, uniq = set(), []
+        for e in out_entries:
+            if e not in seen:
+                seen.add(e)
+                uniq.append(e)
+        return uniq
 
     # 3) write the bundle
     out.mkdir(parents=True, exist_ok=True)
@@ -261,7 +410,17 @@ def main():
             lines.append(f"resource: {yaml_val(resource)}")
         if tags:
             lines.append(f"tags: {yaml_val(tags)}")
-        lines.append(f"timestamp: {to_iso(fm, src)}")
+        status = okf_status(fm, ntype)
+        if status:
+            lines.append(f"status: {status}")
+        for entry in okf_sources(fm, rel):
+            if not any(ln == "sources:" for ln in lines):
+                lines.append("sources:")
+            lines.append(f"  - resource: {yaml_val(entry)}")
+        # v0.2: production time is `generated: {by, at}`, not a bare `timestamp`.
+        lines.append("generated:")
+        lines.append(f"  by: {yaml_val(GENERATED_BY)}")
+        lines.append(f"  at: {to_iso(fm, src)}")
         lines.append("---\n")
         fmblock = "\n".join(lines)
 
@@ -277,9 +436,9 @@ def main():
         groups.setdefault(top, []).append(rel)
     # §6: index.md carries no frontmatter; §11: the bundle-root index MAY declare okf_version
     # (the only frontmatter key permitted in any index.md).
-    idx = ['---', 'okf_version: "0.1"', "---", "",
+    idx = ['---', 'okf_version: "0.2"', "---", "",
            f"# {vault.name} - OKF bundle", "",
-           f"{written} concepts. Exported by obsidian-second-brain (OKF v0.1 compatible).", ""]
+           f"{written} concepts. Exported by obsidian-second-brain (OKF v0.2 compatible).", ""]
     for top in sorted(groups):
         idx.append(f"## {top}")
         idx.append("")

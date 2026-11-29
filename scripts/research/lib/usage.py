@@ -1,16 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Soft cost tracking for paid API calls (Grok, Perplexity, Gemini).
 No blocking, just visibility - and fail-soft: a broken ledger must never
 abort the research call it is observing (fork-insights round 2, the
 api-ledger fork's pattern)."""
 
-from datetime import datetime
-from pathlib import Path
 import json
 import sys
+from datetime import datetime
 
 from .config import USAGE_LOG
 
 # Pricing per 1M tokens (as of 2026-04, https://docs.x.ai/docs/models)
+#
+# STALE - do not trust for models not listed here. GET https://api.x.ai/v1/models now
+# returns authoritative per-token pricing (prompt_text_token_price /
+# completion_text_token_price), and it disagrees with this table: grok-4.3 reports a
+# 2:1 completion:prompt ratio, not the 5:1 assumed below. Unknown models fall back to
+# the grok-4.20-reasoning rate and are flagged via `is_estimate` so the number is not
+# reported as if it were exact.
 GROK_PRICING = {
     "grok-4.20-reasoning": {"input": 3.00, "output": 15.00},
     "grok-4": {"input": 3.00, "output": 15.00},
@@ -24,6 +34,11 @@ PERPLEXITY_PRICING = {
     "sonar-pro": {"input": 3.00, "output": 15.00},
     "sonar-deep-research": {"input": 2.00, "output": 8.00},
 }
+
+
+def is_estimate(model: str) -> bool:
+    """True when we have no real rate for this model and are guessing."""
+    return model not in GROK_PRICING
 
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:

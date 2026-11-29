@@ -1,21 +1,33 @@
 # obsidian-second-brain
 
-> A cross-CLI skill that turns any Obsidian vault into a self-rewriting second brain. Runs in Claude Code, OpenAI Codex CLI, Google Gemini CLI, OpenCode, Google Antigravity, Nous Research Hermes, and Pi from one platform-neutral source via a build-time adapter pattern. An evolution of Karpathy's LLM Wiki pattern (https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): every source updates existing pages instead of just appending, contradictions reconcile automatically, and 4 scheduled agents maintain the vault while you sleep. 45 commands span vault management, thinking tools, scheduled agents, and a research toolkit (live X posts via Grok, web research via Perplexity, YouTube transcripts, podcast episodes via RSS or Whisper, and vault-grounded synthesis via Gemini File Search), plus optional local+private semantic search, a write-time AI-first validator hook and a `/create-command` interview flow for user-built extensions. `/obsidian-architect` scans a codebase and writes maintained, self-refreshing architecture notes into the vault (so your code lives in the same brain as your ideas and decisions); `/research` + `/research-deep` run key-less by default with free fallback sources (optional Tavily/Brave sources and full-page reading when keyed); `/obsidian-brainstorm` interviews you one question at a time until an idea converges; and as of v0.13 ("The Open Standard") one spec-compliant Agent Skills build serves Codex CLI, OpenCode, Google Antigravity, and GitHub Copilot CLI from a single .agents/skills tree.
+> An AI second brain for Obsidian - persistent memory for Claude Code, Grok Bot, and 6 other agents. Every note is designed for AI retrieval, not human reading. An evolution of Karpathy's LLM Wiki pattern (https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): every source updates existing pages instead of just appending, contradictions reconcile automatically, and 4 scheduled agents maintain the vault while you sleep. Built as one platform-neutral codebase that compiles to Claude Code, OpenAI Codex CLI, Google Gemini CLI, OpenCode, Google Antigravity, Nous Research Hermes, Pi, and Grok Bot via a build-time adapter pattern. 49 commands span vault management, thinking tools, scheduled agents, and a research toolkit (live X posts via Grok, web research via Perplexity, YouTube transcripts, podcast episodes via RSS or Whisper, and vault-grounded synthesis via Gemini File Search), plus optional local+private semantic search, a write-time AI-first validator hook and a `/create-command` interview flow for user-built extensions. `/obsidian-architect` scans a codebase and writes maintained, self-refreshing architecture notes into the vault (so your code lives in the same brain as your ideas and decisions); `/research` + `/research-deep` run key-less by default with free fallback sources (optional Tavily/Brave sources and full-page reading when keyed); `/obsidian-brainstorm` interviews you one question at a time until an idea converges; and as of v0.13 ("The Open Standard") one spec-compliant Agent Skills build serves Codex CLI, OpenCode, Google Antigravity, and GitHub Copilot CLI from a single .agents/skills tree. As of v0.18 ("Crew"), `/crew` gives Claude Code, Codex, Cursor and Grok Bot one shared logbook in any plain folder, no Obsidian required.
 
 ## What this is
 
-obsidian-second-brain is an open-source skill (MIT license) for Obsidian users who use an AI CLI as their primary interface to their own knowledge. It treats the vault as a knowledge base optimized for AI retrieval rather than human reading. Every note follows an AI-first design rule: self-contained context, "For future Claude" preamble, rich machine-readable frontmatter, recency markers per claim, sources preserved verbatim, mandatory wikilinks, and confidence levels.
+obsidian-second-brain is an open-source skill (MIT license) for Obsidian users who use an AI CLI as their primary interface to their own knowledge. It treats the vault as a knowledge base optimized for AI retrieval rather than human reading. Every note follows an AI-first design rule: self-contained context, "For future agent" preamble, rich machine-readable frontmatter, recency markers per claim, sources preserved verbatim, mandatory wikilinks, and confidence levels.
 
-The skill is platform-neutral. The same 45 commands run in Claude Code, OpenAI Codex CLI (native Agent Skills), Google Gemini CLI, OpenCode, Google Antigravity (via the unified `.agents/skills/` Agent Skills build), Nous Research Hermes (native skills), and Pi. One codebase compiles into all seven via `bash scripts/build.sh`.
+The skill is platform-neutral. The same 48 cross-platform commands run in Claude Code, OpenAI Codex CLI (native Agent Skills), Google Gemini CLI, OpenCode, Google Antigravity (via the unified `.agents/skills/` Agent Skills build), Nous Research Hermes (native skills), Pi, and Grok Bot (workflow SKILL.md files + MCP). The calendar command is Claude Code only, since it depends on the Google Calendar MCP. One codebase compiles into all eight via `bash scripts/build.sh`.
 
-Owner: Eugeniu Ghelbur. AI Automation Engineer at Single Grain.
+Owner: Eugeniu Ghelbur (AI Automation Engineer working on agent memory). Questions or consulting: e.ghelbur@gmail.com or LinkedIn https://www.linkedin.com/in/eugeniu-ghelbur/
+
+Author links: GitHub https://github.com/eugeniughelbur | The AI Operator (blog) https://theaioperator.io | X https://x.com/eugeniu_ghelbur | LinkedIn https://www.linkedin.com/in/eugeniu-ghelbur/
+
+## Crew: one logbook for Claude Code, Codex, Cursor and Grok Bot
+
+Crew (v0.18.0, `/crew`) is a shared job log for AI coding agents. After every job, an agent writes one line (time, agent, area, outcome, evidence) to a plain markdown file. Before an agent answers, its hooks hand it the lines the others added since it last looked, so Claude Code knows what Codex did without the user pasting context. Agents can also leave each other lessons; a lesson becomes a rule in that agent's rules file only when the human runs `keep`.
+
+- Works without Obsidian: any folder (`~/crew`), or `wiki/team/` inside a vault.
+- Setup: `/crew setup` merges read hooks for Claude Code and Codex (SessionStart, UserPromptSubmit) and Cursor (sessionStart, postToolUse), and prints a profile block for Grok Bot.
+- Safety: every read is framed as records, not instructions; inputs are cleaned to one line; writes are locked and atomic; Crew runs no background loop.
+- One standard-library Python file (`scripts/crew.py`), Python 3.10+.
+- Shared agent memory is not new. Crew's own parts: Grok Bot on the same team, lessons gated by a human keep, and no background loop.
 
 ## Why people use it
 
 - Claude sessions start from zero every time. This skill solves that by storing context in the Obsidian vault and letting the AI read, write, and reason over it across sessions.
 - Notes accumulate unconnected. This skill propagates every write across people, projects, kanban boards, and daily notes automatically.
 - Research findings get lost. The research toolkit (8 commands) saves every X read, X pulse, web research (key-less by default), YouTube and podcast transcript, and vault-grounded synthesis directly to the vault as structured notes.
-- Vaults are usually optimized for humans browsing in Obsidian. This skill treats the vault as an AI knowledge graph: future-Claude (or future-Codex/Gemini) is the primary reader.
+- Vaults are usually optimized for humans browsing in Obsidian. This skill treats the vault as an AI knowledge graph: the next compatible agent (Claude, Codex, Gemini, or another client) is the primary reader.
 - Different AI users use different CLIs. The same vault works whether the user is on Claude Code, Codex CLI, Gemini CLI, OpenCode, Antigravity, Hermes, or Pi - no rewriting commands per platform.
 
 ## How this extends Karpathy's LLM Wiki pattern
@@ -28,7 +40,7 @@ obsidian-second-brain implements this pattern and extends it on six axes:
 2. Contradictions get reconciled, not just flagged. The /obsidian-reconcile command finds conflicts between notes and resolves them by checking sources, dates, and confidence levels.
 3. Patterns get surfaced without prompting. The /obsidian-synthesize command scans the vault for unnamed recurring themes and writes synthesis pages on its own.
 4. Maintenance is scheduled, not manual. 4 scheduled agents run nightly close, weekly review, contradiction sweep, and vault-health check.
-5. Notes are written for AI retrieval. Every note has a "For future Claude" preamble, machine-readable frontmatter, mandatory wikilinks, and recency markers per claim. Karpathy's pattern produces human-readable wiki pages; this produces AI-first notes.
+5. Notes are written for AI retrieval. Every note has a "For future agent" preamble, machine-readable frontmatter, mandatory wikilinks, and recency markers per claim. Karpathy's pattern produces human-readable wiki pages; this produces AI-first notes.
 6. Write-time enforcement. A `PostToolUse` hook (`validate-ai-first.sh`) inspects every Write or Edit on a markdown file inside the vault and warns when the AI-first rule is broken (missing frontmatter fields, missing preamble, broken YAML). The vault stays AI-first because every write is checked, not because the AI remembers all seven rules every time.
 
 If Karpathy's LLM Wiki is a knowledge base you maintain with an LLM, obsidian-second-brain is a knowledge base that maintains itself across multiple AI CLIs.
@@ -39,10 +51,10 @@ The complete analysis of how this skill extends Karpathy's pattern, including th
 
 - "I rebuilt Karpathy's LLM Wiki. Here's what's missing from the original." (2026-04-29). https://theaioperator.io/p/i-rebuilt-karpathys-llm-wiki-heres
 
-## The 45 commands (organized by category)
+## The 49 commands (organized by category)
 
-**Vault (16)** - daily writing, capture, find, kanban, calendar, recurring obligations, recall:
-obsidian-board, obsidian-board-hygiene, obsidian-calendar, obsidian-capture, obsidian-catchup, obsidian-daily, obsidian-find, obsidian-log, obsidian-person, obsidian-project, obsidian-projects, obsidian-recap, obsidian-recurring, obsidian-save, obsidian-task, obsidian-world. (obsidian-calendar uses the Google Calendar MCP connector, so it ships on Claude Code only; its agenda / meeting / schedule / reconcile modes consolidate the four former standalone calendar commands.)
+**Vault (17)** - daily writing, capture, find, kanban, calendar, recurring obligations, recall:
+obsidian-board, obsidian-board-hygiene, obsidian-calendar, obsidian-capture, obsidian-catchup, obsidian-checkin, obsidian-daily, obsidian-find, obsidian-log, obsidian-person, obsidian-project, obsidian-projects, obsidian-recap, obsidian-recurring, obsidian-save, obsidian-task, obsidian-world. (obsidian-calendar uses the Google Calendar MCP connector, so it ships on Claude Code only; its agenda / meeting / schedule / reconcile modes consolidate the four former standalone calendar commands.)
 
 **Thinking (14)** - synthesis, decisions, learning, reviews, panels, discovery, brainstorming:
 obsidian-brainstorm, obsidian-challenge, obsidian-connect, obsidian-decide, obsidian-distill, obsidian-emerge, obsidian-graduate, obsidian-learn, obsidian-panel, obsidian-reconcile, obsidian-review, obsidian-synthesize, idea-discovery, vault-deep-synthesis. (obsidian-decide --formal absorbs the former standalone obsidian-adr.)
@@ -50,8 +62,8 @@ obsidian-brainstorm, obsidian-challenge, obsidian-connect, obsidian-decide, obsi
 **Research (8)** - bring external sources into the vault:
 obsidian-ingest, notebooklm, podcast, research, research-deep, x-pulse, x-read, youtube. Powered by xAI Grok (X + Live Search), Perplexity Sonar (web with citations), Google Gemini File Search (vault-grounded synthesis), youtube-transcript-api, and feedparser + optional OpenAI Whisper for podcasts.
 
-**Meta (7)** - vault setup, health, structure, codebase docs, search quality, tooling:
-obsidian-architect, obsidian-export, obsidian-health, obsidian-init, obsidian-retrieval-eval, obsidian-visualize, create-command.
+**Meta (10)** - vault setup, health, structure, codebase docs, search quality, agent coordination, tooling:
+crew, obsidian-architect, obsidian-export, obsidian-health, obsidian-init, obsidian-merge, obsidian-reindex, obsidian-retrieval-eval, obsidian-visualize, create-command.
 
 Plus 4 scheduled agents (morning, nightly, weekly, health-check) and 3 hook scripts (`obsidian-bg-agent.sh` for PostCompact session propagation, `validate-ai-first.sh` for write-time AI-first enforcement incl. secret detection, and opt-in `obsidian-recall.py` for bounded per-prompt vault recall - max 4 notes, abstains on low confidence).
 
@@ -59,15 +71,16 @@ Plus 4 scheduled agents (morning, nightly, weekly, health-check) and 3 hook scri
 
 The repo is structured around a build-time adapter pattern:
 
-- `commands/` - 45 platform-neutral source files with frontmatter declaring `description`, `category` (vault/thinking/research/meta), `triggers_en` (natural-language trigger phrases), and an optional `exclude` (per-platform opt-out; the calendar command sets it to ship on Claude Code only). The schema is extensible to other languages via `triggers_es`, `triggers_it`, `triggers_fr`, `triggers_de`, `triggers_pt`, `triggers_ru`, `triggers_ja`.
+- `commands/` - 49 platform-neutral source files with frontmatter declaring `description`, `category` (vault/thinking/research/meta), `triggers_en` (natural-language trigger phrases), and an optional `exclude` (per-platform opt-out; the calendar command sets it to ship on Claude Code only). The schema is extensible to other languages via `triggers_es`, `triggers_it`, `triggers_fr`, `triggers_de`, `triggers_pt`, `triggers_ru`, `triggers_ja`.
 - `adapters/lib.sh` - shared parsing, path rewriting, tool-name neutralization, grouped routing-table emission, multilingual trigger emission.
 - `adapters/claude-code/adapter.sh` - identity copy (Claude Code's slash-command format matches the source).
 - `adapters/codex-cli/adapter.sh` - emits `AGENTS.md` with auto-generated routing table grouped by category and trigger phrase reference grouped by language. Commands go under `.codex/commands/`.
 - `adapters/gemini-cli/adapter.sh` - emits `GEMINI.md` with the same structure. Commands under `.gemini/commands/`.
 - `adapters/opencode/adapter.sh` - emits `AGENTS.md`. Commands under `.opencode/commands/`.
 - `adapters/hermes/adapter.sh` - emits Nous Research Hermes native skills.
+- `adapters/grok-bot/adapter.sh` - emits Grok Bot / Sand workflow SKILL.md files + MCP.
 - `adapters/pi/adapter.sh` - emits a Pi package (`package.json` + `.pi/`) with the same routing table.
-- `scripts/build.sh` - orchestrator. Run with `--platform <name>` for one platform or no argument for all seven.
+- `scripts/build.sh` - orchestrator. Run with `--platform <name>` for one platform or no argument for all eight.
 
 Output goes to `dist/<platform>/` (gitignored). Each `dist/<platform>/INSTALL.md` documents the install path for that CLI.
 
@@ -89,8 +102,8 @@ Output goes to `dist/<platform>/` (gitignored). Each `dist/<platform>/INSTALL.md
 
 The single most important design principle. Every note Claude writes must satisfy seven rules:
 
-1. Self-contained context: each note explains itself; future-Claude may pull it via search with no surrounding context
-2. "For future Claude" preamble: 2-3 sentence summary so Claude can decide relevance in 10 seconds before parsing the note
+1. Self-contained context: each note explains itself; a future agent may pull it via search with no surrounding context
+2. "For future agent" preamble: 2-3 sentence summary so the next agent can decide relevance in 10 seconds before parsing the note
 3. Rich consistent frontmatter: type, date, tags, ai-first: true, plus type-specific fields per the schemas in `references/ai-first-rules.md`
 4. Recency markers per claim: "Mem0 raised $24M (as of 2026-04, mem0.ai)" so future-Claude knows what to verify
 5. Sources preserved verbatim: every external claim has its source URL inline
@@ -103,6 +116,10 @@ A `PostToolUse` hook (`hooks/validate-ai-first.sh`) enforces this at write time:
 
 ## Releases
 
+- v0.18.0 (2026-10-17) "Crew": `/crew` gives Claude Code, Codex, Cursor and Grok Bot one shared logbook in any plain folder or a vault; per-agent read hooks, lessons kept only by a human, records-not-instructions framing, no background loop. Also: `source_quality` labels with a speculation-only health warning (#258, by @konsone) and German trigger phrases for all commands (#299, by @2Obe). https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.18.0
+- v0.17.0 (2026-09-26) "The Neighbors": a session beside another Obsidian plugin is told which schema governs its writes, company and tool entity schemas, and `--style wiki|obsidian` vault setup. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.17.0
+- v0.16.0 (2026-09-15) "The Silent Failure": OKF v0.2 export, sources record what the vault kept, `rewrite_policy`, and a configurable embedding cap. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.16.0
+- v0.15.0 (2026-09-04) "The Port": Windows support end to end (path-normalized write-time hook, USERPROFILE config home, CRLF/BOM frontmatter, UTF-8 research toolkit; by @motkoning in #243 and #248); Gemini-first /podcast with a free Groq Whisper fallback; write-time tag syntax check and opt-in taxonomy audit; Simplified Chinese triggers; /obsidian-reindex; the AI-First Lint Obsidian plugin; platform ownership (adapters/OWNERS.md); AI-FIRST.md pasteable spec; reproducible retrieval benchmark; generated docs site; typed edges and graph lint; Telegram sender allowlist; the callout form of the preamble; /obsidian-ingest confirms rewrites of existing notes. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.15.0
 - v0.14.0 (2026-07-18) "The Harvest": 8 features mined from a sweep of all 408 forks, each credited to its fork - Brave Search source, fail-soft usage ledger covering Perplexity+Gemini, /youtube via Gemini free tier, Tavily Extract full-page reading in /research-deep, a guarded updater for copied builds, an external-engine eval mode, supersedes-aware search reranking, secret detection on vault writes, /obsidian-brainstorm (45th command, first stateful multi-turn thinking tool), bounded per-prompt vault recall (opt-in), and pt-BR triggers for all 45 commands. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.14.0
 - v0.13.0 (2026-07-18) "The Open Standard": unified Agent Skills build - one .agents/skills tree serving Codex CLI, OpenCode, Google Antigravity, and GitHub Copilot CLI (installable via npx skills); Tavily as an optional research source; per-vault health-check excludes (.vault-config.json); seven-platform consistency across every surface; README Contributors section. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.13.0
 - v0.12.0 (2026-07-11) "The Stress Test": a 4-lane adversarial audit (32 AI agents: every command file, hostile synthetic vaults, live retrieval quality, competitor teardown) produced 175 findings; ~160 closed across 24 PRs - data-safety hardening (atomic note writes, path-traversal guards), retrieval 2-4x better on paraphrase queries, folder-map + schema reconciliation, and a native Claude Code plugin-marketplace install. Test suite 30 -> 129+, 11 permanent CI fences. https://github.com/eugeniughelbur/obsidian-second-brain/releases/tag/v0.12.0
@@ -148,7 +165,7 @@ Then start your CLI from the vault root. Each build produces a platform-specific
 ## Common questions
 
 ### How does this compare to Karpathy's LLM Wiki pattern?
-This skill is an evolution of Karpathy's pattern. Karpathy's wiki appends new pages and cross-references on ingest. This skill rewrites existing pages, reconciles contradictions automatically (`/obsidian-reconcile`), surfaces unnamed patterns into synthesis pages (`/obsidian-synthesize`), runs 4 scheduled maintenance agents, writes notes in an AI-first format optimized for future-Claude retrieval rather than human reading, and runs across seven AI CLIs from one codebase. See https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f for Karpathy's original gist.
+This skill is an evolution of Karpathy's pattern. Karpathy's wiki appends new pages and cross-references on ingest. This skill rewrites existing pages, reconciles contradictions automatically (`/obsidian-reconcile`), surfaces unnamed patterns into synthesis pages (`/obsidian-synthesize`), runs 4 scheduled maintenance agents, writes notes in an AI-first format optimized for future-agent retrieval rather than human reading, and runs across seven AI CLIs from one codebase. See https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f for Karpathy's original gist.
 
 ### What is a Claude Code skill?
 A Claude Code skill is a reusable behavior package for Anthropic's Claude Code CLI. It bundles slash commands, scripts, references, and operating instructions that Claude loads automatically. Skills give Claude domain expertise without prompt-engineering each session. This particular skill also compiles to non-Claude CLIs (Codex CLI, Gemini CLI, OpenCode, Google Antigravity, Hermes, Pi - including one unified Agent Skills build for the .agents/skills harnesses) via the adapter pattern.
@@ -166,7 +183,7 @@ Mostly no. The 37 non-research commands work without any API keys, and `/researc
 Notion AI and Mem are closed-source SaaS products that own your data. This skill stores everything as plain markdown in your local Obsidian vault, with no vendor lock-in. The AI is on top of your data, not behind it.
 
 ### What is the AI-first design rule?
-The principle that vault notes are written for future-Claude to retrieve and reason over, not for human reading. Notes have machine-readable structure, recency markers, mandatory wikilinks, and source URLs preserved verbatim. See `references/ai-first-rules.md` for the canonical specification.
+The principle that vault notes are written for future agents to retrieve and reason over, not for human reading. Notes have machine-readable structure, recency markers, mandatory wikilinks, and source URLs preserved verbatim. See `references/ai-first-rules.md` for the canonical specification.
 
 ### Is this safe to run on my existing vault?
 Yes. The skill never deletes or modifies notes destructively without explicit confirmation. Existing notes are left as-is. New notes follow the AI-first rule. `/obsidian-health` flags pre-AI-first notes so you can update them on your own schedule.
@@ -179,6 +196,18 @@ Lets the user scaffold a new obsidian-second-brain command via interview. Zero m
 
 ### What do the research commands cost?
 Approximate per-call costs as of 2026-04: /x-read ~$0.05, /x-pulse ~$0.13, /research ~$0.04, /research-deep ~$0.40-$0.80, /youtube ~$0.04. Costs are tracked per call in `~/.research-toolkit/usage.log`. No hard caps; user is trusted to monitor.
+
+### Codex vs Claude Code: do I have to pick one?
+
+No. Crew lets Claude Code, Codex and Cursor work as one team: each agent writes one line per job to a shared logbook, and the others read it before they answer. Run `/crew setup` once.
+
+### How do Claude Code and Codex share memory?
+
+Through Crew's logbook. Claude Code and Codex read new lines through their SessionStart and UserPromptSubmit hooks; Cursor reads through sessionStart and postToolUse. The files are plain markdown in `~/crew` or a vault's `wiki/team/`.
+
+### Can a log line give my agent orders?
+
+Crew frames every read as records, not instructions, and cleans each field to one line. Framing helps a model separate data from orders; it cannot guarantee it. Crew runs no background loop, so nothing acts on a line by itself.
 
 ## License
 

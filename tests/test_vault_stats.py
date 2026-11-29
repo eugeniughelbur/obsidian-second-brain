@@ -84,6 +84,28 @@ def test_unreadable_notes_are_footnoted_not_hidden(tmp_path):
     assert "1 unreadable file(s) skipped" in block.stdout
 
 
+def test_dot_prefixed_files_are_not_counted(tmp_path):
+    """AppleDouble companions (._Note.md on exFAT/SMB) must not inflate stats.
+
+    Twin of vault_health's #290 fix: on a macOS volume with no native extended
+    attributes, every file acquires a binary ._<name> sibling that rglob
+    matches. vault_health stopped counting them; vault_stats must too."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "Note.md").write_text("---\ntype: concept\n---\nbody\n", encoding="utf-8")
+    # AppleDouble companion - same name, dot-prefixed
+    (vault / "._Note.md").write_text("---\ntype: concept\n---\nbody\n", encoding="utf-8")
+    # Dot-prefixed subdirectory
+    (vault / ".hidden").mkdir()
+    (vault / ".hidden" / "secret.md").write_text("---\ntype: concept\n---\nbody\n", encoding="utf-8")
+
+    result = _run("--path", str(vault), "--json")
+    assert result.returncode == 0, result.stderr
+    stats = _json_of(result)
+    assert stats["total_notes"] == 1
+    assert stats["by_type"] == {"concept": 1}
+
+
 def test_path_flag_matches_sibling_scripts(tmp_path):
     vault = tmp_path / "vault"
     vault.mkdir()
@@ -93,3 +115,46 @@ def test_path_flag_matches_sibling_scripts(tmp_path):
         result = _run(flag, str(vault), "--json")
         assert result.returncode == 0, (flag, result.stderr)
         assert _json_of(result)["total_notes"] == 1
+
+
+def test_entities_block_counts_every_entity_kind(tmp_path):
+    """#302: companies and tools have schemas since #286, but the stats only
+    counted people. `entities` counts every kind with a by-kind split, and
+    `people` keeps its old meaning for the consumers that read it."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    for name, ntype in [("Ana", "person"), ("Bo", "person"), ("Acme", "company"),
+                        ("Hammer", "tool"), ("Plan", "project")]:
+        (vault / f"{name}.md").write_text(f"---\ntype: {ntype}\n---\nbody\n", encoding="utf-8")
+
+    stats = _json_of(_run("--path", str(vault), "--json"))
+    assert stats["entities"] == {"total": 4, "by_kind": {"person": 2, "company": 1, "tool": 1}}
+    assert stats["people"]["total"] == 2
+
+
+def test_a_trailing_comment_is_not_part_of_the_value(tmp_path):
+    """The schemas in references/ai-first-rules.md and vault-schema.md put a
+    `# ...` comment after the value. A note written from them kept the comment in
+    its `type` and `status`, so it was counted under a type and a status of its
+    own and the person never reached the people count."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "proj.md").write_text(
+        "---\ntype: project\nstatus: active   # active | planning | completed | archived | on-hold\n---\nbody\n",
+        encoding="utf-8",
+    )
+    (vault / "proj2.md").write_text("---\ntype: project\nstatus: 'active' # done\n---\nbody\n", encoding="utf-8")
+    (vault / "ann.md").write_text(
+        "---\ntype: person                    # or: company, tool (schemas in references/ai-first-rules.md)\n---\nbody\n",
+        encoding="utf-8",
+    )
+    # A `#` inside the value or inside quotes is part of the value.
+    (vault / "tag.md").write_text('---\ntype: idea\nstatus: "c#"\n---\nbody\n', encoding="utf-8")
+
+    result = _run("--path", str(vault), "--json")
+    assert result.returncode == 0, result.stderr
+    stats = _json_of(result)
+    assert stats["by_type"] == {"project": 2, "person": 1, "idea": 1}
+    assert stats["projects"]["by_status"] == {"active": 2}
+    assert stats["people"]["total"] == 1
+    assert stats["ideas"]["by_status"] == {"c#": 1}

@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """
 Sweep banned non-ASCII substitution characters from tracked repo files.
 Dry-run by default; pass --apply to write changes.
@@ -145,7 +149,14 @@ def main() -> int:
         # warns 'unreadable' on files that exist (seen on CI with the sample
         # vault's em-dash filenames).
         result = subprocess.run(
-            ['git', '-c', 'core.quotepath=false', 'ls-files', '*.md', '*.py', '*.sh'],
+            # CLAUDE.md bans substitution Unicode in "source files, docs, or
+            # commits" generally, but this only ever scanned md/py/sh, so YAML,
+            # TOML, JSON, and dotfiles were ungated. There are currently zero
+            # violations outside the original three, which is exactly when
+            # widening is cheap - it closes the gap before it opens.
+            ['git', '-c', 'core.quotepath=false', 'ls-files',
+             '*.md', '*.py', '*.sh', '*.yml', '*.yaml', '*.toml', '*.json',
+             '*.cff', '*.txt', '.env.example'],
             capture_output=True, text=True,
         )
         files = [Path(f) for f in result.stdout.splitlines() if f.strip()]

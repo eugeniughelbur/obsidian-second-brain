@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 # setup.sh - obsidian-second-brain one-command installer
 #
 # Usage:
@@ -15,10 +19,17 @@
 set -euo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SETTINGS="$HOME/.claude/settings.json"
+# Home for config and Claude Code state (OSB_HOME, OSB_WIN): USERPROFILE on
+# Windows shells, HOME elsewhere. See scripts/platform-home.sh.
+. "$SKILL_DIR/scripts/platform-home.sh"
+osb_platform_home
+SETTINGS="$OSB_HOME/.claude/settings.json"
 HOOK_SCRIPT="$SKILL_DIR/hooks/obsidian-bg-agent.sh"
-SESSION_HOOK="$SKILL_DIR/hooks/load_vault_context.py"
-ENV_FILE="$HOME/.config/obsidian-second-brain/.env"
+# The .sh wrapper, not the .py: it resolves an interpreter that actually runs
+# before handing over, which the bare `python3` name does not do on Windows (#269).
+SESSION_HOOK="$SKILL_DIR/hooks/load_vault_context.sh"
+osb_env_file
+ENV_FILE="$OSB_ENV_FILE"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -28,7 +39,7 @@ red()    { printf '\033[0;31m%s\033[0m\n' "$1"; }
 step()   { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
 if ! command -v jq >/dev/null 2>&1; then
-  red "Error: jq is required (it edits ~/.claude/settings.json safely)."
+  red "Error: jq is required (it edits $SETTINGS safely)."
   echo "Install it: brew install jq   |   sudo apt install jq   |   https://jqlang.github.io/jq/"
   exit 1
 fi
@@ -70,7 +81,7 @@ green "   Done - $SESSION_HOOK"
 
 # ── ensure settings.json exists ───────────────────────────────────────────────
 
-step "2. Updating ~/.claude/settings.json..."
+step "2. Updating $SETTINGS..."
 
 if [[ ! -f "$SETTINGS" ]]; then
   echo "{}" > "$SETTINGS"
@@ -93,11 +104,16 @@ green "   OBSIDIAN_VAULT_PATH set"
 
 # Wire the vault path into the research toolkit .env so standalone runs resolve it
 if [ -f "$ENV_FILE" ]; then
-  VAULT="$VAULT" awk '
-    /^OBSIDIAN_VAULT_PATH=/ { print "OBSIDIAN_VAULT_PATH=" ENVIRON["VAULT"]; done=1; next }
-    { print }
-    END { if (!done) print "OBSIDIAN_VAULT_PATH=" ENVIRON["VAULT"] }
-  ' "$ENV_FILE" > "$ENV_FILE.tmp" && mv "$ENV_FILE.tmp" "$ENV_FILE"
+  # umask 077 on the rewrite: the temp file is created fresh, so under a default
+  # umask the mv silently replaced install.sh's 0600 with 0644 and exposed every
+  # API key in this file to any other account on the machine. Same pattern as
+  # integrations/telegram-journal/setup.sh, plus an explicit chmod as a backstop.
+  ( umask 077
+    VAULT="$VAULT" awk '
+      /^OBSIDIAN_VAULT_PATH=/ { print "OBSIDIAN_VAULT_PATH=" ENVIRON["VAULT"]; done=1; next }
+      { print }
+      END { if (!done) print "OBSIDIAN_VAULT_PATH=" ENVIRON["VAULT"] }
+    ' "$ENV_FILE" > "$ENV_FILE.tmp" ) && mv "$ENV_FILE.tmp" "$ENV_FILE" && chmod 600 "$ENV_FILE"
   green "   OBSIDIAN_VAULT_PATH written to research .env"
 fi
 
@@ -135,16 +151,34 @@ fi
 
 # ── add SessionStart hook ────────────────────────────────────────────────────
 
-SESSION_HOOK_CMD="python3 $SESSION_HOOK"
+SESSION_HOOK_CMD="$SESSION_HOOK"
 
+# Matched on the script name, not the whole command: an install made before #269
+# registered `python3 <...>/load_vault_context.py`, and that is exactly the
+# command that silently does nothing on Windows. Finding it means upgrading it,
+# not skipping it and not adding a second entry beside the dead one.
 EXISTING_SESSION=$(jq -r '
   .hooks.SessionStart // [] |
   .[].hooks // [] |
   .[].command // ""
-' "$SETTINGS" 2>/dev/null | grep -F "$SESSION_HOOK" || true)
+' "$SETTINGS" 2>/dev/null | grep -F "load_vault_context" || true)
 
 if [[ -n "$EXISTING_SESSION" ]]; then
-  yellow "   SessionStart hook already configured - skipping"
+  if [[ "$EXISTING_SESSION" == "$SESSION_HOOK_CMD" ]]; then
+    yellow "   SessionStart hook already configured - skipping"
+  else
+    jq --arg cmd "$SESSION_HOOK_CMD" '
+      .hooks.SessionStart = [
+        .hooks.SessionStart[]? |
+        .hooks = [
+          .hooks[]? |
+          if ((.command // "") | contains("load_vault_context"))
+          then .command = $cmd else . end
+        ]
+      ]
+    ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    green "   SessionStart hook updated to the interpreter-resolving wrapper"
+  fi
 else
   jq --arg cmd "$SESSION_HOOK_CMD" '
     .hooks = (.hooks // {}) |
@@ -161,10 +195,10 @@ fi
 
 # ── register slash commands ──────────────────────────────────────────────────
 
-step "3. Registering slash commands in ~/.claude/commands/..."
+step "3. Registering slash commands in $OSB_HOME/.claude/commands/..."
 
 COMMANDS_SRC="$SKILL_DIR/commands"
-COMMANDS_DST="$HOME/.claude/commands"
+COMMANDS_DST="$OSB_HOME/.claude/commands"
 
 if [[ ! -d "$COMMANDS_SRC" ]]; then
   yellow "   No commands/ directory in skill - skipping"
@@ -200,14 +234,14 @@ echo "   It is optional: in Claude Code, Claude reads/writes vault files directl
 echo "   and everything works without it. The server is mainly useful for other"
 echo "   MCP clients (Claude Desktop, Cursor, Hermes). It needs 'uv' on PATH."
 echo ""
-MCP_CMD="claude mcp add obsidian-second-brain -s user -e OBSIDIAN_VAULT_PATH=\"$VAULT\" -- uv run --with mcp python \"$SKILL_DIR/integrations/obsidian-mcp-server/server.py\""
+MCP_CMD="claude mcp add obsidian-second-brain -s user -e OBSIDIAN_VAULT_PATH=\"$VAULT\" -- uv run --no-project --with 'mcp<2' python \"$SKILL_DIR/integrations/obsidian-mcp-server/server.py\""
 REPLY=n
 if [[ -t 0 ]]; then
   read -r -p "   Configure the bundled MCP server? [y/N] " REPLY
 fi
 if [[ "$REPLY" =~ ^[Yy]$ ]]; then
   if command -v claude &>/dev/null && command -v uv &>/dev/null; then
-    claude mcp add obsidian-second-brain -s user -e OBSIDIAN_VAULT_PATH="$VAULT" -- uv run --with mcp python "$SKILL_DIR/integrations/obsidian-mcp-server/server.py"
+    claude mcp add obsidian-second-brain -s user -e OBSIDIAN_VAULT_PATH="$VAULT" -- uv run --no-project --with 'mcp<2' python "$SKILL_DIR/integrations/obsidian-mcp-server/server.py"
     green "   MCP server configured"
   else
     yellow "   claude and/or uv CLI not found - skipping MCP setup"
@@ -232,6 +266,6 @@ echo "   /obsidian-init"
 echo ""
 echo "That's it. Claude will scan your vault and generate its operating manual."
 echo ""
-echo "Background agent logs: /tmp/obsidian-bg-agent.log"
+echo "Background agent logs: \$TMPDIR/obsidian-bg-agent-\$(id -u).log"
 echo "Health check:          python scripts/vault_health.py --path \"$VAULT\""
 echo ""

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """DuckDuckGo HTML + SearXNG fallback. Free, no key.
 
 DDG occasionally serves a CAPTCHA page; we detect by absence of results
@@ -11,8 +15,8 @@ from html import unescape
 from urllib.parse import parse_qs, unquote, urlparse
 
 from .. import cache, http
-from ..source_config import load
 from ..result import Result
+from ..source_config import load
 
 DDG = "https://html.duckduckgo.com/html/"
 RESULT_RE = re.compile(

@@ -4,6 +4,10 @@ Thanks for your interest in contributing! This skill exists because the people w
 
 This guide explains **how to contribute** so your work lands fast.
 
+**Looking for somewhere to start?** The [good first issues](https://github.com/eugeniughelbur/obsidian-second-brain/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) each name the exact files and lines, flag what to watch out for, and say how big the change is, so the "where do I even stand" part is already done. Comment on one to claim it. Adding trigger phrases in a language you speak needs no Python.
+
+**Use one of the non-Claude builds?** Seven platform builds are compiled from one source tree, and one person maintains all seven while being able to test two. [adapters/OWNERS.md](adapters/OWNERS.md) lists every build and how to claim one. The qualification is using the platform; your handle then ships inside that build.
+
 ---
 
 ## Before you start
@@ -60,14 +64,14 @@ Now restart Claude Code and your slash commands will use the local checkout.
 
 ### ✨ New slash commands
 
-This is the most common contribution. The skill currently has 45 commands across 4 layers; adding a 46th is a clear path.
+This is the most common contribution. The skill currently has 49 commands across 4 layers; adding a 50th is a clear path.
 
 **Required steps:**
 1. **Open a feature request issue first.** Get a thumbs-up before building. Saves you wasted work if the command isn't a fit.
 2. Add `commands/<command-name>.md` with frontmatter and instructions
 3. If the command runs Python (research-style), add `scripts/research/<script>.py`
 4. **Apply the [AI-first rule](references/ai-first-rules.md) to any vault writes.** This is non-negotiable. Every saved note must:
-   - Have a `## For future Claude` preamble
+   - Have a `## For future agent` preamble
    - Have rich frontmatter (`type`, `date`, `tags`, `ai-first: true`, plus type-specific fields)
    - Use `[[wikilinks]]` for every person, project, idea, decision referenced
    - Preserve external claims with recency markers (`(as of 2026-04, source.com)`)
@@ -121,6 +125,7 @@ Supported language codes (add more by editing `_lang_label()` in `adapters/lib.s
 | `pt` | Português |
 | `ru` | Русский |
 | `ja` | 日本語 |
+| `zh` | 简体中文 |
 
 Example: adding Spanish to `obsidian-save`:
 
@@ -131,7 +136,7 @@ triggers_es: ["guarda esto", "guarda la conversación", "guarda al vault"]
 
 When you rebuild (`bash scripts/build.sh`), the new language automatically appears as its own section under `## Trigger phrases` in the dispatcher files (`AGENTS.md`, `GEMINI.md`). No adapter code changes needed.
 
-Translation PRs welcome for any of the 45 commands. Send one language at a time, full coverage. Open `commands/*.md`, add your `triggers_<code>:` line under the existing `triggers_en:`, and open a PR titled `Add <Language> trigger phrases`.
+Translation PRs welcome for any of the 49 commands. Send one language at a time, full coverage. Open `commands/*.md`, add your `triggers_<code>:` line under the existing `triggers_en:`, and open a PR titled `Add <Language> trigger phrases`.
 
 ### 🐧 Cross-platform support
 
@@ -192,7 +197,7 @@ uv run -m scripts.research.x_read "https://x.com/some/post"
 - Open the resulting note in Obsidian
 - Check the frontmatter is valid YAML
 - Verify all `[[wikilinks]]` resolve
-- Confirm the `## For future Claude` preamble is present and accurate
+- Confirm the `## For future agent` preamble is present and accurate
 
 ---
 
@@ -217,7 +222,7 @@ uv run -m scripts.research.x_read "https://x.com/some/post"
 2. Update `CHANGELOG.md` - move "Unreleased" entries under a new version header with date
 3. Bump version in `pyproject.toml` and `CITATION.cff`
 4. Tag the release: `git tag v0.X.0 && git push origin v0.X.0`
-5. Create a GitHub release with detailed notes covering: new commands, breaking changes, bug fixes, contributors
+5. Create a GitHub release with detailed notes covering: new commands, breaking changes, bug fixes, contributors. The layout lives in `.github/RELEASE_NOTES_TEMPLATE.md` and ends with a short signed note from the maintainer.
 
 ---
 
