@@ -11,7 +11,7 @@ Last reviewed against commit `ff0319c` (2026-06-05).
 obsidian-second-brain is a cross-CLI **skill** (not a plugin, not a hosted service) that turns any Obsidian vault into an AI-first second brain. One platform-neutral command source compiles to eight AI CLIs - Claude Code, Codex CLI, Gemini CLI, OpenCode, Antigravity, Hermes, Pi, Grok Bot - through a build-time adapter pattern. At runtime a slash command reads and writes the user's vault as plain markdown; commands shell out to Python helpers for anything deterministic (vault health, research fetches, codebase scans).
 
 - **49 commands**, grouped by `category:` frontmatter: vault 17, thinking 14, research 8, meta 10.
-- **47 commands are cross-platform.** Only `/obsidian-calendar` carries `exclude: [codex-cli, gemini-cli, opencode, hermes, pi, agent-skills, grok-bot]` because it depends on the Google Calendar MCP, so it ships on Claude Code only. The Codex / Gemini / OpenCode / Hermes / Pi / Agent Skills / Grok Bot builds ship 47.
+- **48 commands are cross-platform.** Only `/obsidian-calendar` carries `exclude: [codex-cli, gemini-cli, opencode, hermes, pi, agent-skills, grok-bot]` because it depends on the Google Calendar MCP, so it ships on Claude Code only. The Codex / Gemini / OpenCode / Hermes / Pi / Agent Skills / Grok Bot builds ship 48.
 - A research toolkit that is key-less by default (free public sources) and uses Grok + Perplexity + Gemini when keys are present.
 - An opt-in background agent plus optional user-scheduled agents.
 - MIT licensed.
@@ -53,7 +53,7 @@ The AI-first vault rule ties it all together: every note a command writes is des
 
 ```
 obsidian-second-brain/
-|-- commands/            # 45 command .md files (the source)
+|-- commands/            # 49 command .md files (the source)
 |-- references/          # ai-first-rules.md (canonical) + schemas + templates + bases/
 |-- scripts/             # build.sh, lib.sh, vault tooling, research/, architect_scan.py, ...
 |-- adapters/            # lib.sh + {claude-code,codex-cli,gemini-cli,opencode,hermes,pi,agent-skills,grok-bot}/adapter.sh
@@ -71,7 +71,7 @@ obsidian-second-brain/
 ```mermaid
 graph TD
   REF["references/<br/>specs (ai-first-rules.md = canonical)"]
-  CMD["commands/<br/>45 .md, platform-neutral source"]
+  CMD["commands/<br/>49 .md, platform-neutral source"]
   SCR["scripts/<br/>engine + research toolkit + build.sh"]
   ADP["adapters/<br/>lib.sh + 8 platform adapters"]
   HK["hooks/<br/>validate-ai-first, context loader, bg-agent"]
