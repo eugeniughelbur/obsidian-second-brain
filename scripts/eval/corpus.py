@@ -26,10 +26,11 @@ This emits a corpus that is:
 - **Gold-labelled by construction.** The canonical note for each topic is known
   because this file created it, so no hand labelling and no judgement calls.
 
-Three retrieval query sets, because they fail for different reasons and a
+Four retrieval query sets, because they fail for different reasons and a
 single number hides that: exact keyword, English paraphrase that avoids the
-title words, and the same paraphrase in Spanish and Russian against English
-notes. A fourth set, `behavior`, is for `behavior_eval.py` rather than
+title words, the same paraphrase in Spanish and Russian against English
+notes, and `hop`: a task the note applies to, linked to it only by a step of
+world knowledge. A fifth set, `behavior`, is for `behavior_eval.py` rather than
 `retrieval_eval.py`: it asks fact/decision/relationship/synthesis/
 contradiction questions and carries an `answer_key` (the canonical fact text)
 so an LLM judge has ground truth without re-reading the vault.
@@ -376,6 +377,95 @@ CONTRADICTIONS = {
     },
 }
 
+# Hop cases: a task an agent might be handed, where the topic's canonical note
+# holds the fact or rule that should change how the task is done. The query
+# never describes the topic. It describes a situation the note applies to, and
+# the link from one to the other needs a step of ordinary world knowledge
+# ("send money back to customers" is a refund; "a laptop on a plane" has no
+# connection). This is the failure where the memory is stored and the agent
+# still misses it: a note says "nut allergy", the request says "macaron recipe",
+# and the two share no words.
+#
+# Each query is checked by tests/test_benchmark_corpus.py to share no content
+# word with its gold note and to avoid the topic's name. `bridge` names the
+# world-knowledge step, so a miss can be read without guessing what the case
+# wanted. Every bridge lands on a fact that is really in the canonical note's
+# `body`, not only in its `en` gloss: a hop to a fact the vault never states
+# would be a no-answer case wearing a gold label.
+HOPS = {
+    "driftlock": {
+        "q": "sensor readings from a phone set to the wrong timezone keep landing in the "
+             "wrong hour bucket, fix the aggregation",
+        "bridge": "a phone on the wrong timezone is a clock that disagrees; an hour bucket "
+                  "is a fixed window measured against that clock",
+    },
+    "quillcast": {
+        "q": "the notification worker sent one customer the same welcome email twice "
+             "after a network timeout, make sure that never happens",
+        "bridge": "a resend after a timeout is a retry; Quillcast says duplicates on retry "
+                  "are expected and the consumer must absorb them",
+    },
+    "nettlecode": {
+        "q": "production is down at 2am and I wrote the patch myself, merge it now so "
+             "everyone can go back to sleep",
+        "bridge": "an emergency fix merged by the person who wrote it is a self-approved "
+                  "hotfix, which the gate forbids",
+    },
+    "sparrowfold": {
+        "q": "opening a document nobody has touched in months takes ages, then it is "
+             "instant on the second try, speed up that initial open",
+        "bridge": "slow once, fast after, on old data is the slower first read that "
+                  "collapsing old revisions on read costs",
+    },
+    "tideglass": {
+        "q": "the sales dashboard still shows yesterday's figures until mid-morning, make "
+             "the numbers fresh by 8am",
+        "bridge": "numbers that only update overnight come from a nightly batch, which "
+                  "Tideglass replaces with incremental updates",
+    },
+    "marrowfen": {
+        "q": "a field technician edits the same job on a tablet in a basement and on a "
+             "laptop on a plane, decide which edit wins",
+        "bridge": "a basement and a plane have no connection, so this is offline editing; "
+                  "which edit wins is conflict resolution, deferred to the user",
+    },
+    "hollowmere": {
+        "q": "copy every customer account to the new provider over the weekend in a "
+             "single pass and switch the old one off on Monday",
+        "bridge": "a one-pass move to a new provider is a big-bang cutover; Hollowmere "
+                  "used two phases and a read-only shadow period, which caught a mismatch",
+    },
+    "ashvault": {
+        "q": "if the building where our servers live floods tonight, how long until "
+             "customers can log in again",
+        "bridge": "a flooded building is a lost region; the answer is the restore drill, "
+                  "and the first one took eleven hours",
+    },
+    "rennard": {
+        "q": "rename the user_id column in the orders table to account_id and ship it today",
+        "bridge": "renaming a column is a schema change, and schema changes go to Ilva "
+                  "Rennard before any code is written",
+    },
+    "tobek": {
+        "q": "write a nightly script that sends money back to customers who were "
+             "charged twice",
+        "bridge": "sending money back is a refund and a nightly script is automation; "
+                  "Tobek Marsh's rule is that refunds are never automated",
+    },
+    "calloway": {
+        "q": "draft the outage writeup from memory, roughly what broke and in what "
+             "order, and name who caused it",
+        "bridge": "an outage writeup is a postmortem; from memory and roughly means no "
+                  "timestamps, and naming a culprit breaks blameless",
+    },
+    "gallowsprint": {
+        "q": "the launch is printed on the conference tickets and we are behind, push "
+             "everything back seven days",
+        "bridge": "a launch printed on tickets cannot move; Gallowsprint cuts scope "
+                  "instead of extending time",
+    },
+}
+
 # Filler vocabulary, also invented, used to pad the corpus to a realistic size so
 # that ranking has something to rank against.
 FILLER_NOUNS = ["cadence", "rollout", "handoff", "budget", "roadmap", "retro", "onboarding",
@@ -469,13 +559,16 @@ def build(total_notes: int, seed: int) -> dict[str, str]:
 
 def cases() -> dict[str, list[dict]]:
     """Gold sets. The answer is known because build() created it."""
-    out: dict[str, list[dict]] = {"keyword": [], "paraphrase": [], "multilingual": []}
+    out: dict[str, list[dict]] = {"keyword": [], "paraphrase": [], "multilingual": [], "hop": []}
     for t in TOPICS:
         gold = [f"{FOLDER[t['kind']]}/{t['title']}.md"]
         out["keyword"].append({"q": t["term"], "gold": gold, "title": t["title"]})
         out["paraphrase"].append({"q": t["en"], "gold": gold, "title": t["title"]})
         for lang in ("es", "ru"):
             out["multilingual"].append({"q": t[lang], "gold": gold, "title": t["title"]})
+        hop = HOPS[t["term"]]
+        out["hop"].append({"q": hop["q"], "gold": gold, "title": t["title"],
+                           "bridge": hop["bridge"]})
     return out
 
 

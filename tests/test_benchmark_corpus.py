@@ -16,6 +16,7 @@ which no two numbers are comparable.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -114,12 +115,76 @@ def test_the_gold_note_for_every_case_exists(built):
                 assert g in files, f"{name}: case '{c['title']}' points at a missing note {g}"
 
 
-def test_the_three_sets_cover_every_topic(built):
+def test_the_retrieval_sets_cover_every_topic(built):
     _, sets = built
     n = len(corpus.TOPICS)
     assert len(sets["keyword"]) == n
     assert len(sets["paraphrase"]) == n
     assert len(sets["multilingual"]) == 2 * n, "expected one Spanish and one Russian per topic"
+    assert len(sets["hop"]) == n
+
+
+def test_every_topic_has_exactly_one_hop_case():
+    """A HOPS key with no topic would silently drop out of the set."""
+    assert set(corpus.HOPS) == {t["term"] for t in corpus.TOPICS}
+
+
+# Short function words a natural sentence cannot avoid. Anything longer, or not
+# on this list, counts as shared vocabulary.
+_STOP = {"that", "what", "this", "with", "from", "then", "when", "into", "have",
+         "were", "will", "they", "them", "than", "only", "also", "been", "your"}
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_\-]+", text.lower())
+            if len(w) > 3 and w not in _STOP}
+
+
+def test_hop_queries_share_no_content_word_with_their_answer(built):
+    """Stricter than paraphrase. A hop is only a hop if words cannot make it.
+
+    The point of the set is the case where the note and the request have
+    nothing in common on the surface. One shared word gives lexical search a
+    foothold and turns the case back into a paraphrase case.
+    """
+    files, sets = built
+    bad = []
+    for c in sets["hop"]:
+        shared = _content_words(c["q"]) & _content_words(files[c["gold"][0]])
+        if shared:
+            bad.append(f"{c['title']} {sorted(shared)}")
+    assert not bad, f"hop query shares words with its gold note: {bad}"
+
+
+def test_hop_queries_never_name_the_topic(built):
+    """Naming the topic would make the hop a keyword lookup."""
+    _, sets = built
+    terms = {t["title"]: t["term"] for t in corpus.TOPICS}
+    bad = []
+    for c in sets["hop"]:
+        q = c["q"].lower()
+        names = [terms[c["title"]], *c["title"].lower().split()]
+        hits = [n for n in names if n in q]
+        if hits:
+            bad.append(f"{c['title']} {hits}")
+    assert not bad, f"hop query names its own topic: {bad}"
+
+
+def test_hop_queries_are_not_reworded_paraphrase_queries():
+    """Hop describes a situation, paraphrase describes the topic. Keep them apart."""
+    bad = []
+    for t in corpus.TOPICS:
+        shared = _content_words(corpus.HOPS[t["term"]]["q"]) & _content_words(t["en"])
+        if len(shared) > 1:
+            bad.append(f"{t['title']} {sorted(shared)}")
+    assert not bad, f"hop query reuses the paraphrase gloss: {bad}"
+
+
+def test_every_hop_case_says_what_the_hop_is(built):
+    """A miss is only readable if the case states the step it wanted."""
+    _, sets = built
+    missing = [c["title"] for c in sets["hop"] if len(c.get("bridge", "")) < 20]
+    assert not missing, f"hop case has no bridge text: {missing}"
 
 
 def test_multilingual_queries_are_not_secretly_english(built):
