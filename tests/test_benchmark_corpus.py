@@ -107,6 +107,25 @@ def test_every_topic_has_derivatives_that_outweigh_the_canonical_note(built):
         )
 
 
+def test_the_superseded_claim_is_always_dated_before_its_replacement(built):
+    """The answer key says the later claim holds, so the later date must carry it.
+
+    Before the dates were sorted, 5 of 12 pairs had it backwards: a reader that
+    trusted dates, including the search rerank on "what is current" questions,
+    was steered to the claim the answer key grades as wrong.
+    """
+    files, _ = built
+    backwards = []
+    for term, c in corpus.CONTRADICTIONS.items():
+        early = [r for r, b in files.items() if r.startswith("wiki/daily/") and c["early"] in b]
+        late = [r for r, b in files.items() if r.startswith("wiki/daily/") and c["late"] in b]
+        assert len(early) == 1 and len(late) == 1, f"{term}: expected one note per claim"
+        # Daily filenames start with the ISO date, so string order is date order.
+        if not early[0] < late[0]:
+            backwards.append(f"{term} ({early[0][11:21]} vs {late[0][11:21]})")
+    assert not backwards, f"superseded claim dated on or after its replacement: {backwards}"
+
+
 def test_the_gold_note_for_every_case_exists(built):
     files, sets = built
     for name, rows in sets.items():

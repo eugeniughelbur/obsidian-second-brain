@@ -512,7 +512,13 @@ def build(total_notes: int, seed: int) -> dict[str, str]:
         # the wrong note. A benchmark where the right answer is also the most
         # term-dense one would be measuring nothing.
         contradiction = CONTRADICTIONS.get(t["term"])
-        for i, day in enumerate(_dates(rng, 2)):
+        # Sorted, so the superseded claim always sits in the earlier-dated
+        # note. The two dates are drawn at random, and before this sort 5 of
+        # the 12 pairs put the wrong claim on the later date. That told a
+        # date-aware reader the opposite of the answer key, and the search
+        # rerank boosts the newest note on "what is current" questions.
+        # sorted() draws the same two dates, so no other note changes.
+        for i, day in enumerate(sorted(_dates(rng, 2))):
             lines = [
                 f"- Spent the morning on {t['term']}; {t['term']} still blocked on review. "
                 f"Follow up on {t['term']} tomorrow. See [[{t['title']}]]."

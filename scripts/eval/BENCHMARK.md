@@ -71,22 +71,9 @@ generator created the canonical note itself. There are no judgement calls.
 
 ## Baseline
 
-obsidian-second-brain v0.20.0, corpus `b151580b302fda76`, 300 notes,
+obsidian-second-brain v0.20.0, corpus `c9d937446137cd26`, 300 notes,
 `bge-m3` embeddings via Ollama, measured 2026-11-30. "hybrid" is
 `--mode default`, what the MCP connector serves.
-
-Corpus hash history: the first table was measured on v0.14.0 and
-`a932e94f850830e9`. The future-agent preamble rename (f9b8940) moved the
-hash to `811cc66735a81d13` with no content change that search can see. The
-behavior eval (#223) moved it to `5773dc7f39b0c3b0` by adding one
-contradiction line to each synthetic daily note and a fourth `behavior` case
-set to the manifest. The `hop` set moved it to `b151580b302fda76` by adding a
-fifth case set; no note changed, so every lexical row is identical to three
-decimals. The hybrid rows had not been re-run since v0.14.0. On v0.20.0
-paraphrase MRR went from 0.711 to 0.706, and multilingual went from 62.5% to
-54.2% at recall@1 and from 75.0% to 83.3% at recall@10. That drift spans every
-search change since v0.14.0 plus the #223 contradiction lines, and is not
-traced here.
 
 | set | engine | recall@1 | recall@10 | MRR |
 |---|---|---|---|---|
@@ -97,7 +84,7 @@ traced here.
 | multilingual | lexical | 4.2% | 8.3% | 0.062 |
 | multilingual | hybrid | **54.2%** | **83.3%** | **0.619** |
 | hop | lexical | 0.0% | 8.3% | 0.012 |
-| hop | hybrid | 0.0% | 8.3% | 0.042 |
+| hop | hybrid | 0.0% | 8.3% | 0.028 |
 
 Read it as four separate findings:
 
@@ -110,9 +97,9 @@ Read it as four separate findings:
 - **Multilingual is entirely the semantic arm's job**, 8.3% to 83.3%. Lexical
   search across languages does approximately nothing, as expected.
 - **Hop is the floor, and ranking cannot lift it.** Every engine, semantic-only
-  included (MRR 0.028), finds 1 of the 12 gold notes in the top ten.
+  included (MRR 0.021), finds 1 of the 12 gold notes in the top ten.
   `diagnose.py --gap` puts 11 of the 12 misses in the `pool` category: the gold
-  note ranks between 114th and 284th of 300 on the semantic arm, so no
+  note ranks between 115th and 284th of 300 on the semantic arm, so no
   reweighting or fusion change can reach it. The embedding model does not make
   the step from "send money back" to "refund". A fix has to supply that step,
   either when the note is written (the note names the situations it applies
@@ -120,7 +107,7 @@ Read it as four separate findings:
 
 The hop misses also show what an agent would read instead. In hybrid mode, 5
 of the 12 hop queries put some note about the right topic in the top ten, a
-daily log or the canonical note. In 3 of those 5, the first such note is the
+daily log or the canonical note. In 4 of those 5, the first such note is the
 daily log holding the claim the corpus marks as superseded.
 
 Asked to push a fixed launch back by a week, hybrid search ranks first the
@@ -130,6 +117,32 @@ confidence.
 
 Nothing here is at ceiling except keyword recall@10. That is deliberate: a
 benchmark everyone scores 95% on has stopped being a benchmark.
+
+### What moved the numbers since the first table
+
+The first table was published at 16381cb on corpus `a932e94f850830e9`. On
+2026-11-30 that commit's code and today's code were each run against every
+corpus since. The two code versions gave identical numbers on every corpus.
+So all of the drift below comes from changes to the corpus text, and none
+from changes to search. The lexical rows match the first table on every
+corpus.
+
+| corpus | change | paraphrase MRR | multilingual r@1 | multilingual r@10 | multilingual MRR |
+|---|---|---|---|---|---|
+| `a932e94f850830e9` | first published table | 0.711 | 62.5% | 75.0% | 0.652 |
+| `811cc66735a81d13` | preamble heading renamed from future-Claude to future agent (f9b8940) | 0.715 | 58.3% | 83.3% | 0.649 |
+| `5773dc7f39b0c3b0` | one contradiction line added to each daily note (#223) | 0.706 | 54.2% | 83.3% | 0.619 |
+| `c9d937446137cd26` | `hop` case set added; contradiction dates sorted, so 10 daily notes swap dates | 0.706 | 54.2% | 83.3% | 0.619 |
+
+The rename row shows the semantic arm reads the preamble heading. Changing
+one word in a heading moved one multilingual case off rank 1 and two
+others into the top ten. Treat any edit to the generated note text as a
+change that needs a re-measure.
+
+The date fix moved only the hop set, from MRR 0.042 to 0.028 in hybrid mode.
+Before it, 5 of the 12 contradiction pairs put the superseded claim on the
+later date, which is the opposite of what the behavior eval's answer key
+says.
 
 ## Reporting a result
 
