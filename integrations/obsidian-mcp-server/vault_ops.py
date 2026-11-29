@@ -177,6 +177,17 @@ def _note_age_days(text: str, md: Path) -> float:
         return 0.0
 
 
+def _link_stem(target: str) -> str:
+    """Lowercased note stem a wikilink target points at: the last path component
+    with only a literal `.md` removed. Titles are not paths, so `PurePosixPath.stem`
+    would cut `Pricing v2.1` to `pricing v2` and the link would never match the
+    note `Pricing v2.1.md` (the #93 class, fixed in vault_health.py)."""
+    name = target.strip().rsplit("/", 1)[-1]
+    if name.lower().endswith(".md"):
+        name = name[:-3]
+    return name.lower()
+
+
 def _supersession_edges(text: str) -> tuple[set, set]:
     """Read a note's typed supersession claims out of its frontmatter.
 
@@ -203,8 +214,7 @@ def _supersession_edges(text: str) -> tuple[set, set]:
         return set(), set()
 
     def targets(raw: str) -> set:
-        return {PurePosixPath(t.strip()).stem.lower()
-                for t in _WIKILINK_TARGET_RE.findall(raw) if t.strip()}
+        return {_link_stem(t) for t in _WIKILINK_TARGET_RE.findall(raw) if t.strip()}
 
     supersedes: set = set()
     superseded_by: set = set()
@@ -277,7 +287,7 @@ def _freshness_rerank(results, vault: Path, current_intent: bool):
         heads.append(head)
         for line in _SUPERSEDES_RE.findall(head):
             for target in _WIKILINK_TARGET_RE.findall(line):
-                superseded_targets.add(PurePosixPath(target.strip()).stem.lower())
+                superseded_targets.add(_link_stem(target))
         if not text:
             continue
         supersedes, superseded_by = _supersession_edges(text)
