@@ -13,24 +13,34 @@ from typing import Any
 
 from .config import YOUTUBE_API_KEY, get_optional
 
+_REQUEST_URL = re.compile(r"https?://\S+")
 _KEY_PARAM = re.compile(r"(?i)\b(key|api_key|apikey|access_token)=[^&\s\"'<>]+")
 
 
-def _api_error_summary(e: Exception) -> str:
-    """A log-safe one-line summary of a Data API failure.
+def _reason_without_url(reason: object) -> str:
+    """Drop a request URL or key parameter that arrived inside the reason text."""
+    text = "" if reason is None else str(reason)
+    text = _REQUEST_URL.sub("", text)
+    text = _KEY_PARAM.sub(r"\1=REDACTED", text)
+    return " ".join(text.split())
 
-    googleapiclient's HttpError renders the full request URL, and that URL
-    carries the API key as a query parameter. Report only the HTTP status and
-    reason when the error has them; otherwise redact key-like parameters from
-    the message before it is printed.
+
+def _api_error_summary(e: Exception) -> str:
+    """HTTP status and reason, or the exception type. Never the request URL.
+
+    googleapiclient's HttpError string includes the request URL, and that URL
+    carries the API key as a query parameter. An HTTP error reports
+    resp.status and the error's own reason (falling back to resp.reason).
+    A URL inside that reason is removed before printing. Any other error
+    reports only the exception type name.
     """
     resp = getattr(e, "resp", None)
     status = getattr(resp, "status", None) if resp is not None else None
     if status is not None:
-        reason = getattr(resp, "reason", None) or ""
+        reason = getattr(e, "reason", None) or getattr(resp, "reason", None) or ""
+        reason = _reason_without_url(reason)
         return f"{type(e).__name__}: HTTP {status} {reason}".rstrip()
-    message = _KEY_PARAM.sub(r"\1=REDACTED", str(e))
-    return f"{type(e).__name__}: {message}"
+    return type(e).__name__
 
 
 def parse_video_id(url_or_id: str) -> str:

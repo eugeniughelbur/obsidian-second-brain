@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Tighten the background agent's tool set to Read/Write/Edit/Glob/Grep, and stop printing full request URLs in YouTube API error messages.** The headless background agent passes `--tools` with that exact list. `--allowedTools` only pre-approves tools, so it is not used for this restriction. YouTube Data API failures print the HTTP status and `reason`, and any other error prints only the exception type. Dependabot checks the `uv` ecosystem weekly.
+
 - **One description of the maintainer everywhere: "AI Automation Engineer working on agent memory".** The README's "Who builds this" paragraph, its footers, the author credit in 171 files (`scripts/stamp_credit.py` ROLES) and `llms.txt` now use the same line as his GitHub profile, Substack and LinkedIn. The README paragraph also names the range of the work: agents, tooling, client deployments, teaching and memory research. AI answer engines see one consistent description.
 
 ### Added
