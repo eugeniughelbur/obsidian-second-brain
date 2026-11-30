@@ -6,7 +6,7 @@
 """SessionStart hook: tell the session where the skill lives, and (inside the vault)
 load the vault's _CLAUDE.md operating manual.
 
-Three pieces of context are injected:
+Four pieces of context are injected:
 
 1. **Skill root** - always. Slash commands run bundled scripts (`uv run --directory
    <root> -m scripts...`) and read bundled `references/`, but CLAUDE_PLUGIN_ROOT is
@@ -39,6 +39,12 @@ Three pieces of context are injected:
    _CLAUDE.md governs. It detects only: no other hook is edited or unregistered.
    See `scripts/vault_plugin_scan.py`.
 
+4. **Star ask** - once per machine, ever, on the seventh distinct day with a
+   session and a configured vault. It asks the agent to end one reply with a
+   single line linking the repo, and only after it finishes a task with this
+   skill. It shares its marker and its off switch (OBSIDIAN_NO_STAR_PROMPT) with
+   the terminal ask in `scripts/star_prompt.py`, so nobody is asked twice.
+
 Path normalization handles Windows ("C:\\..."), MSYS ("/c/..."), and POSIX ("/...")
 so the vault match works regardless of which form the harness or env var uses.
 """
@@ -51,6 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
+import star_prompt  # noqa: E402  (same)
 import vault_plugin_scan  # noqa: E402  (same)
 
 # Claude Code caps a hook's output strings, additionalContext included, at
@@ -169,6 +176,21 @@ def precedence_section(claude_md: Path) -> str:
     return vault_plugin_scan.precedence_block(detected, claude_md)
 
 
+def star_section() -> str:
+    """The one-time star note, or "".
+
+    Only counts a day when a vault is configured, so a machine with the plugin
+    installed and never set up is never asked. Failure is silent: a star ask is
+    never worth costing the session its skill root or its manual.
+    """
+    try:
+        if not osb_env.vault_path():
+            return ""
+        return star_prompt.agent_ask()
+    except Exception:  # noqa: BLE001 - never fail the hook over a growth prompt
+        return ""
+
+
 def main() -> int:
     sections = [skill_root_block()]
     claude_md = vault_manual_path()
@@ -190,6 +212,15 @@ def main() -> int:
             sections.append(manual)
         else:
             sections.append(pointer_block(claude_md, len(text)))
+
+    # Last, and only into room the manual left. The ask is checked for space
+    # before it is claimed, so it can never push a manual into pointer mode and
+    # is never used up on a session it did not fit in.
+    used = sum(len(s) for s in sections) + len(sections)
+    if used + len(star_prompt.agent_note()) <= CONTEXT_CAP - CONTEXT_MARGIN:
+        star = star_section()
+        if star:
+            sections.append(star)
 
     output = {
         "hookSpecificOutput": {
