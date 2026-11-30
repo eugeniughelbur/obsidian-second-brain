@@ -16,11 +16,16 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run_export(vault: Path) -> subprocess.CompletedProcess:
+def _bundle(vault: Path) -> Path:
+    """Where the default export lands: a `<vault name>-okf` folder beside the vault."""
+    return vault.parent / f"{vault.name}-okf"
+
+
+def _run_export(vault: Path, *extra: str) -> subprocess.CompletedProcess:
     # sys.executable = the project venv: this invocation is itself the pyyaml
     # regression test (the script used to work only via its PEP-723 header).
     return subprocess.run(
-        [sys.executable, "scripts/export_okf.py", "--path", str(vault)],
+        [sys.executable, "scripts/export_okf.py", "--path", str(vault), *extra],
         cwd=REPO_ROOT,
         check=False,
         capture_output=True,
@@ -62,7 +67,7 @@ def test_export_runs_under_project_python_and_skips_templates(tmp_path):
     result = _run_export(vault)
 
     assert result.returncode == 0, result.stderr
-    out = vault / "_export" / "okf"
+    out = _bundle(vault)
     assert out.is_dir()
     # Capital Templates/ used to leak (skip-list compared case-sensitively).
     assert not (out / "Templates").exists()
@@ -74,7 +79,7 @@ def test_malformed_yaml_warns_and_never_guesses(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "WARNING" in result.stderr and "broken.md" in result.stderr
-    exported = (vault / "_export" / "okf" / "Weird" / "broken.md").read_text(encoding="utf-8")
+    exported = (_bundle(vault) / "Weird" / "broken.md").read_text(encoding="utf-8")
     # Folder-name inference on a parse failure would say "type: weird".
     assert "type: note" in exported
     assert "type: weird" not in exported
@@ -86,7 +91,7 @@ def test_dotted_title_keeps_its_link(tmp_path):
     result = _run_export(vault)
 
     assert result.returncode == 0, result.stderr
-    linker = (vault / "_export" / "okf" / "linker.md").read_text(encoding="utf-8")
+    linker = (_bundle(vault) / "linker.md").read_text(encoding="utf-8")
     assert "[release v2.4 notes](<Concepts/release v2.4 notes.md>)" in linker
 
 
@@ -95,7 +100,7 @@ def test_asset_link_survives_and_missing_note_degrades(tmp_path):
     result = _run_export(vault)
 
     assert result.returncode == 0, result.stderr
-    linker = (vault / "_export" / "okf" / "linker.md").read_text(encoding="utf-8")
+    linker = (_bundle(vault) / "linker.md").read_text(encoding="utf-8")
     assert "[Attachments/file.pdf](Attachments/file.pdf)" in linker
     # Only links to notes that truly don't exist degrade to plain text.
     assert "missing No Such Note here" in linker
@@ -106,7 +111,7 @@ def test_vault_index_is_not_a_concept_doc(tmp_path):
     result = _run_export(vault)
 
     assert result.returncode == 0, result.stderr
-    bundle_index = (vault / "_export" / "okf" / "index.md").read_text(encoding="utf-8")
+    bundle_index = (_bundle(vault) / "index.md").read_text(encoding="utf-8")
     assert 'okf_version: "0.2"' in bundle_index
     assert "MY NAV FILE" not in bundle_index
     # 3 real notes (dotted, broken, linker); the vault index must not be counted.
@@ -146,7 +151,7 @@ def _v02_vault(tmp_path: Path) -> Path:
 
 
 def _exported(vault: Path, rel: str) -> str:
-    return (vault / "_export" / "okf" / rel).read_text(encoding="utf-8")
+    return (_bundle(vault) / rel).read_text(encoding="utf-8")
 
 
 def test_production_time_is_generated_not_a_bare_timestamp(tmp_path):
@@ -220,10 +225,59 @@ def test_a_title_that_looks_like_a_date_or_number_stays_text(tmp_path):
     assert _run_export(vault).returncode == 0
 
     def front(rel):
-        text = (vault / "_export" / "okf" / rel).read_text(encoding="utf-8")
+        text = (_bundle(vault) / rel).read_text(encoding="utf-8")
         return yaml.safe_load(text.split("---\n")[1])
 
     assert front("Daily/2026-01-05.md")["title"] == "2026-01-05"
     assert front("Daily/2026-02-30.md")["title"] == "2026-02-30"
     assert front("No.md")["title"] == "No"
     assert front("No.md")["tags"] == ["2026"]
+
+
+# The bundle is a full markdown copy of every note. Written inside the vault (the
+# old `_export/okf` default), an agent that searched files directly found each
+# note twice, kept the first match, and cited a months-old copy as current.
+
+
+def test_default_bundle_lands_next_to_the_vault_not_inside_it(tmp_path):
+    vault = _make_vault(tmp_path)
+    result = _run_export(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert (_bundle(vault) / "linker.md").is_file()
+    assert not (vault / "_export").exists()
+
+
+def test_out_set_to_the_vault_itself_is_refused(tmp_path):
+    vault = _make_vault(tmp_path)
+    before = (vault / "linker.md").read_text(encoding="utf-8")
+    result = _run_export(vault, "--out", str(vault))
+
+    assert result.returncode != 0
+    assert (vault / "linker.md").read_text(encoding="utf-8") == before
+
+
+def test_out_inside_the_vault_warns_about_the_duplicate(tmp_path):
+    vault = _make_vault(tmp_path)
+    result = _run_export(vault, "--out", "_export/okf")
+
+    assert result.returncode == 0, result.stderr
+    assert "inside the vault" in result.stderr
+
+
+def test_guard_relative_out_still_resolves_inside_the_vault(tmp_path):
+    """Guard, passes before and after the change: an explicit relative --out
+    keeps its old meaning, so scripts that pass one are not broken."""
+    vault = _make_vault(tmp_path)
+    assert _run_export(vault, "--out", "_export/okf").returncode == 0
+    assert (vault / "_export" / "okf" / "linker.md").is_file()
+
+
+def test_an_old_bundle_left_inside_the_vault_is_pointed_out(tmp_path):
+    vault = _make_vault(tmp_path)
+    (vault / "_export" / "okf").mkdir(parents=True)
+    (vault / "_export" / "okf" / "linker.md").write_text("frozen copy\n", encoding="utf-8")
+    result = _run_export(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert "older bundle" in result.stderr

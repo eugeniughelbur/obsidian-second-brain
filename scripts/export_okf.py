@@ -31,7 +31,9 @@ What it does, per note:
 Plus a generated `index.md` (progressive disclosure) and a copied `log.md` if present.
 
 Usage:
-  uv run scripts/export_okf.py --path "/path/to/Vault" [--out _export/okf]
+  uv run scripts/export_okf.py --path "/path/to/Vault" [--out /path/to/bundle]
+The bundle goes to a `<vault name>-okf` folder next to the vault by default, so
+the vault never holds a second copy of its own notes.
 """
 import argparse
 import datetime
@@ -261,16 +263,51 @@ def yaml_val(v, *, flow: bool = False):
     return s
 
 
+def default_out(vault: pathlib.Path) -> pathlib.Path:
+    """A `<vault name>-okf` folder next to the vault, never inside it.
+
+    The bundle is a full markdown copy of every note. The old default wrote it
+    to `_export/okf` inside the vault, so an agent that searched files directly
+    found each note twice and could cite the frozen copy as the current one.
+    The vault tools skip `_export/`, but plain grep and find do not.
+    """
+    v = vault.resolve()
+    return v.parent / f"{v.name}-okf"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--path", required=True)
-    ap.add_argument("--out", default="_export/okf")
+    ap.add_argument("--out", default=None,
+                    help="bundle folder (default: '<vault name>-okf' next to the vault; "
+                         "a relative path is taken inside the vault)")
     args = ap.parse_args()
     vault = pathlib.Path(args.path).expanduser()
     if not vault.is_dir():
         print(f"vault not found: {vault}", file=sys.stderr)
         sys.exit(1)
-    out = (vault / args.out) if not pathlib.Path(args.out).is_absolute() else pathlib.Path(args.out)
+    if args.out is None:
+        out = default_out(vault)
+    else:
+        out = pathlib.Path(args.out).expanduser()
+        if not out.is_absolute():
+            out = vault / out
+    vault_abs, out_abs = vault.resolve(), out.resolve()
+    if out_abs == vault_abs:
+        print("--out cannot be the vault itself: the bundle would overwrite every note",
+              file=sys.stderr)
+        sys.exit(1)
+    try:
+        out_parts = out_abs.relative_to(vault_abs).parts
+    except ValueError:
+        out_parts = None  # outside the vault: none of our own output to skip
+    else:
+        print(f"WARNING: {out} is inside the vault, so every note will exist there twice. "
+              f"An agent that searches files directly can cite the frozen copy. "
+              f"Leave out --out to write next to the vault instead.", file=sys.stderr)
+
+    def _in_out(parts) -> bool:
+        return out_parts is not None and tuple(parts[:len(out_parts)]) == out_parts
 
     # 1) collect notes (relative path -> (src_file, fm, body, malformed))
     notes = {}
@@ -278,7 +315,7 @@ def main():
         rel = f.relative_to(vault)
         if _skipped(rel.parts):
             continue
-        if str(rel).startswith(args.out):
+        if _in_out(rel.parts):
             continue
         # The vault's own root index.md is navigation, not knowledge, and the
         # generated bundle index would overwrite its export anyway.
@@ -314,7 +351,7 @@ def main():
         if not f.is_file() or f.suffix.lower() == ".md":
             continue
         arel = f.relative_to(vault)
-        if _skipped(arel.parts) or str(arel).startswith(args.out):
+        if _skipped(arel.parts) or _in_out(arel.parts):
             continue
         posix = str(arel).replace(os.sep, "/")
         asset_to_rel.setdefault(posix.lower(), posix)
@@ -456,6 +493,10 @@ def main():
 
     print(f"OKF bundle written: {out}")
     print(f"  {written} concept docs + index.md" + (" + log.md" if vlog.exists() else ""))
+    legacy = vault / "_export" / "okf"
+    if args.out is None and legacy.is_dir():
+        print(f"NOTE: an older bundle still sits inside the vault at {legacy}. "
+              f"It is a frozen copy of every note; move it out or delete it.", file=sys.stderr)
 
 
 if __name__ == "__main__":
