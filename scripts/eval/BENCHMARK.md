@@ -103,7 +103,8 @@ Read it as four separate findings:
   reweighting or fusion change can reach it. The embedding model does not make
   the step from "send money back" to "refund". A fix has to supply that step,
   either when the note is written (the note names the situations it applies
-  to) or when the query runs (the query is expanded before search).
+  to) or when the query runs (the query is expanded before search). The
+  write-time half is measured under "The applies-when field" below.
 
 The hop misses also show what an agent would read instead. In hybrid mode, 5
 of the 12 hop queries put some note about the right topic in the top ten, a
@@ -143,6 +144,82 @@ The date fix moved only the hop set, from MRR 0.042 to 0.028 in hybrid mode.
 Before it, 5 of the 12 contradiction pairs put the superseded claim on the
 later date, which is the opposite of what the behavior eval's answer key
 says.
+
+## The applies-when field
+
+The hop finding says search cannot make the step from a task to the note
+that governs it. So the agent that saves a note now makes that step once, at
+save time. A note that should change what a future agent does carries an
+`applies-when` list: the situations it applies to, in the words a person
+would use. The rules are in the AI-first spec in `references/`, under Rule 3.
+
+Search reads the list in two places:
+
+- The lexical arm reads it like any other frontmatter text.
+- The semantic arm adds it to the identity header embedded with every chunk.
+  Notes without the field get the same header as before.
+
+### How the lists were made
+
+A list written by someone who has read the hop queries would grade itself.
+So the lists come from a separate model run that never sees them.
+
+1. `gen_applies_when.py` gives a model two things: the field's rules, cut
+   word for word from the spec, and one canonical note. Nothing else.
+2. The model was Claude Sonnet through the `claude` CLI, with no tools, no
+   hooks, no MCP servers and an empty working directory.
+3. It ran once on 2026-11-30. The output is frozen in `applies_when.json`.
+   The rules were written before the run and not changed after it.
+4. A test checks that no query text from any set is in the prompt.
+
+The model broke one rule twice. Two of its 49 items name the note's own
+project, which the rules say not to do. They stay in, since that is what a
+saving agent wrote.
+
+Only the 12 canonical notes change. Build this corpus with
+`corpus.py --applies-when`; its hash is `2b26144ec084fb28`.
+
+### Results
+
+Same code, same `bge-m3` index settings, measured 2026-11-30. The plain
+corpus was re-measured with this code first, and it matches the baseline
+table above on every row.
+
+| set | engine | recall@1 | recall@10 | MRR |
+|---|---|---|---|---|
+| keyword | lexical | 25.0% → 25.0% | 100.0% → 100.0% | 0.500 → 0.500 |
+| keyword | hybrid | 25.0% → 25.0% | 100.0% → 100.0% | 0.500 → 0.500 |
+| paraphrase | lexical | 25.0% → 41.7% | 58.3% → 75.0% | 0.375 → 0.537 |
+| paraphrase | hybrid | 66.7% → 83.3% | 83.3% → 91.7% | 0.706 → 0.861 |
+| multilingual | lexical | 4.2% → 4.2% | 8.3% → 12.5% | 0.062 → 0.083 |
+| multilingual | hybrid | 54.2% → 83.3% | 83.3% → 91.7% | 0.619 → 0.852 |
+| hop | lexical | 0.0% → 16.7% | 8.3% → 25.0% | 0.012 → 0.181 |
+| hop | hybrid | 0.0% → 8.3% | 8.3% → 33.3% | 0.028 → 0.169 |
+
+What the numbers say:
+
+- **Hop goes from 1 to 4 of 12 in the hybrid top ten.** Quillcast, Nettlecode
+  and Sparrowfold are new hits. The other 8 are still `pool` misses.
+- **Most of the misses moved, but not far enough.** On the semantic arm, 7
+  of the 8 climbed. Calloway went from 260th to 99th, Hollowmere from 284th
+  to 92nd, Gallowsprint from 120th to 57th. None reached the 25-deep fusion
+  pool.
+- **One got worse.** Tobek Marsh fell from 115th to 167th. Its list leads
+  with sandbox and payment-integration situations, and only one of its four
+  items is about refunds.
+- **Paraphrase and multilingual gained more than hop.** The lists describe
+  each note in plain words, and those two sets ask in plain words.
+  Multilingual hybrid recall@1 went from 54.2% to 83.3%.
+- **Keyword did not move in either shipped mode.** Semantic-only keyword
+  recall@1 fell from 8.3% to 0.0%. No shipped path serves that, because
+  one-word queries skip the semantic arm.
+
+The lists also exposed a fusion limit. Lexical search alone now ranks
+Marrowfen 1st and Hollowmere 6th on their hop queries, and hybrid misses
+both. Fusion gives a lexical-only note at most 1/60. Every note in the
+semantic top 25 gets at least 20/84, because the semantic arm is weighted
+20 times. So a note only the lexical arm finds can never reach the hybrid top
+ten. That predates this change, and it is the next `ordering` question.
 
 ## Public benchmark
 
@@ -216,6 +293,10 @@ Written down rather than left for someone else to discover.
   counts as common knowledge. One case moves recall by 8.3 points. The tests
   guarantee each query shares no content word with its note, but they cannot
   prove the bridge is fair; the `bridge` field is there so anyone can judge.
+- **The applies-when lists come from one run of one model.** Claude Sonnet
+  wrote them, and a Claude model also wrote the hop queries, so the two share
+  habits of phrasing. Another model, or another run, would write different
+  lists. Rerun `gen_applies_when.py` to see how much the numbers move.
 - **300 notes is small.** Large-vault behaviour (scan caps, index size, latency)
   is not exercised. Pass `--notes` to scale it up, but the baseline above is
   defined at 300.

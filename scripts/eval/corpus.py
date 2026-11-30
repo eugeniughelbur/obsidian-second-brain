@@ -473,9 +473,13 @@ FILLER_NOUNS = ["cadence", "rollout", "handoff", "budget", "roadmap", "retro", "
 FILLER_ADJ = ["quarterly", "regional", "internal", "draft", "revised", "interim", "annual"]
 
 
-def _fm(note_type: str, date: str, tags: list[str]) -> str:
+def _fm(note_type: str, date: str, tags: list[str], applies_when: list[str] | None = None) -> str:
     tag_block = "\n".join(f"  - {t}" for t in tags)
-    return (f"---\ntype: {note_type}\ndate: {date}\ntags:\n{tag_block}\n"
+    extra = ""
+    if applies_when:
+        extra = "applies-when:\n" + "\n".join(
+            f"  - {json.dumps(s, ensure_ascii=False)}" for s in applies_when) + "\n"
+    return (f"---\ntype: {note_type}\ndate: {date}\ntags:\n{tag_block}\n{extra}"
             f"ai-first: true\nsynthetic: true\n---\n\n")
 
 
@@ -484,28 +488,53 @@ def _dates(rng: random.Random, n: int) -> list[str]:
             for m, d in ((rng.randint(1, 6), rng.randint(1, 28)) for _ in range(n))]
 
 
-def build(total_notes: int, seed: int) -> dict[str, str]:
-    """Return {vault-relative path: contents}. Pure; writes nothing."""
+def canonical_path(t: dict) -> str:
+    return f"{FOLDER[t['kind']]}/{t['title']}.md"
+
+
+def canonical_note(t: dict, applies_when: list[str] | None = None) -> str:
+    """The canonical note for one topic, and the gold answer.
+
+    It deliberately does NOT contain the `en` gloss. The first version of this
+    wrote "<title> is <en>." into the preamble, which put the exact text of
+    every paraphrase query inside its own answer: the paraphrase set scored 83%
+    on pure lexical search, which looked like a strong result and was really
+    the benchmark reading its own answer key. The note describes the topic in
+    the vocabulary of `body`; the query describes it in the vocabulary of `en`;
+    the two do not share wording, which is what makes a paraphrase set a
+    paraphrase set.
+
+    `applies_when` adds the frontmatter field from references/ai-first-rules.md.
+    Off by default, so the default corpus and its hash never change.
+    """
+    return (
+        _fm(t["kind"], "2026-02-01", [t["kind"], t["term"]], applies_when)
+        + f"## For future agent\nCanonical note for {t['title']}.\n\n"
+        f"## What it is\n{t['body']}\n"
+    )
+
+
+APPLIES_WHEN_FILE = Path(__file__).with_name("applies_when.json")
+
+
+def load_applies_when(path: Path = APPLIES_WHEN_FILE) -> dict[str, list[str]]:
+    """The frozen lists gen_applies_when.py wrote, keyed by topic term."""
+    return json.loads(path.read_text(encoding="utf-8"))["notes"]
+
+
+def build(total_notes: int, seed: int,
+          applies_when: dict[str, list[str]] | None = None) -> dict[str, str]:
+    """Return {vault-relative path: contents}. Pure; writes nothing.
+
+    `applies_when` maps a topic term to its list. Only canonical notes get one,
+    because the field's rules skip daily notes, meetings and research captures.
+    """
     rng = random.Random(seed)
     files: dict[str, str] = {}
 
     for t in TOPICS:
-        # The canonical note, and the gold answer.
-        #
-        # It deliberately does NOT contain the `en` gloss. The first version of
-        # this wrote "<title> is <en>." into the preamble, which put the exact
-        # text of every paraphrase query inside its own answer: the paraphrase
-        # set scored 83% on pure lexical search, which looked like a strong
-        # result and was really the benchmark reading its own answer key. The
-        # note describes the topic in the vocabulary of `body`; the query
-        # describes it in the vocabulary of `en`; the two do not share wording,
-        # which is what makes a paraphrase set a paraphrase set.
-        rel = f"{FOLDER[t['kind']]}/{t['title']}.md"
-        files[rel] = (
-            _fm(t["kind"], "2026-02-01", [t["kind"], t["term"]])
-            + f"## For future agent\nCanonical note for {t['title']}.\n\n"
-            f"## What it is\n{t['body']}\n"
-        )
+        files[canonical_path(t)] = canonical_note(
+            t, (applies_when or {}).get(t["term"]))
 
         # Derivatives. Each mentions the term more often than the canonical note
         # does, which is exactly the shape that makes term-frequency ranking pick
@@ -698,9 +727,14 @@ def main(argv: list[str]) -> int:
                     help="Fixed by default so everyone measures the same corpus")
     ap.add_argument("--manifest", action="store_true",
                     help="Print the corpus hash and exit, to confirm two people match")
+    ap.add_argument("--applies-when", action="store_true",
+                    help="Give each canonical note the applies-when list frozen in "
+                         "applies_when.json. A separate corpus with its own hash.")
     args = ap.parse_args(argv[1:])
 
-    files, sets = build(args.notes, args.seed), cases()
+    files = build(args.notes, args.seed,
+                  load_applies_when() if args.applies_when else None)
+    sets = cases()
     sets["behavior"] = behavior_cases()
 
     if args.manifest or not args.out:

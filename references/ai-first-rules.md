@@ -42,6 +42,28 @@ checkin: never | priority     # keep the note out of check-ins, or ask about it 
 ```
 `last-checked` moves only when the owner looks at the facts. `updated` is the last meaningful update, so a link-only or formatting edit must not touch it.
 
+**Applies-when field (any note that should change what a future agent does):**
+```yaml
+applies-when:
+  - "booking a restaurant for a team dinner"
+  - "ordering catering for an offsite"
+  - "picking a gift basket for a colleague"
+```
+This example is for a person note that says Dana is vegetarian and allergic to peanuts.
+
+Write it on concept, decision, project, person, company, tool and lesson notes whenever the note holds something a future task should respect: a rule, a constraint, a preference, a decision, a known failure, a number someone will ask about. Skip it on daily notes, logs, meetings, reviews, research captures and `raw/` sources.
+
+Why it exists: a task rarely uses a note's own words. A request to book a table for the team never says "Dana" or "peanut allergy", and search cannot make that jump by itself (`scripts/eval/BENCHMARK.md`, hop set). The agent saving the note can, so it writes the jump down once.
+
+How to write each item:
+
+- 2 to 5 items, each one situation, under 15 words, in double quotes.
+- A task, request, symptom or question a person would bring, in the words they would use. Not the note's title, its coined terms, or its tags.
+- Only situations the note's content supports. An item is a claim about when the note matters, so the anti-fabrication rule applies to it.
+- Keep it current. When the note's content changes, re-read the list and fix any item that no longer follows.
+
+Search reads the field: the lexical arm matches its words like any other text, and the semantic index adds it to the identity header embedded with every chunk of the note.
+
 ### 4. Recency markers per claim
 When stating external facts, attach the date inline:
 

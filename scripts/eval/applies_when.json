@@ -1,0 +1,80 @@
+{
+  "model": "sonnet",
+  "generated": "2026-11-30",
+  "rules_sha256": "968f09308b95fbe5",
+  "notes": {
+    "driftlock": [
+      "handling late-arriving events in a streaming pipeline",
+      "choosing between fixed windows and a moving-reference approach",
+      "making a replay of event data give identical results",
+      "designing event buffering that doesn't depend on wall-clock time"
+    ],
+    "quillcast": [
+      "designing a pub/sub system where many consumers each receive every message",
+      "consumer processes the same message twice after a publisher retry",
+      "deciding whether subscribers should share an offset or cursor",
+      "making event handlers idempotent to tolerate duplicate delivery"
+    ],
+    "nettlecode": [
+      "merging a urgent hotfix without waiting for code review",
+      "author wants to merge their own pull request",
+      "how many approvals are needed before merging",
+      "merging a change while tests are failing or not run"
+    ],
+    "sparrowfold": [
+      "write latency is spiking because of background cleanup of old revisions",
+      "choosing when to collapse superseded revisions: on a schedule or on read",
+      "first read after many writes is slow",
+      "designing a store that needs flat write latency"
+    ],
+    "tideglass": [
+      "replacing a nightly batch job with incremental updates",
+      "deciding who owns the data schema between teams",
+      "pipeline work blocked on schema ownership disagreements",
+      "status or history of the Tideglass project"
+    ],
+    "marrowfen": [
+      "designing sync for an app that works offline",
+      "deciding whether to auto-merge conflicting edits or ask the user",
+      "proposing automatic conflict resolution for Marrowfen",
+      "scoping a sync feature after merge test cases fail"
+    ],
+    "hollowmere": [
+      "planning a cutover or migration to a new system",
+      "deciding whether to run a shadow period before switching over",
+      "migrating data between systems with possibly undocumented schema differences",
+      "choosing between a one-step and phased cutover"
+    ],
+    "ashvault": [
+      "planning disaster recovery or backup strategy for cross-region resilience",
+      "scheduling or scoping a quarterly restore drill",
+      "estimating how long a full restore from snapshots will take",
+      "justifying investment in backup and restore testing"
+    ],
+    "rennard": [
+      "changing a database schema or data model",
+      "need sign-off on a schema change before implementing it",
+      "who should review a proposed API or data contract",
+      "deciding whether to schedule a meeting or write up a spec for review"
+    ],
+    "tobek": [
+      "setting up or testing the payments integration in a sandbox",
+      "needing sandbox credentials for payment testing",
+      "automating refunds or building a refund workflow",
+      "deciding who to ask about payment integration issues"
+    ],
+    "calloway": [
+      "writing a postmortem after an incident or outage",
+      "drafting an incident timeline to share with the on-call coordinator",
+      "deciding how soon a postmortem must be completed",
+      "setting the tone for an incident review or assigning fault",
+      "asking who coordinates on-call or incident response"
+    ],
+    "gallowsprint": [
+      "planning a sprint when the deadline is fixed and cannot move",
+      "work won't fit in the time left before an immovable date",
+      "deciding whether to extend the timeline or cut scope",
+      "setting up a one-week sprint with no carry-over work"
+    ]
+  }
+}

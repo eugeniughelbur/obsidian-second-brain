@@ -191,6 +191,35 @@ def _mean_pool(vectors: list[list[float]]) -> list[float]:
 _FM_RE = re.compile(r"^---\n(.*?)\n---\n?", re.DOTALL)
 _FM_LIST_RE = re.compile(r"^(aliases|related-people|related-projects|tags):\s*\[(.+?)\]\s*$", re.MULTILINE)
 _FM_TYPE_RE = re.compile(r"^type:\s*[\"\']?([A-Za-z0-9_-]+)", re.MULTILINE)
+_APPLIES_KEY = "applies-when"
+
+
+def applies_when_items(fm: str) -> list[str]:
+    """The `applies-when` list from raw frontmatter text, block or inline form.
+
+    Items are sentences that may hold commas, so the inline form splits on
+    quoted strings rather than on commas. Unquoted inline items fall back to a
+    comma split, which is the only reading YAML itself would give them.
+    """
+    lines = fm.splitlines()
+    for i, line in enumerate(lines):
+        key, _, rest = line.partition(":")
+        if key.strip() != _APPLIES_KEY or line[:1].isspace():
+            continue
+        rest = rest.strip()
+        if rest.startswith("["):
+            quoted = re.findall(r'"([^"]*)"|\'([^\']*)\'', rest)
+            if quoted:
+                return [a or b for a, b in quoted if (a or b).strip()]
+            return [s.strip() for s in rest.strip("[]").split(",") if s.strip()]
+        items = []
+        for nxt in lines[i + 1:]:
+            m = re.match(r"^\s+-\s+(.*)$", nxt)
+            if not m:
+                break
+            items.append(m.group(1).strip().strip("\"'"))
+        return [s for s in items if s]
+    return []
 
 
 def prepare_note_text(stem: str, text: str) -> tuple[str, str]:
@@ -200,7 +229,13 @@ def prepare_note_text(stem: str, text: str) -> tuple[str, str]:
     every chunk stays reachable by described role, not just by title words. The
     body drops frontmatter and empty template sections - a daily note that is
     mostly unfilled scaffolding must not have its one real paragraph diluted by
-    boilerplate headings (stress-test fix 13/24)."""
+    boilerplate headings (stress-test fix 13/24).
+
+    The header also carries the note's `applies-when` situations, after the
+    identity bits. That field exists to put a task's words into the note
+    (references/ai-first-rules.md), and the body drops frontmatter, so without
+    this the semantic arm would never see it. A note without the field gets
+    the same header as before, so its cached vectors stay valid."""
     fm = ""
     m = _FM_RE.match(text)
     if m:
@@ -212,6 +247,7 @@ def prepare_note_text(stem: str, text: str) -> tuple[str, str]:
         bits.append(tm.group(1))
     for _, items in _FM_LIST_RE.findall(fm):
         bits.extend(i.strip().strip("\"\'[]") for i in items.split(",") if i.strip())
+    bits.extend(applies_when_items(fm))
     header = " | ".join(dict.fromkeys(b for b in bits if b)) + "\n"
     # Drop sections that contain no prose: a heading directly followed by another
     # heading (or EOF) is template scaffolding, not content.
