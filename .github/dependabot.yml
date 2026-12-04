@@ -1,6 +1,7 @@
 # Dependabot keeps dependencies current automatically so the supply chain stays
 # patched without manual checking. https://docs.github.com/code-security/dependabot
-# Monthly + grouped: at most one PR per ecosystem per month, all bumps batched.
+# Grouped: at most one PR per ecosystem per schedule, all bumps batched.
+# Python (uv) is weekly. GitHub Actions stays monthly.
 version: 2
 updates:
   # Keep GitHub Actions (in .github/workflows) up to date.
@@ -20,7 +21,7 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
     commit-message:
       prefix: "deps"
     groups:
