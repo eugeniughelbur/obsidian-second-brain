@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Tighten the background agent's tool set to Read/Write/Edit/Glob/Grep, and stop printing full request URLs in YouTube API error messages.** The headless background agent passes `--tools` with that exact list. `--allowedTools` only pre-approves tools, so it is not used for this restriction. YouTube Data API failures print the HTTP status and `reason`, and any other error prints only the exception type. Dependabot checks the `uv` ecosystem weekly.
 
+- **GitHub Actions are pinned to full commit SHAs.** The 9 action steps in `ci.yml` and `scorecard.yml` named a version tag such as `actions/checkout@v7`. The owner of an action can move a tag to different code, and the next CI run would use it unseen. Each step now names a 40-character commit SHA, with the version in a trailing comment (`@3d3c42e... # v7.0.1`). The existing monthly Dependabot `github-actions` update reads that comment and bumps the SHA and the version together. This also clears the Pinned-Dependencies check in the repo's own OpenSSF Scorecard run. The same change takes the two bumps from #442: `scorecard-action` 2.5.0 to 2.6.0 and `codeql-action/upload-sarif` 4.39.1 to 4.39.5.
+
 - **One description of the maintainer everywhere: "AI Automation Engineer working on agent memory".** The README's "Who builds this" paragraph, its footers, the author credit in 171 files (`scripts/stamp_credit.py` ROLES) and `llms.txt` now use the same line as his GitHub profile, Substack and LinkedIn. The README paragraph also names the range of the work: agents, tooling, client deployments, teaching and memory research. AI answer engines see one consistent description.
 
 ### Added
