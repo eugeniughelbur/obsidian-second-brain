@@ -257,7 +257,7 @@ def run_paid_deep(topic: str) -> int:
     baseline = load_baseline(hits)
     print(f"[/research-deep] Found {len(hits)} relevant vault notes.", file=sys.stderr)
 
-    print("[/research-deep] Phase 2: identifying gaps via Perplexity (sonar-pro, fast)...", file=sys.stderr)
+    print("[/research-deep] Phase 2: identifying gaps via Perplexity...", file=sys.stderr)
     gap_prompt = GAP_PROMPT.format(topic=topic, today=today, baseline=baseline)
     try:
         gap_result = perplexity.call(gap_prompt, deep=False, max_tokens=2000, command="research-deep")

@@ -7,8 +7,8 @@
 Perplexity ended Sonar Chat Completions support on 2026-09-27. Its guide says some
 requests keep working during a gradual rollout, but /chat/completions answered 403
 `chat_completions_not_available` for every model tried on 2026-12-04. The Sonar model
-names callers and .env files still use are mapped to Agent API effort levels, following
-Perplexity's guide:
+names callers and .env files still use are mapped to Agent API effort levels, see
+EFFORT_FOR_SONAR. Perplexity's guide:
 https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview.md
 """
 
@@ -23,14 +23,18 @@ from .config import PERPLEXITY_API_KEY, PERPLEXITY_DEEP_MODEL, PERPLEXITY_RESEAR
 
 API_URL = "https://api.perplexity.ai/v1/agent"
 
-# From Perplexity's migration guide, except sonar-reasoning: the guide does not list it,
-# so it follows sonar-reasoning-pro. Any other value is sent as an effort level as it is
-# ("medium", "fast@2026-11-11.0"), so .env can name one directly.
+# The Sonar names that callers and .env files use, and the effort level each one runs.
+# Perplexity's migration guide suggests `fast` for sonar-pro and `low` for
+# sonar-reasoning-pro as starting points. These commands are research, so they run
+# higher: `fast` is one search and opens no pages, `medium` searches again and reads
+# pages, and `high` is what the guide names for sonar-deep-research.
+# Any other value is sent as an effort level as it is ("low", "medium@2026-11-11.0"),
+# so .env can name one directly.
 EFFORT_FOR_SONAR = {
     "sonar": "fast",
-    "sonar-pro": "fast",
-    "sonar-reasoning": "low",
-    "sonar-reasoning-pro": "low",
+    "sonar-pro": "medium",
+    "sonar-reasoning": "high",
+    "sonar-reasoning-pro": "high",
     "sonar-deep-research": "high",
 }
 MAX_RETRIES = 3
@@ -66,12 +70,19 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
         "Authorization": f"Bearer {PERPLEXITY_API_KEY()}",
         "Content-Type": "application/json",
     }
-    body = {
-        "effort": effort,
-        "input": prompt,
-        "max_output_tokens": max_tokens,
-    }
-    timeout = 120 if effort.startswith("fast") else 300
+    body: dict[str, Any] = {"effort": effort, "input": prompt}
+    fast = effort.startswith("fast")
+    if fast:
+        # Above `fast` the allowance covers every step of the run, reasoning and tool
+        # calls included, so a limit sized for the answer can leave no answer.
+        # Perplexity's guide says to size it generously or leave it out.
+        body["max_output_tokens"] = max_tokens
+    if effort.startswith(("high", "xhigh", "ultra")):
+        # These levels search from inside programs, and the response then lists no
+        # sources. Naming web_search makes the model call it directly, which does list
+        # them. The level's other tools stay on.
+        body["tools"] = [{"type": "web_search"}]
+    timeout = 120 if fast else 600
 
     last_err: Exception | None = None
     for attempt in range(MAX_RETRIES):
@@ -79,9 +90,11 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
             r = requests.post(API_URL, json=body, headers=headers, timeout=timeout)
             if r.status_code == 200:
                 data = r.json()
-                # The Agent API reports a failed run inside a 200.
-                if data.get("status") == "failed" or data.get("error"):
-                    raise RuntimeError(f"Perplexity run failed: {str(data.get('error'))[:500]}")
+                # A failed, cancelled or cut-short run also arrives as a 200. Callers write
+                # the text straight into a note, so only a finished run may return.
+                if data.get("status") != "completed" or data.get("error"):
+                    detail = data.get("error") or data.get("incomplete_details")
+                    raise RuntimeError(f"Perplexity run {data.get('status')}: {str(detail)[:500]}")
                 text, citations = _parse_output(data)
                 text = _THINK_BLOCK.sub("", text)
                 # Handle unclosed <think> (truncated mid-reasoning) - drop everything from it onward
@@ -102,8 +115,8 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
                         f"{model} returned an empty completion "
                         f"(output_tokens={(data.get('usage') or {}).get('output_tokens')}, "
                         f"status={data.get('status')}). "
-                        f"With max_tokens={max_tokens}, the most likely cause is that the "
-                        "allowance left no room for a visible answer - raise it."
+                        f"With max_tokens={max_tokens}, the most likely cause at `fast` is that "
+                        "the allowance left no room for a visible answer - raise it."
                     )
                 # Record the paid call in the shared usage ledger (fail-soft;
                 # log_call itself never raises). The Agent API reports what the call
@@ -125,10 +138,17 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
                 }
             if r.status_code in (429, 500, 502, 503, 504):
                 wait = BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)]
+                retry_after = getattr(r, "headers", {}).get("Retry-After", "")
+                if retry_after.isdigit():
+                    wait = max(wait, min(int(retry_after), 60))
                 print(f"[Perplexity {r.status_code}, retrying in {wait}s...]")
                 time.sleep(wait)
                 continue
             raise RuntimeError(f"Perplexity API error {r.status_code}: {r.text[:500]}")
+        except requests.ReadTimeout as e:
+            # The run may still be going, and billing, on Perplexity's side. Sending it
+            # again would start a second paid run.
+            raise RuntimeError(f"Perplexity gave no answer within {timeout}s at {effort}") from e
         except requests.RequestException as e:
             last_err = e
             wait = BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)]

@@ -146,8 +146,14 @@ def test_request_goes_to_the_agent_api_with_the_mapped_effort(monkeypatch):
         perplexity.call("q", model=model, max_tokens=900)
 
     assert {url for url, _ in sent} == {"https://api.perplexity.ai/v1/agent"}
-    assert [body["effort"] for _, body in sent] == ["fast", "low", "high", "medium"]
-    assert sent[0][1] == {"effort": "fast", "input": "q", "max_output_tokens": 900}
+    assert [body["effort"] for _, body in sent] == ["medium", "high", "high", "medium"]
+    # No allowance above `fast`: it would have to cover the whole run, not the answer.
+    assert sent[0][1] == {"effort": "medium", "input": "q"}
+    # `high` searches inside programs and lists no sources unless web_search is named.
+    assert sent[1][1] == {"effort": "high", "input": "q", "tools": [{"type": "web_search"}]}
+
+    perplexity.call("q", model="sonar", max_tokens=900)
+    assert sent[-1][1] == {"effort": "fast", "input": "q", "max_output_tokens": 900}
 
 
 def test_sources_follow_the_markers_in_the_text(monkeypatch):
@@ -169,3 +175,25 @@ def test_failed_run_inside_a_200_raises(monkeypatch):
 
     with pytest.raises(RuntimeError, match="upstream model error"):
         perplexity.call("q", model="sonar-pro")
+
+
+@pytest.mark.parametrize("status", ["cancelled", "incomplete"])
+def test_unfinished_run_raises_instead_of_returning_partial_text(monkeypatch, status):
+    _stub(monkeypatch, _payload("half an ans", output_tokens=5, status=status))
+
+    with pytest.raises(RuntimeError, match=status):
+        perplexity.call("q", model="sonar-pro")
+
+
+def test_read_timeout_is_not_sent_again(monkeypatch):
+    """The first run may still be billing, so a retry would pay twice."""
+    calls = []
+
+    def slow_post(*_a, **_kw):
+        calls.append(1)
+        raise perplexity.requests.ReadTimeout("slow")
+
+    monkeypatch.setattr(perplexity.requests, "post", slow_post)
+    with pytest.raises(RuntimeError, match="no answer within 600s"):
+        perplexity.call("q", model="sonar-pro")
+    assert len(calls) == 1
