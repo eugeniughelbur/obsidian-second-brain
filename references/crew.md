@@ -51,8 +51,12 @@ python3 scripts/crew.py add --agent claude --area side --did "Built 1 parser" --
 python3 scripts/crew.py show --agent codex --new
 python3 scripts/crew.py lesson --from codex --for claude --kind gap --text "Cover empty input" --evidence "tests/test_parser.py"
 python3 scripts/crew.py digest --date 2026-10-17
+python3 scripts/crew.py show --agent claude --id L1
 python3 scripts/crew.py keep L1
+python3 scripts/crew.py prune --dry-run
 ```
+
+`show --id L1` prints one lesson in full and moves no cursor. `prune` deletes reader cursors that no read has used for 30 days (`--days N` to change it). Hook reads also run it once a day.
 
 Run `keep` only after the human chooses that lesson. Use `drop L1` for a lesson they decline.
 Both commands preserve the record and evidence. Repeating a decision is harmless; changing a final decision requires manual review.

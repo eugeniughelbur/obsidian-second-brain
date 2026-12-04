@@ -47,6 +47,13 @@ HOOK_BUDGET = {"claude": 9_000, "cursor": 9_000, "grokbot": 9_000, "codex": 5_00
 # Claude Code session see jobs that a sibling session of the same agent logged.
 # Values are session_key() hashes, never raw session ids.
 WRITERS = ".crew-writers"
+# Every hook session gets one cursor file in .crew-readers/, and nothing removed
+# them (#398: 646 files and 12 MB on one log). A cursor no read has touched for
+# this many days is deleted. A session that comes back later reads like a new
+# one: the newest records, under the hook budget.
+READER_DAYS = 30
+# The ID of a lesson line as records() renders it: "Lesson: | L12 | 2026-...".
+LESSON_ID = re.compile(r"^Lesson: \| L(\d+) \|")
 
 
 def clean(value: str, limit: int = 600, *, delimiters: bool = False) -> str:
@@ -351,7 +358,38 @@ def _render(lines: list[str], notes: list[str]) -> str:
     return text
 
 
-def _notes(skipped: int, deferred: int, shortened: bool) -> list[str]:
+def id_ranges(ids: list[int]) -> str:
+    """[1, 2, 3, 7] -> "L1-L3, L7"."""
+    spans: list[list[int]] = []
+    for n in sorted(set(ids)):
+        if spans and n == spans[-1][1] + 1:
+            spans[-1][1] = n
+        else:
+            spans.append([n, n])
+    return ", ".join(f"L{a}" if a == b else f"L{a}-L{b}" for a, b in spans)
+
+
+def _held_note(held, agent: str | None) -> str | None:
+    """Name the open lessons a hook read left out, so the reader can ask for one.
+
+    `held` holds (line, key, count) tuples; job lines in it are ignored. The
+    lessons stay unread, so they still arrive in full with a later read.
+    """
+    ids = sorted({int(m[1]) for line, *_ in held if (m := LESSON_ID.match(line))})
+    if not ids:
+        return None
+    ranges = id_ranges(ids)
+    if len(ranges) > 300:
+        ranges = ranges[:300].rsplit(", ", 1)[0] + ", ..."
+    return (
+        f"Open lessons not shown here: {ranges} ({len(ids)}). "
+        f"Print one in full: `show --agent {agent} --id L{ids[-1]}`."
+    )
+
+
+def _notes(
+    skipped: int, deferred: int, shortened: bool, held=(), agent: str | None = None
+) -> list[str]:
     notes = []
     if skipped:
         notes.append(
@@ -363,6 +401,9 @@ def _notes(skipped: int, deferred: int, shortened: bool) -> list[str]:
             f"{deferred} more unread records were left out to fit the hook size limit "
             "and come with the next read."
         )
+    held_note = _held_note(held, agent)
+    if held_note:
+        notes.append(held_note)
     if shortened:
         notes.append("1 record was shortened to fit the hook size limit.")
     return notes
@@ -388,10 +429,12 @@ def _over_budget(context: str, args, budget: int) -> bool:
     return bool(getattr(args, "hook", False)) and _stdout_len(context, args) >= HOST_CAP
 
 
-def _compose(jobs, lessons, skipped: int, deferred: int, shortened: bool, args, budget: int):
+def _compose(
+    jobs, lessons, skipped: int, deferred: int, shortened: bool, args, budget: int, held=()
+):
     text = _render(
         [line for line, _, _ in jobs] + [line for line, _, _ in lessons],
-        _notes(skipped, deferred, shortened),
+        _notes(skipped, deferred, shortened, held, args.agent),
     )
     if _over_budget(text, args, budget):
         return None
@@ -434,6 +477,7 @@ def _fit_hook(jobs, lessons, skipped: int, args, budget: int):
                 False,
                 args,
                 budget,
+                held=lessons[:lesson_start],
             )
             is not None
         )
@@ -483,7 +527,8 @@ def _fit_hook(jobs, lessons, skipped: int, args, budget: int):
         # One record is larger than the budget once JSON escaping is counted.
         # Shorten the newest job (or the newest lesson, when there is no job)
         # and leave every other line unread for the next event.
-        notes = _notes(skipped, len(jobs) + len(lessons) - 1, False)
+        held = lessons if jobs else lessons[:-1]
+        notes = _notes(skipped, len(jobs) + len(lessons) - 1, False, held, args.agent)
         if jobs:
             item = jobs[-1]
             picked_jobs = [(_shorten_line(item[0], notes, args, budget), item[1], item[2])]
@@ -504,6 +549,7 @@ def _fit_hook(jobs, lessons, skipped: int, args, budget: int):
         shortened,
         args,
         budget,
+        held=deferred_lessons,
     )
     if text is None:
         # Keep the one line we will actually print, and leave the rest unread.
@@ -516,7 +562,10 @@ def _fit_hook(jobs, lessons, skipped: int, args, budget: int):
             deferred_lessons.extend(picked_lessons[:-1])
             picked_lessons = picked_lessons[-1:]
         line = (picked_jobs or picked_lessons)[-1][0]
-        text = _render([line], _notes(0, len(deferred_jobs) + len(deferred_lessons), True))
+        notes = _notes(
+            0, len(deferred_jobs) + len(deferred_lessons), True, deferred_lessons, args.agent
+        )
+        text = _render([line], notes)
         if _over_budget(text, args, budget):
             text = _render([_shorten_line(line, [], args, budget)], _notes(0, 0, True))
     return text, picked_jobs, picked_lessons, deferred_jobs, deferred_lessons
@@ -592,7 +641,7 @@ def read_new(folder: Path, args) -> str:
             # in `text`; the picked tuples can still hold the full line.
             lines = [line[2:] for line in text.split("\n") if line.startswith("> ")]
             shortened = "1 record was shortened to fit the hook size limit." in text
-            notes = _notes(len(skipped), len(pending), shortened)
+            notes = _notes(len(skipped), len(pending), shortened, pending, args.agent)
             revised = _render(lines, notes) if lines else ""
             if len(lines) == 1 and _over_budget(revised, args, budget):
                 revised = _render([_shorten_line(lines[0], notes, args, budget)], notes)
@@ -601,13 +650,74 @@ def read_new(folder: Path, args) -> str:
     _mark_read(seen, [*skipped, *picked_jobs, *picked_lessons], [*deferred_jobs, *deferred_lessons])
     # Keep cursors for other dates when --date narrows this read.
     write_json(path, seen)
+    try:
+        # write() skips an unchanged file, so a read with nothing new would leave
+        # the old mtime, and a live but quiet session could look stale to prune.
+        os.utime(path)
+    except OSError:
+        pass
+    if args.hook:
+        _prune_daily(folder)
     if text:
         return text
     return "" if args.hook else HEADER + "\n\nNo new records."
 
 
+def prune_readers(folder: Path, days: int, *, dry_run: bool = False) -> tuple[int, int]:
+    """Delete reader cursors that no read has touched for `days` days.
+
+    Returns (files, bytes). Only *.json files directly in .crew-readers/ are
+    candidates. The caller holds the folder lock.
+    """
+    readers = folder / ".crew-readers"
+    if not readers.is_dir():
+        return 0, 0
+    cutoff = time.time() - days * 86_400
+    files = size = 0
+    for path in readers.glob("*.json"):
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_mtime >= cutoff:
+            continue
+        if not dry_run:
+            try:
+                path.unlink()
+            except OSError:
+                continue
+        files += 1
+        size += info.st_size
+    return files, size
+
+
+def _prune_daily(folder: Path) -> None:
+    """Prune stale cursors at most once a day, from a hook read. Never raises."""
+    marker = folder / ".crew-readers" / ".last-prune"
+    today = date.today().isoformat()
+    try:
+        if read(marker).strip() == today:
+            return
+        prune_readers(folder, READER_DAYS)
+        write(marker, today + "\n")
+    except OSError:
+        pass
+
+
+def lesson_by_id(folder: Path, ident: str) -> str:
+    """One lesson in full, in any status and for any reader. Moves no cursor."""
+    if not re.fullmatch(r"L\d+", ident):
+        raise ValueError(f"Lesson IDs look like L12, not {ident}")
+    row = next((r for r in lesson_rows(read(folder / "lessons.md")) if r["id"] == ident), None)
+    if row is None:
+        raise ValueError(f"Lesson {ident} not found in Crew's lesson table")
+    return HEADER + "\n\n> Lesson: " + clean(lesson_line(row), 1600, delimiters=True)
+
+
 def show(folder: Path, args) -> str:
     with locked(folder):
+        if getattr(args, "id", None):
+            return lesson_by_id(folder, args.id)
         if args.new:
             return read_new(folder, args)
         jobs, lessons = _split(records(folder, args.agent, args.date))
@@ -919,11 +1029,19 @@ def parser() -> argparse.ArgumentParser:
     view.add_argument("--date", type=day_arg)
     view.add_argument("--session", default="default", help="independent reader within an agent")
     view.add_argument("--hook", action="store_true", help="read host event JSON from stdin")
+    view.add_argument(
+        "--id",
+        type=lambda x: x.upper(),
+        help="print one lesson in full, such as L12; moves no cursor",
+    )
     digest = sub.add_parser("digest", help="read a day's jobs and lessons without moving cursors")
     digest.add_argument("--date", type=day_arg, default=date.today().isoformat())
     for name in ("keep", "drop"):
         decision = sub.add_parser(name, help="human decision on a lesson")
         decision.add_argument("id", type=lambda x: x.upper())
+    prune = sub.add_parser("prune", help="delete reader cursors that no read has used for --days")
+    prune.add_argument("--days", type=int, default=READER_DAYS)
+    prune.add_argument("--dry-run", action="store_true", help="count what would go, delete nothing")
     install = sub.add_parser("setup", help="merge hooks and rules for installed agents")
     install.add_argument("--agents", nargs="+", choices=AGENTS)
     install.add_argument("--vault", help="use wiki/team inside this vault")
@@ -971,6 +1089,16 @@ def main(argv: list[str] | None = None) -> int:
             with locked(folder):
                 lines = records(folder, None, args.date)
             output = HEADER + "\n\n" + "\n".join("> " + line for line in lines)
+        elif args.command == "prune":
+            if args.days < 1:
+                raise ValueError("--days must be positive")
+            with locked(folder):
+                files, size = prune_readers(folder, args.days, dry_run=args.dry_run)
+            verb = "Would remove" if args.dry_run else "Removed"
+            output = (
+                f"{verb} {files} reader cursor files ({size / 1_000_000:.1f} MB) "
+                f"not used for {args.days} days."
+            )
         else:
             if args.limit < 1:
                 raise ValueError("--limit must be positive")

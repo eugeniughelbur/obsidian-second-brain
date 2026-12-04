@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -397,6 +399,113 @@ def test_open_lesson_stays_in_a_hook_read_full_of_long_jobs(sandbox):
     assert "Keep this open lesson visible" in context
     assert "bulk job" in context
     assert len(context) <= 9_000
+
+
+def _crowded_log():
+    """20 long jobs and 12 long open lessons for claude: too many for one hook read."""
+    for n in range(20):
+        add("codex", f"bulk job {n:02d} " + "y" * 570)
+    return [lesson("claude", f"Long open lesson {n:02d} " + "z" * 560) for n in range(12)]
+
+
+def test_hook_read_names_the_open_lessons_it_left_out(sandbox):
+    """#398 point 2: lessons that do not fit are named by ID, with the command for one."""
+    ids = _crowded_log()
+    context = hook_context("claude")
+    assert len(context) <= 9_000
+    held = [ident for ident in ids if f"| {ident} |" not in context]
+    assert held, "this log must leave at least one lesson out"
+    note = next(
+        line for line in context.splitlines() if line.startswith("Open lessons not shown here:")
+    )
+    assert held[0] in note and held[-1] in note
+    assert f"({len(held)})" in note
+    assert f"`show --agent claude --id {held[-1]}`" in note
+    # The note sits ahead of the records, so it survives a host preview.
+    assert context.index(note) < context.index("> ")
+
+
+def test_lessons_named_in_the_note_stay_unread(sandbox):
+    """Guard: naming a lesson must not mark it read. Passes before #398 point 2 too."""
+    ids = _crowded_log()
+    first = hook_context("claude")
+    held = [ident for ident in ids if f"| {ident} |" not in first]
+    later = "".join(hook_context("claude", "UserPromptSubmit") for _ in range(4))
+    for ident in held:
+        assert f"| {ident} |" in later
+
+
+def test_show_id_prints_one_lesson_and_moves_no_cursor(sandbox):
+    _, folder = sandbox
+    add("codex", "a codex job")
+    dropped = lesson("claude", "Dropped lesson text")
+    other = lesson("codex", "Lesson for another reader")
+    run("drop", dropped)
+    out = run("show", "--agent", "claude", "--id", other.lower()).stdout
+    assert "Lesson for another reader" in out
+    assert "Dropped lesson text" not in out and "a codex job" not in out
+    assert "Dropped lesson text" in run("show", "--agent", "claude", "--id", dropped).stdout
+    assert not (folder / ".crew-readers").exists()
+    assert "a codex job" in run("show", "--agent", "claude", "--new").stdout
+
+
+def test_show_id_rejects_unknown_and_malformed_ids(sandbox):
+    lesson("claude", "Only lesson")
+    assert "not found" in run("show", "--agent", "claude", "--id", "L99", ok=False).stderr
+    assert "look like L12" in run("show", "--agent", "claude", "--id", "12", ok=False).stderr
+
+
+def _reader(folder, session, agent="claude"):
+    key = hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
+    return folder / ".crew-readers" / f"{key}.json"
+
+
+def _age(path, days):
+    then = time.time() - days * 86_400
+    os.utime(path, (then, then))
+
+
+def test_prune_deletes_only_stale_reader_cursors(sandbox):
+    """#398 point 6."""
+    _, folder = sandbox
+    add("codex", "a job")
+    for session in ("old", "fresh"):
+        run("show", "--agent", "claude", "--new", "--session", session)
+    old, fresh = _reader(folder, "old"), _reader(folder, "fresh")
+    _age(old, 31)
+    assert "Would remove 1 reader cursor files" in run("prune", "--dry-run").stdout
+    assert old.exists()
+    assert "Removed 1 reader cursor files" in run("prune").stdout
+    assert not old.exists() and fresh.exists()
+    # A session whose cursor went reads like a new session.
+    assert "a job" in run("show", "--agent", "claude", "--new", "--session", "old").stdout
+    run("prune", "--days", "0", ok=False)
+
+
+def test_hook_read_prunes_stale_cursors_once_a_day(sandbox):
+    _, folder = sandbox
+    add("codex", "a job")
+    run("show", "--agent", "claude", "--new", "--session", "stale")
+    _age(_reader(folder, "stale"), 31)
+    hook_stdout("claude", session="s1")
+    assert not _reader(folder, "stale").exists()
+    marker = folder / ".crew-readers" / ".last-prune"
+    assert marker.read_text(encoding="utf-8").strip() == date.today().isoformat()
+    run("show", "--agent", "claude", "--new", "--session", "stale2")
+    _age(_reader(folder, "stale2"), 31)
+    hook_stdout("claude", event="UserPromptSubmit", session="s1")
+    assert _reader(folder, "stale2").exists(), "a second prune ran on the same day"
+
+
+def test_a_read_with_nothing_new_keeps_its_cursor_fresh(sandbox):
+    """A live but quiet session must not look stale to the prune."""
+    _, folder = sandbox
+    add("codex", "a job")
+    run("show", "--agent", "claude", "--new", "--session", "quiet")
+    cursor = _reader(folder, "quiet")
+    _age(cursor, 31)
+    run("show", "--agent", "claude", "--new", "--session", "quiet")
+    assert cursor.stat().st_mtime > time.time() - 3_600
 
 
 def test_read_across_days_and_digest_does_not_consume(sandbox):
