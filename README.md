@@ -409,9 +409,11 @@ Powered by xAI Grok (live X access) + Perplexity Agent API (web research) + YouT
 
 **Setup:** copy `.env.example` to `~/.config/obsidian-second-brain/.env`, add your keys (xAI, Perplexity, YouTube optional, OpenAI optional for podcast Whisper). Run `install.sh` and answer "y" to the research prompt to do this automatically.
 
-**No keys? `/research` and `/research-deep` still work.** With no `PERPLEXITY_API_KEY` set they automatically fall back to free, key-less sources (Wikipedia, HackerNews, arXiv, Reddit, Lobsters, dev.to, OpenAlex, Semantic Scholar, CrossRef, DuckDuckGo - plus Tavily/Brave when keyed and Keenable when `RESEARCH_KEENABLE=1`) and Claude synthesizes the dossier. Pass `--free` to force it even when keyed, or `--academic` to restrict to scholarly sources. The other research commands (`/x-read`, `/x-pulse`, `/notebooklm`, `/youtube`) still need their respective keys.
+**No keys? `/research` and `/research-deep` still work.** With no `PERPLEXITY_API_KEY` set they automatically fall back to free, key-less sources (Wikipedia, HackerNews, arXiv, Reddit, Lobsters, dev.to, OpenAlex, Semantic Scholar, CrossRef, DuckDuckGo - plus Tavily/Brave when keyed, Keenable when `RESEARCH_KEENABLE=1` and Parallel when `RESEARCH_PARALLEL=1`) and Claude synthesizes the dossier. Pass `--free` to force it even when keyed, or `--academic` to restrict to scholarly sources. The other research commands (`/x-read`, `/x-pulse`, `/notebooklm`, `/youtube`) still need their respective keys.
 
 **Optional Keenable source, off by default.** Set `RESEARCH_KEENABLE=1` to add Keenable web search to the free pool; unset, it never runs, and `KEENABLE_API_KEY` alone does not switch it on. Keenable runs this source, and your query text is sent to Keenable (`api.keenable.ai`). The anonymous limit is 1,000 requests an hour and 10 a second per IP; an optional `KEENABLE_API_KEY` lifts it.
+
+**Optional Parallel source, off by default.** Set `RESEARCH_PARALLEL=1` to add Parallel web search to the free pool; unset, it never runs, and `PARALLEL_API_KEY` alone does not switch it on. Parallel runs this source, and your query text is sent to Parallel (`search.parallel.ai`). The Search MCP is free to use anonymously at lower rate limits and needs no API key; a Parallel API key passed as a Bearer token unlocks higher limits, and the docs publish no number for the anonymous limit (as of 2026-12, [docs.parallel.ai](https://docs.parallel.ai/integrations/mcp/search-mcp)).
 
 <details>
 <summary><strong>See the thinking tools in action</strong></summary>
