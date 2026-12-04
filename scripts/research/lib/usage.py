@@ -8,10 +8,20 @@ abort the research call it is observing (fork-insights round 2, the
 api-ledger fork's pattern)."""
 
 import json
+import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from .config import USAGE_LOG
+
+
+def _ledger() -> Path:
+    """The ledger file. RESEARCH_USAGE_LOG moves it. The test suite sets it, so
+    stubbed paid calls never land in the developer's real ledger. It is read on
+    every call, because a test module can import this before any fixture runs."""
+    override = os.environ.get("RESEARCH_USAGE_LOG", "").strip()
+    return Path(override).expanduser() if override else USAGE_LOG
 
 # Pricing per 1M tokens (as of 2026-04, https://docs.x.ai/docs/models)
 #
@@ -58,7 +68,8 @@ def log_call(command: str, model: str, input_tokens: int, output_tokens: int, co
     OS or encoding failure warns on stderr and returns - the paid call this
     observes already succeeded, and observability must never break it."""
     try:
-        USAGE_LOG.parent.mkdir(parents=True, exist_ok=True)
+        ledger = _ledger()
+        ledger.parent.mkdir(parents=True, exist_ok=True)
         entry = {
             "ts": datetime.now().isoformat(timespec="seconds"),
             "command": command,
@@ -69,20 +80,21 @@ def log_call(command: str, model: str, input_tokens: int, output_tokens: int, co
         }
         if extra:
             entry.update(extra)
-        with USAGE_LOG.open("a") as f:
+        with ledger.open("a") as f:
             f.write(json.dumps(entry) + "\n")
     except Exception as e:  # noqa: BLE001 - ledger is observability, never fatal
         print(f"[usage ledger] could not record call ({e}); continuing", file=sys.stderr)
 
 
 def month_total() -> tuple[float, int]:
-    if not USAGE_LOG.exists():
+    ledger = _ledger()
+    if not ledger.exists():
         return 0.0, 0
     now = datetime.now()
     month_prefix = now.strftime("%Y-%m")
     total = 0.0
     count = 0
-    for line in USAGE_LOG.read_text().splitlines():
+    for line in ledger.read_text().splitlines():
         try:
             entry = json.loads(line)
             if entry["ts"].startswith(month_prefix):

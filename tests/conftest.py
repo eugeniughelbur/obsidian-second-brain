@@ -16,6 +16,21 @@ def _no_obsidian_autoopen(monkeypatch):
     monkeypatch.setenv("RESEARCH_AUTOOPEN", "0")
 
 
+@pytest.fixture(scope="session")
+def _test_usage_ledger(tmp_path_factory):
+    return tmp_path_factory.mktemp("usage-ledger") / "usage.log"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_usage_ledger(monkeypatch, _test_usage_ledger):
+    """Stubbed paid calls still run usage.log_call, which appends to
+    ~/.research-toolkit/usage.log. Every suite run would otherwise add fake calls
+    and fake cost to the developer's real ledger. Tests of the ledger itself
+    point RESEARCH_USAGE_LOG at a file of their own.
+    """
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(_test_usage_ledger))
+
+
 @pytest.fixture(autouse=True)
 def _no_star_prompt(monkeypatch):
     """The star ask writes a marker and a day count to the real config directory.

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 import requests
@@ -671,10 +672,26 @@ def test_usage_ledger_is_fail_soft(monkeypatch, tmp_path, capsys):
     # Point the ledger at a path whose parent is a FILE - mkdir will fail.
     blocker = tmp_path / "blocker"
     blocker.write_text("not a dir")
-    monkeypatch.setattr(usage, "USAGE_LOG", blocker / "usage.log")
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(blocker / "usage.log"))
 
     usage.log_call("research", "sonar-pro", 100, 200, 0.01)  # must not raise
     assert "could not record call" in capsys.readouterr().err
+
+
+def test_a_test_run_never_writes_the_real_usage_ledger(monkeypatch, tmp_path):
+    """Stubbed paid calls still reach usage.log_call. Before this, every suite run
+    added fake calls and fake cost to ~/.research-toolkit/usage.log."""
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    from scripts.research.lib import usage
+
+    real = Path.home() / ".research-toolkit" / "usage.log"
+    before = real.read_bytes() if real.exists() else b""
+
+    usage.log_call("research", "stub-model", 1, 2, 0.5)
+
+    after = real.read_bytes() if real.exists() else b""
+    assert after == before
+    assert "stub-model" in Path(os.environ["RESEARCH_USAGE_LOG"]).read_text()
 
 
 def test_perplexity_cost_estimate_known_and_unknown_models(monkeypatch, tmp_path):
@@ -695,7 +712,7 @@ def test_gemini_call_maps_response_and_uses_header_auth(monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEY", "gem-test-key")
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
     from scripts.research.lib import gemini
-    monkeypatch.setattr("scripts.research.lib.usage.USAGE_LOG", tmp_path / "usage.log")
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(tmp_path / "usage.log"))
 
     fake_resp = MagicMock()
     fake_resp.status_code = 200
@@ -739,7 +756,7 @@ def test_web_reader_caps_urls_and_truncates(monkeypatch, tmp_path):
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
     from scripts.research.lib import web_reader
 
-    monkeypatch.setattr("scripts.research.lib.usage.USAGE_LOG", tmp_path / "usage.log")
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(tmp_path / "usage.log"))
 
     long_text = "x" * (web_reader.MAX_EXTRACT_CHARS + 500)
     fake_resp = MagicMock()
@@ -808,7 +825,7 @@ def _firecrawl_only(monkeypatch, tmp_path):
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
     from scripts.research.lib import web_reader
 
-    monkeypatch.setattr("scripts.research.lib.usage.USAGE_LOG", tmp_path / "usage.log")
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(tmp_path / "usage.log"))
     return web_reader
 
 
@@ -822,7 +839,7 @@ def test_web_reader_current_reader_wins_when_both_keys_set(monkeypatch, tmp_path
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
     from scripts.research.lib import web_reader
 
-    monkeypatch.setattr("scripts.research.lib.usage.USAGE_LOG", tmp_path / "usage.log")
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(tmp_path / "usage.log"))
     assert web_reader.provider() == "tavily"
 
     fake_resp = MagicMock()

@@ -147,13 +147,51 @@ def test_request_goes_to_the_agent_api_with_the_mapped_effort(monkeypatch):
 
     assert {url for url, _ in sent} == {"https://api.perplexity.ai/v1/agent"}
     assert [body["effort"] for _, body in sent] == ["medium", "high", "high", "medium"]
-    # No allowance above `fast`: it would have to cover the whole run, not the answer.
-    assert sent[0][1] == {"effort": "medium", "input": "q"}
+    # Above `fast` the allowance covers the whole run, so it is the run cap, not 900.
+    assert sent[0][1] == {"effort": "medium", "input": "q", "max_output_tokens": 25_000}
     # `high` searches inside programs and lists no sources unless web_search is named.
-    assert sent[1][1] == {"effort": "high", "input": "q", "tools": [{"type": "web_search"}]}
+    assert sent[1][1] == {"effort": "high", "input": "q", "max_output_tokens": 25_000,
+                          "tools": [{"type": "web_search"}]}
 
     perplexity.call("q", model="sonar", max_tokens=900)
     assert sent[-1][1] == {"effort": "fast", "input": "q", "max_output_tokens": 900}
+
+
+def _sent_body(monkeypatch, **call_kwargs) -> dict:
+    sent: list[dict] = []
+
+    def fake_post(url, *, json, **_kw):
+        sent.append(json)
+        return _FakeResponse(_payload("answer", output_tokens=3))
+
+    monkeypatch.setattr(perplexity.requests, "post", fake_post)
+    perplexity.call("q", **call_kwargs)
+    return sent[-1]
+
+
+@pytest.mark.parametrize("model", ["sonar-pro", "sonar-deep-research", "medium@2026-11-11.0", "xhigh"])
+def test_every_level_above_fast_sends_the_run_cap(monkeypatch, model):
+    """The 2026-11-11 effort versions set no output limit, so a run with none has no
+    ceiling on what it costs. Every level above `fast` gets the generous cap."""
+    assert _sent_body(monkeypatch, model=model, max_tokens=900)["max_output_tokens"] == 25_000
+
+
+def test_a_caller_asking_for_more_than_the_cap_gets_its_size(monkeypatch):
+    """Above `fast`, a caller that asks for more than the cap gets what it asked for."""
+    assert _sent_body(monkeypatch, model="sonar-pro", max_tokens=40_000)["max_output_tokens"] == 40_000
+
+
+def test_a_run_cut_short_names_its_output_limit(monkeypatch):
+    """When a run hits the cap, the error says which limit it hit."""
+    _stub(monkeypatch, _payload("half an ans", output_tokens=25_000, status="incomplete"))
+
+    with pytest.raises(RuntimeError, match="output limit for this run was 25000 tokens"):
+        perplexity.call("q", model="sonar-pro")
+
+
+def test_fast_keeps_the_callers_answer_size(monkeypatch):
+    """Guard, passes before and after the cap: at `fast` the allowance is the answer."""
+    assert _sent_body(monkeypatch, model="sonar", max_tokens=900)["max_output_tokens"] == 900
 
 
 def test_sources_follow_the_markers_in_the_text(monkeypatch):

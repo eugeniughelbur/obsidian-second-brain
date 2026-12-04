@@ -37,6 +37,13 @@ EFFORT_FOR_SONAR = {
     "sonar-reasoning-pro": "high",
     "sonar-deep-research": "high",
 }
+# The output allowance for a run above `fast`. There it covers every step of the run:
+# reasoning, searches and page reads, then the answer. The 2026-11-11 effort versions
+# set no default, so without one a single run may write up to 128k tokens per
+# generation, with no ceiling on what it costs. Measured on 2026-12-04, the largest
+# call in one /research run and one /research-deep run wrote 5,083 output tokens.
+# 25,000 leaves about five times that before a run is cut short.
+RUN_OUTPUT_CAP = 25_000
 MAX_RETRIES = 3
 BACKOFF_SECONDS = (1, 3, 8)
 
@@ -72,11 +79,10 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
     }
     body: dict[str, Any] = {"effort": effort, "input": prompt}
     fast = effort.startswith("fast")
-    if fast:
-        # Above `fast` the allowance covers every step of the run, reasoning and tool
-        # calls included, so a limit sized for the answer can leave no answer.
-        # Perplexity's guide says to size it generously or leave it out.
-        body["max_output_tokens"] = max_tokens
+    # At `fast` the allowance is the answer, so the caller's size fits. Above it the
+    # allowance covers the whole run, and a limit sized for the answer can leave no
+    # answer, so those levels get the generous RUN_OUTPUT_CAP instead.
+    body["max_output_tokens"] = max_tokens if fast else max(max_tokens, RUN_OUTPUT_CAP)
     if effort.startswith(("high", "xhigh", "ultra")):
         # These levels search from inside programs, and the response then lists no
         # sources. Naming web_search makes the model call it directly, which does list
@@ -94,7 +100,10 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
                 # the text straight into a note, so only a finished run may return.
                 if data.get("status") != "completed" or data.get("error"):
                     detail = data.get("error") or data.get("incomplete_details")
-                    raise RuntimeError(f"Perplexity run {data.get('status')}: {str(detail)[:500]}")
+                    hint = ""
+                    if data.get("status") == "incomplete":
+                        hint = f" The output limit for this run was {body['max_output_tokens']} tokens."
+                    raise RuntimeError(f"Perplexity run {data.get('status')}: {str(detail)[:500]}.{hint}")
                 text, citations = _parse_output(data)
                 text = _THINK_BLOCK.sub("", text)
                 # Handle unclosed <think> (truncated mid-reasoning) - drop everything from it onward

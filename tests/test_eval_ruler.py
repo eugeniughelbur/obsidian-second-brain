@@ -262,7 +262,10 @@ def test_generate_refuses_to_overwrite_baseline(tmp_path):
     cases = tmp_path / "cases.jsonl"
     cases.write_text('{"q": "old question", "gold": ["topic.md"]}\n', encoding="utf-8")
 
-    env = {"OBSIDIAN_VAULT_PATH": str(vault), "PATH": "/usr/bin:/bin"}
+    # HOME too: without it, Path.home() falls back to the account's real home, the
+    # script loads the real config .env, and with an XAI_API_KEY there it makes a
+    # paid Grok call and writes it to the real usage ledger.
+    env = {"OBSIDIAN_VAULT_PATH": str(vault), "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
     if os.name == "nt":
         # Path.home() reads USERPROFILE on Windows (HOME is ignored) and raises
         # "Could not determine home directory" without it.
