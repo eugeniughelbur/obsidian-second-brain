@@ -986,7 +986,7 @@ Plain English: "what's hot on X about AI", "X pulse on vibe coding", "what shoul
 
 ### `/research [topic]`
 
-**Web research with citations** via Perplexity Sonar Pro. Deep dossier: summary, key facts (with recency markers), timeline, key players, contrarian views, further reading, open questions.
+**Web research with citations** via Perplexity's Agent API. Deep dossier: summary, key facts (with recency markers), timeline, key players, contrarian views, further reading, open questions.
 
 Steps:
 1. Resolve the topic
@@ -1005,9 +1005,9 @@ Plain English: "research X", "look up X", "find me info on X". Note: "do deep re
 
 Steps (4 phases):
 1. **Vault scan** - find existing notes mentioning the topic (the baseline)
-2. **Gap analysis** - Perplexity sonar-pro identifies what's missing/stale, emits 3-5 targeted queries
+2. **Gap analysis** - Perplexity at medium effort identifies what's missing/stale, emits 3-5 targeted queries
 3. **Gap-fill** - runs each query via Perplexity (web) or Grok+Live Search (X)
-4. **Synthesis** - Perplexity sonar-deep-research produces a delta report (what's new, what's confirmed, contradictions, recommended vault updates, open questions)
+4. **Synthesis** - Perplexity at high effort produces a delta report (what's new, what's confirmed, contradictions, recommended vault updates, open questions)
 
 Then:
 - Writes synthesis to `Research/Deep/YYYY-MM-DD - <slug>.md`

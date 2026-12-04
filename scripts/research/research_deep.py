@@ -332,8 +332,9 @@ def run_paid_deep(topic: str) -> int:
         findings=findings,
     )
     try:
-        # Use sonar-reasoning-pro for synthesis (follows instructions, supports markdown structure).
-        # sonar-deep-research has a hardcoded "10k-word academic narrative" that overrides our prompt.
+        # sonar-reasoning-pro maps to the `high` effort level in lib/perplexity.py. Under
+        # Sonar it was picked over sonar-deep-research, whose fixed "10k-word academic
+        # narrative" overrode this prompt.
         #
         # 16000, measured rather than guessed. For a reasoning model max_tokens is
         # the whole allowance, and the reasoning it spends is not itemized in

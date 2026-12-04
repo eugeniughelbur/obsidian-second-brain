@@ -105,7 +105,7 @@ If `yes`: the generated command body MUST end with the AI-first rule footer (see
 Ask via the AskUserQuestion tool (multi-select):
 
 > "Does this command call any external APIs?"
-> - Perplexity Sonar (web research)
+> - Perplexity Agent API (web research)
 > - xAI Grok (X posts, x_search tool)
 > - YouTube Data API
 > - Other (free text)

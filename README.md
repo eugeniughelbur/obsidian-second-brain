@@ -163,7 +163,7 @@ Grok with live X access fetches the post, the thread, and the replies. Returns v
 Grok scans X for what's trending in your topic right now. Returns 3-5 emerging themes (with rep posts + key voices), gaps nobody is filling, hook formats that are working, and 3 specific post ideas you could write today.
 
 **You need real research:** `/research "AI memory tools"`
-Perplexity Sonar Pro pulls a deep dossier with citations: summary, key facts (every claim with a recency marker and source domain), timeline, key players, contrarian views, recommended further reading, open questions. Saved to your vault, auto-opens in Obsidian.
+Perplexity's Agent API pulls a deep dossier with citations: summary, key facts (every claim with a recency marker and source domain), timeline, key players, contrarian views, recommended further reading, open questions. Saved to your vault, auto-opens in Obsidian.
 
 **You want vault-first deep research:** `/research-deep "AI memory tools"`
 Scans your vault for what you already know. Identifies gaps. Spawns 3-5 targeted searches via Perplexity (web) and Grok (X discourse). Synthesizes a delta report: what's new, what's confirmed, contradictions to resolve, recommended vault updates. Vault baseline doesn't get re-researched. Only gaps get filled.
@@ -395,7 +395,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 
 ### Research -- Claude pulls knowledge in
 
-Powered by xAI Grok (live X access) + Perplexity Sonar (web research) + YouTube. Findings save to `Research/` as AI-first notes (preamble, frontmatter, recency markers, sources verbatim).
+Powered by xAI Grok (live X access) + Perplexity Agent API (web research) + YouTube. Findings save to `Research/` as AI-first notes (preamble, frontmatter, recency markers, sources verbatim).
 
 | Command | What it does |
 |---|---|
@@ -513,7 +513,7 @@ Returns a structured dossier: Summary, Key Facts (each with `(as of YYYY-MM, sou
 Phase 1: Vault scan
   Found 8 relevant notes (e.g. Knowledge/2026-02-15 - Mem0 vs Letta.md)
 
-Phase 2: Gap analysis (Perplexity sonar-pro)
+Phase 2: Gap analysis (Perplexity, medium effort)
   Identified 5 targeted queries to fill what vault is silent or stale on
 
 Phase 3: Targeted research
@@ -522,7 +522,7 @@ Phase 3: Targeted research
   [x]   developer reactions to Letta vs Mem0
   ...
 
-Phase 4: Synthesis (sonar-reasoning-pro)
+Phase 4: Synthesis (Perplexity, high effort)
   → What's New Since Vault Baseline
   → What's Confirmed
   → Contradictions / Updates Needed (with [[wikilinks]] to specific vault files)

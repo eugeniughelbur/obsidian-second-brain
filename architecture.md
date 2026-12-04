@@ -134,7 +134,7 @@ Every command that writes to a vault must follow `references/ai-first-rules.md`.
 
 Lives under `scripts/research/`. One Python entry point per research command plus a `lib/` layer.
 
-- **Keyed mode:** Perplexity Sonar for web research, Grok (xAI Agent Tools API, default grok-4) for X and live search, Gemini File Search for vault-grounded NotebookLM queries.
+- **Keyed mode:** Perplexity's Agent API for web research, Grok (xAI Agent Tools API, default grok-4) for X and live search, Gemini File Search for vault-grounded NotebookLM queries. The Sonar model names in `.env` map to Perplexity effort levels in `lib/perplexity.py`.
 - **Free key-less mode:** when no Perplexity key is set, `/research` and `/research-deep` fall back to roughly ten free public sources (Wikipedia, HackerNews, arXiv, Reddit, Lobsters, dev.to, OpenAlex, Semantic Scholar, CrossRef, DuckDuckGo), plus Tavily/Brave when keyed via `scripts/research/lib/`, and Claude synthesizes the dossier. This removed the project's single biggest adoption barrier - the toolkit no longer hard-errors without a paid key.
 - **Other ingest:** `/youtube` (transcript via `youtube-transcript-api`), `/podcast` (RSS via `feedparser`).
 

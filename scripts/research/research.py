@@ -7,7 +7,7 @@
 
 Two modes, chosen automatically:
 
-- Paid (default when PERPLEXITY_API_KEY is set): Perplexity Sonar produces a
+- Paid (default when PERPLEXITY_API_KEY is set): Perplexity's Agent API produces a
   finished deep dossier, and this script saves the AI-first note itself.
 - Free (no key set, or --free passed): fetch raw results from free, key-less
   sources in parallel and emit them as JSON. The calling Claude then synthesizes
@@ -138,7 +138,7 @@ def run_free(topic: str, academic: bool) -> int:
 
 
 def run_paid(topic: str) -> int:
-    """Perplexity Sonar deep dossier, synthesized and saved by this script."""
+    """Perplexity deep dossier, synthesized and saved by this script."""
     from .lib import perplexity, vault
 
     prompt = PROMPT_TEMPLATE.format(topic=topic)
