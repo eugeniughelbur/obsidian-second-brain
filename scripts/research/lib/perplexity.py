@@ -4,10 +4,11 @@
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Perplexity client. Uses the Agent API at /v1/agent.
 
-Perplexity closed Sonar Chat Completions: /chat/completions answers 403
-`chat_completions_not_available` (as of 2026-12-04). The Sonar model names callers
-and .env files still use are mapped to the Agent API effort levels Perplexity names
-as their replacements:
+Perplexity ended Sonar Chat Completions support on 2026-09-27. Its guide says some
+requests keep working during a gradual rollout, but /chat/completions answered 403
+`chat_completions_not_available` for every model tried on 2026-12-04. The Sonar model
+names callers and .env files still use are mapped to Agent API effort levels, following
+Perplexity's guide:
 https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview.md
 """
 
@@ -22,9 +23,9 @@ from .config import PERPLEXITY_API_KEY, PERPLEXITY_DEEP_MODEL, PERPLEXITY_RESEAR
 
 API_URL = "https://api.perplexity.ai/v1/agent"
 
-# Perplexity's own mapping from the retired Sonar models to effort levels. Any other
-# value is sent as an effort level as it is ("medium", "fast@2026-11-11.0"), so .env
-# can name one directly.
+# From Perplexity's migration guide, except sonar-reasoning: the guide does not list it,
+# so it follows sonar-reasoning-pro. Any other value is sent as an effort level as it is
+# ("medium", "fast@2026-11-11.0"), so .env can name one directly.
 EFFORT_FOR_SONAR = {
     "sonar": "fast",
     "sonar-pro": "fast",
