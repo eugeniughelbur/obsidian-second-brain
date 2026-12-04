@@ -203,7 +203,7 @@ def test_plugin_hooks_reference_shipped_executable_scripts():
     # enforcing nothing on a plugin install (found by the claude-code owner,
     # issue #171). Keep it in this set so an adapter refactor cannot drop it
     # back out silently.
-    assert set(hooks) == {"SessionStart", "PostToolUse", "PostCompact"}
+    assert set(hooks) == {"SessionStart", "PostToolUse", "PostCompact", "Stop", "SessionEnd"}
     assert any(
         "validate-ai-first.sh" in hook["command"]
         for group in hooks["PostToolUse"]
@@ -226,6 +226,15 @@ def test_plugin_hooks_reference_shipped_executable_scripts():
     # the plugin-shipped PostCompact wiring stays inert by default.
     bg = (REPO_ROOT / "hooks/obsidian-bg-agent.sh").read_text(encoding="utf-8")
     assert "OBSIDIAN_BG_AGENT_ENABLED" in bg
+    # The idle save also writes unattended, and runs after every reply: its
+    # gate must be the first thing the entry script checks.
+    for event in ("Stop", "SessionEnd"):
+        assert any("obsidian-idle-save.sh" in hook["command"]
+                   for group in hooks[event] for hook in group["hooks"]), event
+    idle = (REPO_ROOT / "hooks/obsidian-idle-save.sh").read_text(encoding="utf-8")
+    first_command = next(line for line in idle.splitlines()
+                         if line.strip() and not line.lstrip().startswith("#"))
+    assert "OBSIDIAN_IDLE_SAVE_ENABLED" in first_command and "exit 0" in first_command
 
 
 def test_plugin_commands_cover_all_command_files():

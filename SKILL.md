@@ -1302,6 +1302,24 @@ A background agent that fires automatically whenever Claude compacts the convers
 
 ---
 
+## Idle Save (Stop + SessionEnd Hook)
+
+Saves a chat to the vault when nobody asked. Without it, the vault learns what a session did only when the user runs `/obsidian-save`.
+
+**What it does:** After each reply a timer starts. If the chat is still quiet when it ends (5 minutes by default), a headless `claude -p` saves the new part of the chat, the way `/obsidian-save` does. When a chat closes or is cleared, it saves at once.
+
+**What it sends:** only what the user and the agent said since the last save, read with the `scripts/session_archive.py` chat reader. Tool calls, tool output and injected context are dropped, and secret-shaped strings are masked. A hand-run `/obsidian-save` moves the start past what it saved. A failed save gives its turns back for the next one.
+
+**Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
+
+**Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500). Each save is one extra Claude run.
+
+**Debugging:** every decision is one JSON line in `<vault>/.claude-runs/YYYY-MM-DD.jsonl` with `"hook": "idle-save"` (`starting`, `completed`, `failed`, `too_small`, `busy`). The headless run's own output is in `~/.config/obsidian-second-brain/idle-save/run.log`.
+
+**Safety:** same limits as the PostCompact agent: filesystem tools only, no MCP, add or update only. The save also runs with every hook off, so your own hooks do not fire on each save. One save runs at a time across all sessions. It skips headless runs, so it never saves its own run or the PostCompact agent's.
+
+---
+
 ## Write-Time AI-First Validator (PostToolUse Hook)
 
 A non-blocking validator that fires after every `Write` or `Edit` on a markdown file inside the configured vault. It warns when the file fails the AI-first rule (missing required frontmatter, missing `## For future agent` preamble, broken YAML) and surfaces the warning back to the active agent on stderr so it can repair the note in the same turn.

@@ -1,0 +1,17 @@
+name: obsidian-idle-save
+description: >
+  Stop + SessionEnd hook (OPT-IN, DISABLED BY DEFAULT). After a reply, if the
+  chat stays quiet for OBSIDIAN_IDLE_SAVE_SECONDS (default 300), spawns a
+  headless Claude that saves the new part of the chat to the vault the way
+  /obsidian-save does. On SessionEnd it saves at once. TRUST-GATED: it writes
+  UNATTENDED with --dangerously-skip-permissions, so it ships inert and does
+  nothing until OBSIDIAN_IDLE_SAVE_ENABLED=1 is set (see
+  hooks/idle-save.hook.example.json). Sends only what was said (no tool
+  output), redacts secret-shaped strings, never sends the same turns twice.
+  Add/update only - it never deletes, moves, or archives notes.
+script: obsidian-idle-save.sh
+enabled: false
+triggers:
+  - event: stop
+  - event: session-end
+exclude: []

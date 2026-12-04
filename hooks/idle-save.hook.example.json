@@ -1,0 +1,64 @@
+// idle-save.hook.example.json - paste-in template for ~/.claude/settings.json
+//
+// OPT-IN / DISABLED BY DEFAULT. The idle save writes to your vault UNATTENDED
+// with --dangerously-skip-permissions, so it ships inert. Read the trust caveat
+// at the top of hooks/obsidian-idle-save.sh before enabling.
+//
+// What it does: after a reply, if the chat stays quiet for 5 minutes, a
+// headless Claude saves the new part of the chat to the vault, the way
+// /obsidian-save would. When a chat closes it saves at once.
+//
+// Installed as a plugin? The plugin already registers the Stop and SessionEnd
+// hooks. Turning it on is one line in the "env" section of
+// ~/.claude/settings.json:
+//      "env": {
+//        "OBSIDIAN_VAULT_PATH": "/path/to/your/vault",
+//        "OBSIDIAN_IDLE_SAVE_ENABLED": "1"
+//      }
+//
+// Installed as a skill (no plugin)? Add the same two env lines, then merge the
+// "hooks" block below into ~/.claude/settings.json (real JSON - strip these
+// comments), using the absolute path to your installed script. Do not do both:
+// a plugin install plus this block registers the hook twice. That is harmless
+// (the second timer replaces the first) but wasted work.
+//
+// Optional knobs, same "env" section:
+//   OBSIDIAN_IDLE_SAVE_SECONDS    quiet time before a save (default 300)
+//   OBSIDIAN_IDLE_SAVE_MODEL      model for the save (default sonnet; "default"
+//                                 lets Claude Code pick)
+//   OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip chats shorter than this (default 1500)
+//
+// Each save is one extra Claude run, billed like any other.
+//
+// To DISABLE again: set OBSIDIAN_IDLE_SAVE_ENABLED to "0" (or remove it). The
+// gate is the first line of the script, so that is enough even with the hooks
+// still registered.
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/.claude/skills/obsidian-second-brain/hooks/obsidian-idle-save.sh",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/.claude/skills/obsidian-second-brain/hooks/obsidian-idle-save.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

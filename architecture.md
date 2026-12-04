@@ -164,6 +164,7 @@ Hooks enforce the rules mechanically instead of relying on the model to remember
 - **`validate-ai-first.sh`** (`PostToolUse` on Write/Edit). Warns when a vault markdown write is missing AI-first frontmatter or the `## For future agent` preamble. Check 5 is the substitution-character gate (em-dash, curly quotes, Unicode math).
 - **`load_vault_context.py`** (`SessionStart`). Injects `_CLAUDE.md` / `index.md` / recent log once per session so commands do not re-read the operating manual every turn.
 - **`obsidian-bg-agent.sh`** (`PostCompact`, opt-in). On context compaction it spawns a headless `claude -p` in the vault to propagate the session summary into notes. Ships inert; arms only with `OBSIDIAN_BG_AGENT_ENABLED=1`. It only adds or updates - never deletes, archives, or merges.
+- **`obsidian-idle-save.sh`** (`Stop` + `SessionEnd`, opt-in). After a reply, if the chat stays quiet for 5 minutes, or when the chat ends, it spawns a headless `claude -p` in the vault that saves the new turns since the last save, the way `/obsidian-save` would. Only what was said reaches the model, redacted. Ships inert; arms only with `OBSIDIAN_IDLE_SAVE_ENABLED=1`. Same tool limits as the PostCompact agent.
 
 ---
 
