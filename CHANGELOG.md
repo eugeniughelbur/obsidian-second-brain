@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Paid `/research` and `/research-deep` failed on every call: Perplexity closed Sonar Chat Completions.** `/chat/completions` answers `403 chat_completions_not_available` (seen 2026-12-04). `lib/perplexity.py` now calls the Agent API at `/v1/agent`. The Sonar model names in callers and `.env` files keep working: each is mapped to the effort level Perplexity names as its replacement, and any other value is sent as an effort level. Sources come back in the order the `[n]` markers use, a run that fails inside a 200 raises, and the usage ledger records the cost Perplexity reports.
+
 - **The synthetic corpus dated 5 of 12 contradiction pairs backwards.** `corpus.py` drew the two daily-note dates at random and put the superseded claim in the first one, so in 5 pairs the claim the answer key grades as wrong carried the later date. A date-aware reader was steered to the wrong claim, and the search rerank boosts the newest note on "what is current" questions. The dates are now sorted. The same two dates are drawn, so only those 10 daily notes change. A new test checks every pair and fails on the old corpus. Re-measured: every retrieval row is unchanged except hop, whose hybrid MRR moves from 0.042 to 0.028.
 
 - **Stale command counts in the README FAQ and the other current docs.** `commands/` holds 49 command files. Only `/obsidian-calendar` sets `exclude:` (the Google Calendar MCP), so 48 commands are cross-platform. The FAQ still said 44. The same correction is applied wherever a current page stated an older total or an older cross-platform count. Release notes that record what an older version shipped are left as they were.
