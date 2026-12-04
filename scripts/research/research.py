@@ -109,6 +109,15 @@ def _free_sources(academic: bool):
 
         sources.append(KeenableSource())
 
+    # Parallel's Search MCP needs no key either, so it opts in through
+    # RESEARCH_PARALLEL=1. Unset means it never runs and makes no request;
+    # PARALLEL_API_KEY alone never switches it on (the key only lifts the
+    # anonymous rate limit).
+    if os.environ.get("RESEARCH_PARALLEL", "").strip() == "1":
+        from .lib.sources.parallel import ParallelSource
+
+        sources.append(ParallelSource())
+
     return sources
 
 
