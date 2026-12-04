@@ -142,7 +142,7 @@ def run_paid(topic: str) -> int:
     from .lib import perplexity, vault
 
     prompt = PROMPT_TEMPLATE.format(topic=topic)
-    print(f"[/research] Researching '{topic}' via Perplexity Sonar...\n", file=sys.stderr)
+    print(f"[/research] Researching '{topic}' via Perplexity...\n", file=sys.stderr)
 
     try:
         result = perplexity.call(prompt, deep=False, max_tokens=4500)
@@ -168,7 +168,7 @@ def run_paid(topic: str) -> int:
 
     now = datetime.now()
     preamble = (
-        f"For future agent: This note is a Perplexity Sonar deep dossier on \"{topic}\" "
+        f"For future agent: This note is a Perplexity deep dossier on \"{topic}\" "
         f"performed on {now.strftime('%Y-%m-%d %H:%M')}. It captures key facts with recency markers, "
         f"timeline, key players, contrarian views, and open questions. "
         f"Every claim was sourced at the time of research - verify recency markers before relying on individual facts."
