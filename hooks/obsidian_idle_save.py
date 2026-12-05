@@ -63,10 +63,12 @@ Knobs (environment, all optional):
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
   OBSIDIAN_IDLE_SAVE_NOTIFY     1 shows a desktop notification, titled "Second
-                                brain auto-save", when a save starts, ends,
-                                fails or is skipped. It names the project and
-                                the chat's title, and the end one names the
-                                notes it changed. macOS uses osascript, Linux
+                                brain auto-save", once a save ends or fails.
+                                It names the project, the chat's title and
+                                the notes the save changed. A save that
+                                starts, is skipped or waits stays quiet, so a
+                                busy evening is one pop-up per save, not
+                                three. macOS uses osascript, Linux
                                 uses notify-send. Off by default. It never
                                 holds what was said in the chat.
 """
@@ -549,7 +551,6 @@ def fire(args: argparse.Namespace) -> None:
     lock = state / "run.lock"
     if not _acquire(lock, stale_after=timeout + 300, wait_up_to=2 * timeout):
         log_run(vault, "busy", session=short)
-        notify("Skipped: another save was still running.", f"session {short}")
         return
     try:
         if args.delay and _read(token_file) != args.token:
@@ -564,14 +565,13 @@ def fire(args: argparse.Namespace) -> None:
         text, info, redactions = excerpt(lines, state / f".{session}.slice.jsonl")
         users = sum(1 for turn in info["turns"] if turn["role"] == "user")
         min_chars = _int("OBSIDIAN_IDLE_SAVE_MIN_CHARS", 1500, minimum=0)
+        if users == 0 or len(text) < min_chars:
+            # Not advanced: the turns stay and join the next excerpt. No
+            # notification: the user only hears about a save once it ends.
+            log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)
+            return
         project = Path(info["cwd"]).name if info.get("cwd") else ""
         where = (chat_title(transcript) if _notify_on() else "") or f"session {short}"
-        if users == 0 or len(text) < min_chars:
-            # Not advanced: the turns stay and join the next excerpt.
-            log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)
-            if text:  # nothing new at all is not worth a notification
-                notify("Not saved yet: too little new chat. It waits for more.", where, project)
-            return
         text, cut = cut_middle(text, _int("OBSIDIAN_IDLE_SAVE_MAX_CHARS", 120000, minimum=2000))
         # Claim the turns before the run, so a save queued behind this one
         # never sends them again.
@@ -580,7 +580,6 @@ def fire(args: argparse.Namespace) -> None:
         started = time.time()
         log_run(vault, "starting", session=short, chars=len(text), turns=len(info["turns"]),
                 cut_chars=cut, redactions=redactions, trigger="end" if not args.delay else "idle")
-        notify("Saving this chat to your notes...", where, project)
         result = run_claude(prompt, vault, state / "run.log", timeout)
         if result != 0 and _read(offset_file) == str(end):
             _write(offset_file, str(start))  # give the turns back for the next save

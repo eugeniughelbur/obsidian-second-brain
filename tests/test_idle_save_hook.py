@@ -436,21 +436,18 @@ def test_no_notification_unless_asked(box):
 
 
 @posix_only
-def test_a_save_notifies_when_it_starts_and_ends(box):
+def test_a_save_notifies_once_when_it_ends(box):
     log = _notifier_stubs(box)
     box.add({"type": "ai-title", "aiTitle": "Ship the parser", "sessionId": SID})
     box.add(*chat("NOTE"))
     box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
-    notes = _notes(log)
-    assert len(notes) == 2, notes
-    assert "Saving this chat to your notes..." in notes[0]
-    assert "Nothing new was worth a note." in notes[1]
-    for note in notes:
-        assert "Second brain auto-save" in note, "every notification carries the title"
-        assert "\nShip the parser\n" in note, "the chat's name has the line under the title"
-        assert any(line.startswith("proj. ") for line in note.splitlines()), \
-            "the project opens the message, so the chat's line has room for its name"
-        assert "NOTE-USER" not in note and "NOTE-AGENT" not in note, "chat text never shows"
+    (note,) = _notes(log)  # one per save: a start notice doubled the pop-ups
+    assert "Nothing new was worth a note." in note, "the one notice is the end of the save"
+    assert "Second brain auto-save" in note, "the notification carries the title"
+    assert "\nShip the parser\n" in note, "the chat's name has the line under the title"
+    assert any(line.startswith("proj. ") for line in note.splitlines()), \
+        "the project opens the message, so the chat's line has room for its name"
+    assert "NOTE-USER" not in note and "NOTE-AGENT" not in note, "chat text never shows"
 
 
 @posix_only
@@ -480,21 +477,24 @@ def test_the_done_notification_names_the_notes_the_save_wrote(box):
 
 
 @posix_only
-def test_a_skipped_or_failed_save_says_so(box):
+def test_a_skipped_save_stays_quiet(box):
     log = _notifier_stubs(box)
     box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
     assert box.runs()[-1]["status"] == "too_small"
-    assert _notes(log) == [], "nothing new at all is not worth a notification"
-
     box.add(user("SMALL-USER hi"), agent("hello"))
     box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
-    (skipped,) = _notes(log)
-    assert "Not saved yet: too little new chat. It waits for more." in skipped
+    assert box.runs()[-1]["status"] == "too_small", "sanity: some new chat, still too small"
+    assert _notes(log) == [], "a skipped save never pops up, only a save that ends does"
 
+
+@posix_only
+def test_a_failed_save_says_so(box):
+    log = _notifier_stubs(box)
     box.add(*chat("FAIL"))
     box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1", STUB_EXIT="1")
     assert box.runs()[-1]["status"] == "failed"
-    assert "Save failed. It tries again on the next save." in _notes(log)[-1]
+    (failed,) = _notes(log)
+    assert "Save failed. It tries again on the next save." in failed
 
 
 @posix_only
@@ -502,7 +502,7 @@ def test_a_broken_notifier_never_stops_the_save(box):
     log = _notifier_stubs(box, exit_code=1)
     box.add(*chat("BROKEN"))
     box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
-    assert len(_notes(log)) == 2, "sanity: the notifier was called"
+    assert len(_notes(log)) == 1, "sanity: the notifier was called"
     assert len(box.call_bodies()) == 1
     assert box.runs()[-1]["status"] == "completed"
     assert (box.state / f"{SID}.offset").exists(), "the turns count as saved"

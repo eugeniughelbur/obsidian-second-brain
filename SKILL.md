@@ -1312,7 +1312,7 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
 
-**Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500), `OBSIDIAN_IDLE_SAVE_NOTIFY` (`1` shows a "Second brain auto-save" desktop notification naming the project and the chat when a save starts, ends, fails or is skipped, and the end one names the notes it changed; off by default). Each save is one extra Claude run.
+**Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500), `OBSIDIAN_IDLE_SAVE_NOTIFY` (`1` shows a "Second brain auto-save" desktop notification naming the project and the chat once a save ends, with the notes it changed, or fails; a save that starts or is skipped stays quiet; off by default). Each save is one extra Claude run.
 
 **Debugging:** every decision is one JSON line in `<vault>/.claude-runs/YYYY-MM-DD.jsonl` with `"hook": "idle-save"` (`starting`, `completed`, `failed`, `too_small`, `busy`). The headless run's own output is in `~/.config/obsidian-second-brain/idle-save/run.log`.
 
