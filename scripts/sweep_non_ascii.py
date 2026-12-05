@@ -87,6 +87,45 @@ def process_line(line: str, is_md: bool) -> str:
     return ''.join(result)
 
 
+# Same Han/kana/Hangul/fullwidth ranges as hooks/validate-ai-first.sh CJK_RE, so
+# prose cleaning skips lines whose language uses these codepoints natively (#271).
+CJK_RANGES = (
+    (0x1100, 0x11FF), (0x3000, 0x303F), (0x3040, 0x30FF), (0x3400, 0x4DBF),
+    (0x4E00, 0x9FFF), (0xA960, 0xA97F), (0xAC00, 0xD7AF), (0xF900, 0xFAFF),
+    (0xFF00, 0xFFEF), (0x20000, 0x2FA1F),
+)
+
+
+def has_cjk(line: str) -> bool:
+    return any(lo <= ord(ch) <= hi for ch in line for lo, hi in CJK_RANGES)
+
+
+def clean_markdown_text(text: str) -> str:
+    """Rewrite banned substitution characters in Markdown prose, leaving code
+    fences, inline code spans, wikilink targets, and CJK lines untouched
+    (except NBSP, which stays banned in every language per #271)."""
+    out = []
+    fence = ""
+    for line in text.splitlines(keepends=True):
+        m = FENCE_RE.match(line)
+        if m:
+            marker = m.group(1)[0]
+            fence = "" if fence == marker else (fence or marker)
+            out.append(line)
+            continue
+        if fence:
+            out.append(line)
+            continue
+        if has_cjk(line):
+            out.append(line.replace("\u00a0", " "))
+            continue
+        if not any(ch in line for ch, _ in SUBSTITUTIONS):
+            out.append(line)
+            continue
+        out.append(process_line(line, True))
+    return "".join(out)
+
+
 def process_file(path: Path, apply: bool) -> tuple[int, int]:
     """Returns (lines_changed, lines_skipped_inside_fence).
 
