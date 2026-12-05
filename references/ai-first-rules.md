@@ -154,7 +154,7 @@ ai-first: true
 date: YYYY-MM-DD              # creation
 updated: YYYY-MM-DD           # last meaningful update
 type: project
-status: active                # active | planning | completed | archived | on-hold
+status: active                # active | planning | on-hold | blocked | stalled | idle | completed | archived
 tags: [project, ...]
 related-people: ["[[People/...]]", ...]
 related-projects: ["[[Projects/...]]", ...]
@@ -219,7 +219,7 @@ ai-first: true
 ```yaml
 date: YYYY-MM-DD
 type: task
-status: in-progress           # in-progress | done | waiting | cancelled
+status: in-progress           # in-progress | open | waiting | done | completed | cancelled
 priority: 🔴 | 🟡 | 🟢
 due: YYYY-MM-DD
 tags: [task, ...]
@@ -559,6 +559,62 @@ type: architecture-tour
 project: "[[Projects/...]]"
 scanned-commit: ""
 tags: [architecture]
+ai-first: true
+```
+
+### Preset template types (`scripts/bootstrap_vault.py`)
+Vault presets install note templates for domain-specific records. Each follows the universal rules (`date`, `type`, `tags`, `ai-first: true`, `## For future agent` preamble). Where a template sets `status:`, the value shown is the one default `scripts/bootstrap_vault.py` writes; these types have no fixed status list, and a vault may use its own values:
+
+#### `type: literature` (`researcher` preset)
+Distillation of a single book, paper, or work - key claims, methodology, critique, and connections (distinct from raw `type: source` captures under `raw/`):
+```yaml
+date: YYYY-MM-DD
+type: literature
+tags: [literature, ...]
+source: "[[...]]"            # or verbatim publisher/DOI URL
+ai-first: true
+```
+
+#### `type: hypothesis` (`researcher` preset)
+```yaml
+date: YYYY-MM-DD
+type: hypothesis
+tags: [hypothesis, ...]
+status: open                 # template default
+confidence: medium           # stated | high | medium | speculation
+ai-first: true
+```
+
+#### `type: architecture` / `type: debug` (`builder` preset)
+Manual system-design notes (`type: architecture`, distinct from generated `architecture-overview` / `architecture-module`) and bug root-cause notes (`type: debug`):
+```yaml
+date: YYYY-MM-DD
+type: architecture           # or: type: debug
+tags: [architecture]         # or: [debug]
+project: "[[Projects/...]]"
+status: investigating        # on type: debug (template default)
+ai-first: true
+```
+
+#### `type: post` / `type: audience` (`creator` preset)
+```yaml
+date: YYYY-MM-DD
+type: post                   # or: type: audience
+tags: [content]              # or: [audience]
+platform: ""                 # on type: post
+status: draft                # on type: post (template default)
+hook: ""                     # on type: post
+segment: ""                  # on type: audience
+ai-first: true
+```
+
+#### `type: goal` / `type: mention` (`default` preset) and `type: okr` (`executive` preset)
+```yaml
+date: YYYY-MM-DD
+type: goal                   # or: type: mention | type: okr
+tags: [goal]                 # or: [mention] | [okr]
+status: active               # on goal / okr (template default)
+progress: 0                  # on goal / okr (0-100)
 ai-first: true
 ```
 

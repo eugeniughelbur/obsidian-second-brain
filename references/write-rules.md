@@ -106,10 +106,10 @@ Columns are H2 headings. Items are task checkboxes with optional indented descri
 Use these consistently across all note types:
 
 **Projects:**
-`active` | `planning` | `completed` | `archived` | `on-hold`
+`active` | `planning` | `on-hold` | `blocked` | `stalled` | `idle` | `completed` | `archived`
 
 **Tasks:**
-`in-progress` | `done` | `waiting` | `cancelled`
+`in-progress` | `open` | `waiting` | `done` | `completed` | `cancelled`
 
 **Deals:**
 `prospect` | `negotiating` | `confirmed` | `completed` | `lost`
