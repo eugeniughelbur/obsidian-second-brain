@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **`/notebooklm` passes an explicit `text/markdown` MIME type on upload, fixing Python 3.10 and 3.11.** `pyproject.toml` declares `requires-python = ">=3.10"`, and Python's standard `mimetypes` table did not add `.md` until 3.12, so `upload_to_file_search_store` raised `ValueError: Unknown mime type` when uploading temporary `.md` copies on Python 3.10 and 3.11. `upload_and_wait` now sets `"mime_type": "text/markdown"` in the upload config.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added
