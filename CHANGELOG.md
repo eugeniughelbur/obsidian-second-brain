@@ -6,15 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
-
-- **Tighten the background agent's tool set to Read/Write/Edit/Glob/Grep, and stop printing full request URLs in YouTube API error messages.** The headless background agent passes `--tools` with that exact list. `--allowedTools` only pre-approves tools, so it is not used for this restriction. YouTube Data API failures print the HTTP status and `reason`, and any other error prints only the exception type. Dependabot checks the `uv` ecosystem weekly.
-
-- **GitHub Actions are pinned to full commit SHAs.** The 9 action steps in `ci.yml` and `scorecard.yml` named a version tag such as `actions/checkout@v7`. The owner of an action can move a tag to different code, and the next CI run would use it unseen. Each step now names a 40-character commit SHA, with the version in a trailing comment (`@3d3c42e... # v7.0.1`). The existing monthly Dependabot `github-actions` update reads that comment and bumps the SHA and the version together. This also clears the Pinned-Dependencies check in the repo's own OpenSSF Scorecard run. The same change takes the two bumps from #442: `scorecard-action` 2.5.0 to 2.6.0 and `codeql-action/upload-sarif` 4.39.1 to 4.39.5.
-
-- **The docs name Perplexity's Agent API instead of Sonar.** README, `SKILL.md`, `architecture.md` and the `/research`, `/research-deep` and `/create-command` files said Sonar, which paid research no longer calls. They now name the Agent API and the effort level each phase runs. `.env.example` lists how the Sonar names in `PERPLEXITY_RESEARCH_MODEL` and `PERPLEXITY_DEEP_MODEL` map to effort levels. `/research-deep` now says that Phase 2 sends excerpts of the baseline vault notes to Perplexity, and that Perplexity picks the model behind each level.
-
-- **One description of the maintainer everywhere: "AI Automation Engineer working on agent memory".** The README's "Who builds this" paragraph, its footers, the author credit in 171 files (`scripts/stamp_credit.py` ROLES) and `llms.txt` now use the same line as his GitHub profile, Substack and LinkedIn. The README paragraph also names the range of the work: agents, tooling, client deployments, teaching and memory research. AI answer engines see one consistent description.
+## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added
 
@@ -61,6 +53,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`/obsidian-health` flags a source that calls itself unverified in prose but carries no `source_quality` (#258).** A correction that lives only in the body is invisible to every check that reads fields, `Source quality` included, because a source with no label is unjudged. The new `Source quality (unlabelled)` warning reads the first 12 non-empty body lines of each `type: source` note that has no `source_quality` key at all, code removed after the cut, and fires on a short fixed list: `unverified`, `not verified`, `unconfirmed`, `speculative`, `speculation`, `provenance unknown` (also `provenance: unknown`). A present but malformed label is left alone: that is a different problem with a different fix. `summary` and `not verbatim` are deliberately not on it, since they do not by themselves lower the grade. The finding quotes the phrase it matched. Labelled sources and vaults that never use the words stay silent, and `"source_quality_policy": "silent"` mutes it. Twenty-one tests; removing the label check, the preamble bound or the cut-before-strip order turns them red.
 
 ### Changed
+
+- **Tighten the background agent's tool set to Read/Write/Edit/Glob/Grep, and stop printing full request URLs in YouTube API error messages.** The headless background agent passes `--tools` with that exact list. `--allowedTools` only pre-approves tools, so it is not used for this restriction. YouTube Data API failures print the HTTP status and `reason`, and any other error prints only the exception type. Dependabot checks the `uv` ecosystem weekly.
+
+- **GitHub Actions are pinned to full commit SHAs.** The 9 action steps in `ci.yml` and `scorecard.yml` named a version tag such as `actions/checkout@v7`. The owner of an action can move a tag to different code, and the next CI run would use it unseen. Each step now names a 40-character commit SHA, with the version in a trailing comment (`@3d3c42e... # v7.0.1`). The existing monthly Dependabot `github-actions` update reads that comment and bumps the SHA and the version together. This also clears the Pinned-Dependencies check in the repo's own OpenSSF Scorecard run. The same change takes the two bumps from #442: `scorecard-action` 2.5.0 to 2.6.0 and `codeql-action/upload-sarif` 4.39.1 to 4.39.5.
+
+- **The docs name Perplexity's Agent API instead of Sonar.** README, `SKILL.md`, `architecture.md` and the `/research`, `/research-deep` and `/create-command` files said Sonar, which paid research no longer calls. They now name the Agent API and the effort level each phase runs. `.env.example` lists how the Sonar names in `PERPLEXITY_RESEARCH_MODEL` and `PERPLEXITY_DEEP_MODEL` map to effort levels. `/research-deep` now says that Phase 2 sends excerpts of the baseline vault notes to Perplexity, and that Perplexity picks the model behind each level.
+
+- **One description of the maintainer everywhere: "AI Automation Engineer working on agent memory".** The README's "Who builds this" paragraph, its footers, the author credit in 171 files (`scripts/stamp_credit.py` ROLES) and `llms.txt` now use the same line as his GitHub profile, Substack and LinkedIn. The README paragraph also names the range of the work: agents, tooling, client deployments, teaching and memory research. AI answer engines see one consistent description.
 
 - **README first screen rewritten around one promise and a quick start.** The top now says what the skill does in one line, lists five commands with one sentence each, shows the `/obsidian-save` demo, and gives a three-step plugin install (add the marketplace, set `OBSIDIAN_VAULT_PATH`, run `obsidian-init`). One badge row replaces three, and the nav links point to install, demo, commands, Crew, FAQ and the changelog. The Crew section moves down to sit before "More from the author", and the v0.18 notice is removed. The Karpathy and OKM lines stay, shortened.
 

@@ -26,8 +26,8 @@ type: software
 license: MIT
 repository-code: "https://github.com/eugeniughelbur/obsidian-second-brain"
 url: "https://github.com/eugeniughelbur/obsidian-second-brain"
-version: "0.20.0"
-date-released: "2026-10-25"
+version: "0.21.0"
+date-released: "2026-12-05"
 keywords:
   - claude-code
   - claude-ai
