@@ -19,7 +19,12 @@ SERVER_DIR = REPO_ROOT / "integrations" / "obsidian-mcp-server"
 
 
 def mcp_major() -> int:
-    return int(importlib.metadata.version("mcp").split(".")[0])
+    """The installed mcp major version, or 0 when mcp is not installed
+    (the Windows CI job runs without it, and skip conditions call this)."""
+    try:
+        return int(importlib.metadata.version("mcp").split(".")[0])
+    except importlib.metadata.PackageNotFoundError:
+        return 0
 
 
 def load_server():
