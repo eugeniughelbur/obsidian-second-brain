@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Fixed
+
+- **Write-time hook validates `status:` enums and `ai-first-rules.md` covers all bootstrap template types.** `hooks/validate-ai-first.sh` (Check 8) now flags undocumented `status:` values on `project`, `task`, `tool`, `idea`, `adr`, and `conflict` notes so synonyms like `status: paused` do not hide notes from Obsidian Bases views (`Projects.base`, `Tasks.base`), `/obsidian-projects`, or `/obsidian-health`. `references/ai-first-rules.md` and `references/write-rules.md` align the `project` and `task` status lists with `projects.base.template` and `vault_health.py`, and `references/ai-first-rules.md` documents the nine preset template types from `scripts/bootstrap_vault.py` (`literature`, `hypothesis`, `architecture`, `debug`, `post`, `audience`, `goal`, `mention`, `okr`), pinned by `tests/test_schema_coverage.py`.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added

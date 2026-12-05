@@ -31,6 +31,9 @@
 #      struck through with no error anywhere, so an agent never learns it
 #      wrote one (#221). Rules: letters, digits, `_`, `-`, `/` only; no
 #      spaces or dots; at least one character that is not a digit.
+#   8. `status:` matches the documented enum on core status-bearing types
+#      (`project`, `task`, `tool`, `idea`, `adr`, `conflict`), so synonyms
+#      like `status: paused` do not silently drop notes from Bases views.
 #
 # Scope:
 #   - Only inspects files inside OBSIDIAN_VAULT_PATH (env var)
@@ -551,6 +554,57 @@ PYEOF
     while IFS= read -r hit; do
       [[ -n "$hit" ]] && WARNINGS+=("$hit")
     done <<< "$TAG_HITS"
+  fi
+fi
+
+# ── Check 8: valid status enum for core status-bearing types ─────────────────
+# Bases views (Projects.base, Tasks.base), /obsidian-projects, and
+# /obsidian-health filter on exact status tokens. A synonym such as
+# `status: paused` on `type: project` silently drops the note from every view.
+if check_enabled 8; then
+  STATUS_HIT=$(printf '%s\n' "$FRONTMATTER" | awk '
+    function clean_scalar(raw,    s, q, i) {
+      sub(/^[[:space:]]+/, "", raw)
+      if (raw == "") return ""
+      q = substr(raw, 1, 1)
+      if (q == "\"" || q == "\047") {
+        s = substr(raw, 2)
+        i = index(s, q)
+        if (i > 0) return substr(s, 1, i - 1)
+        return s
+      }
+      sub(/[[:space:]]+#.*$/, "", raw)
+      sub(/[[:space:]]+$/, "", raw)
+      return raw
+    }
+    /^type:[[:space:]]*/ && note_type == "" {
+      sub(/^type:[[:space:]]*/, "")
+      note_type = tolower(clean_scalar($0))
+    }
+    /^status:[[:space:]]*/ && !seen_status {
+      seen_status = 1
+      sub(/^status:[[:space:]]*/, "")
+      note_status = clean_scalar($0)
+    }
+    END {
+      if (note_type == "" || note_status == "" || index(note_status, "<%") > 0) exit 0
+      allowed = ""
+      if (note_type == "project") allowed = "active, planning, on-hold, blocked, stalled, idle, completed, archived"
+      else if (note_type == "task") allowed = "in-progress, open, waiting, done, completed, cancelled"
+      else if (note_type == "tool") allowed = "active, evaluating, retired"
+      else if (note_type == "idea") allowed = "captured, exploring, graduated, shelved"
+      else if (note_type == "adr") allowed = "proposed, accepted, superseded"
+      else if (note_type == "conflict") allowed = "open, resolved"
+      if (allowed == "") exit 0
+      n = split(allowed, items, ", ")
+      for (j = 1; j <= n; j++) {
+        if (note_status == items[j]) exit 0
+      }
+      printf "invalid status \047%s\047 for type \047%s\047 (expected one of: %s).", note_status, note_type, allowed
+    }
+  ')
+  if [[ -n "$STATUS_HIT" ]]; then
+    WARNINGS+=("$BASENAME has $STATUS_HIT")
   fi
 fi
 
