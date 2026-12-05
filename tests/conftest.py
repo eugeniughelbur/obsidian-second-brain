@@ -40,3 +40,9 @@ def _no_star_prompt(monkeypatch):
     the ask itself unset this and point it at a temporary directory.
     """
     monkeypatch.setenv("OBSIDIAN_NO_STAR_PROMPT", "1")
+
+
+@pytest.fixture(autouse=True)
+def _no_tapline_key(monkeypatch):
+    """Keep a developer's TAPLINE_API_KEY from making paid requests in tests."""
+    monkeypatch.delenv("TAPLINE_API_KEY", raising=False)

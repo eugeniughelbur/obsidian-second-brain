@@ -79,7 +79,13 @@ Run only one folder ingestion per vault at a time. This minimal helper has no ac
    **Method B - YouTube MCP tools (works in Claude Desktop if configured):**
    Check if YouTube MCP tools are available. If so, use them.
 
-   **Method C - oEmbed fallback (works everywhere, limited data):**
+   **Method C - Tapline (only if `TAPLINE_API_KEY` is set; paid, the video URL is sent to Tapline):**
+   ```bash
+   uv run --directory "SKILL_ROOT" -m scripts.research.lib.tapline "URL"
+   ```
+   Prints the metadata and transcript as JSON. Exit code 1 means no capture: go on to Method D.
+
+   **Method D - oEmbed fallback (works everywhere, limited data):**
    Fetch `https://www.youtube.com/oembed?url=URL&format=json` - gives title and channel only. Ask user to paste description for full ingest.
 
    **For audio files** (.m4a, .mp3, .wav, .ogg, .webm):
@@ -101,6 +107,7 @@ Run only one folder ingestion per vault at a time. This minimal helper has no ac
    Save the image description to `raw/articles/` as a markdown summary with context.
 
    **For articles** - use the WebFetch tool to pull the page content
+   **For TikTok, Facebook and X post URLs** - use WebFetch first. If it returns no post text (a login wall, a JavaScript shell or an error) and `TAPLINE_API_KEY` is set, run `uv run --directory "SKILL_ROOT" -m scripts.research.lib.tapline "URL"`. It prints the post text, author and date as JSON (plus the speech transcript for a TikTok video, or the full text of a linked X Article, when there is one); save that text as the capture and set `capture_scope` from what it holds. Tapline is paid, and the post URL is sent to Tapline. Exit code 1 means no capture.
    **For text documents** (.docx, .doc, .odt) - use the selected document in the vault, following the same `_CLAUDE.md` permissions and local-source rules as other files. Convert it to PDF:
    ```bash
    python "SKILL_ROOT/scripts/document_to_pdf.py" "path/to/document.docx"

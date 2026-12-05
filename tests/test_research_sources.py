@@ -967,3 +967,289 @@ def test_web_reader_firecrawl_stops_on_key_or_account_error(monkeypatch, tmp_pat
     out = web_reader.read(["https://a.example", "https://b.example", "https://c.example"])
     assert out == {"https://a.example": "first page"}
     assert sent == ["https://a.example", "https://b.example"]
+
+
+class _TaplineWire(requests.adapters.BaseAdapter):
+    """Fake api.tapline.sh: canned answers per path; records each request."""
+
+    def __init__(self, routes=None, raise_exc=None):
+        super().__init__()
+        self.routes = routes or {}
+        self.raise_exc = raise_exc
+        self.sent = []
+
+    def send(self, request, **kwargs):
+        self.sent.append((request, kwargs))
+        if self.raise_exc:
+            raise self.raise_exc
+        path = requests.utils.urlparse(request.url).path
+        status, body = self.routes.get(path, (404, {"code": "not_found"}))
+        resp = requests.Response()
+        resp.status_code = status
+        resp._content = json.dumps(body).encode()
+        resp.headers["Content-Type"] = "application/json"
+        resp.url = request.url
+        resp.request = request
+        return resp
+
+    def close(self):
+        pass
+
+
+def _tapline(monkeypatch, tmp_path, wire, key="tpl-test-key", email=None):
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    from scripts.research.lib import tapline
+
+    if key:
+        monkeypatch.setenv("TAPLINE_API_KEY", key)
+    if email:
+        monkeypatch.setenv("RESEARCH_CONTACT_EMAIL", email)
+    else:
+        monkeypatch.delenv("RESEARCH_CONTACT_EMAIL", raising=False)
+    monkeypatch.setattr(source_config, "_CACHE", None)
+
+    def session():
+        sess = http.get_session(retries=0)
+        sess.mount("https://", wire)
+        return sess
+
+    monkeypatch.setattr(tapline, "_session", session)
+    tapline._youtube_comments_body.cache_clear()
+    return tapline
+
+
+_YT_SUBS = "/v1/youtube/videos/vid12345678/subtitles"
+_YT_META = "/v1/youtube/videos/vid12345678/metadata"
+_YT_COMMENTS = "/v1/youtube/videos/vid12345678/comments"
+
+
+def test_tapline_without_key_sends_nothing(monkeypatch, tmp_path):
+    """No TAPLINE_API_KEY: every fallback returns empty and no request is made."""
+    wire = _TaplineWire({_YT_SUBS: (200, {"transcript": "hello"})})
+    tapline = _tapline(monkeypatch, tmp_path, wire, key=None)
+
+    assert tapline.youtube_transcript("vid12345678") is None
+    assert tapline.youtube_metadata("vid12345678") is None
+    assert tapline.youtube_comments("vid12345678") == []
+    assert tapline.capture("https://x.com/a/status/1") is None
+    assert wire.sent == []
+
+
+def test_tapline_transcript_request_names_the_toolkit_only(monkeypatch, tmp_path):
+    """The transcript comes back as one line of text."""
+    wire = _TaplineWire({_YT_SUBS: (200, {"transcript": "hi everyone\n\nso recently\n"})})
+    tapline = _tapline(monkeypatch, tmp_path, wire, email="me@x.io")
+
+    monkeypatch.setenv("TRANSCRIPT_LANGUAGES", "ja, en")
+    assert tapline.youtube_transcript("vid12345678") == "hi everyone so recently"
+    request, kwargs = wire.sent[0]
+    assert request.url == (f"https://api.tapline.sh{_YT_SUBS}?subtitle_format=txt"
+                           "&language=ja&fallback_languages=en&fallback_languages=%2A")
+    assert request.headers["X-API-Key"] == "tpl-test-key"
+    assert request.headers["User-Agent"] == http.USER_AGENT_BASE
+    assert not any("me@x.io" in value for value in request.headers.values())
+    assert kwargs["timeout"] == http.DEFAULT_TIMEOUT
+
+
+@pytest.mark.parametrize("wire", [
+    _TaplineWire({_YT_SUBS: (500, {"code": "upstream"})}),
+    _TaplineWire({_YT_SUBS: (429, {"code": "rate_limited"})}),
+    _TaplineWire({_YT_SUBS: (200, ["not", "a", "dict"])}),
+    _TaplineWire(raise_exc=requests.ConnectionError("network down")),
+])
+def test_tapline_failure_is_silent(monkeypatch, tmp_path, capsys, wire):
+    """HTTP errors, odd bodies and network errors return empty and print nothing."""
+    tapline = _tapline(monkeypatch, tmp_path, wire)
+
+    assert tapline.youtube_transcript("vid12345678") is None
+    assert tapline.youtube_metadata("vid12345678") is None
+    assert tapline.youtube_comments("vid12345678") == []
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("seconds,expected", [
+    (3588, "PT59M48S"), (3600, "PT1H"), (3661, "PT1H1M1S"), (45, "PT45S"), (0, "PT0S"),
+    (None, None), ("59:48", None),
+])
+def test_tapline_duration_uses_the_data_api_format(seconds, expected):
+    from scripts.research.lib.tapline import _iso_duration
+
+    assert _iso_duration(seconds) == expected
+
+
+def test_youtube_metadata_and_comments_fall_back_only_without_google_key(monkeypatch, tmp_path):
+    """With no YOUTUBE_API_KEY, Tapline fills metadata and comments in the Data API shape."""
+    wire = _TaplineWire({
+        _YT_META: (200, {"title": "Talk", "channel": "Chan", "channel_id": "c1",
+                         "upload_date": "2023-11-23", "timestamp": 1700706468,
+                         "description": "d" * 900, "duration_string": "59:48",
+                         "duration": 3588, "view_count": 5, "like_count": 2,
+                         "comment_count": 1}),
+        _YT_COMMENTS: (200, {"total_count": 5104, "threads": [
+            {"comment": {"text": "great", "author": "@a", "like_count": 3}},
+            {"comment": {"text": "", "author": "@b"}},
+        ]}),
+    })
+    _tapline(monkeypatch, tmp_path, wire)
+    from scripts.research.lib import youtube
+
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    meta = youtube.get_video_metadata("vid12345678")
+    assert meta["title"] == "Talk"
+    assert (meta["published_at"], meta["duration"]) == ("2023-11-23T02:27:48Z", "PT59M48S")
+    assert meta["comment_count"] == 5104
+    assert len(meta["description"]) == 500
+    assert youtube.get_top_comments("vid12345678") == [
+        {"author": "@a", "text": "great", "like_count": 3}]
+    assert len(wire.sent) == 2
+
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-key")
+    youtube.get_video_metadata("vid12345678")
+    youtube.get_top_comments("vid12345678")
+    assert len(wire.sent) == 2
+
+
+def _run_youtube_extract(monkeypatch, tmp_path, free_transcript, tapline_transcript):
+    from scripts.research import youtube_extract as ye
+
+    asked = []
+
+    def tapline_fallback(video_id):
+        asked.append(video_id)
+        return tapline_transcript
+
+    monkeypatch.setattr(ye.youtube, "get_transcript", lambda vid: free_transcript)
+    monkeypatch.setattr(ye.tapline, "youtube_transcript", tapline_fallback)
+    monkeypatch.setattr(ye.youtube, "get_video_metadata", lambda vid: {"title": "Talk"})
+    monkeypatch.setattr(ye.youtube, "get_top_comments", lambda vid, max_results=15: [])
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(ye.grok, "call", lambda prompt, **kw: {
+        "text": "SUMMARY", "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0})
+    saved = {}
+
+    def write_note(kind, title, fm, body):
+        saved["body"] = body
+        return tmp_path / "note.md"
+
+    monkeypatch.setattr(ye.vault, "write_note", write_note)
+    monkeypatch.setattr(ye.vault, "print_save_links", lambda path: None)
+    monkeypatch.setattr(ye.vault, "append_to_log", lambda line: None)
+    assert ye.main(["youtube_extract", "vid12345678"]) == 0
+    return asked, saved["body"]
+
+
+def test_youtube_free_transcript_wins(monkeypatch, tmp_path):
+    """When youtube-transcript-api returns a transcript, Tapline is never asked."""
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    asked, body = _run_youtube_extract(monkeypatch, tmp_path, "free text", "paid text")
+
+    assert asked == []
+    assert "extracted via youtube-transcript-api" in body
+
+
+def test_youtube_blocked_transcript_falls_back_to_tapline(monkeypatch, tmp_path):
+    """A blocked free fetch falls back to Tapline, and the preamble says so."""
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    asked, body = _run_youtube_extract(monkeypatch, tmp_path, None, "paid text")
+
+    assert asked == ["vid12345678"]
+    assert "extracted via Tapline" in body
+
+
+def test_tapline_capture_reads_tiktok_facebook_and_x(monkeypatch, tmp_path):
+    """capture() reads TikTok, Facebook and X, and skips other URLs."""
+    wire = _TaplineWire({
+        "/v1/tiktok/video": (200, {
+            "transcript": "WEBVTT\n\n1\n00:00:00.240 --> 00:00:05.520\nYou have to\n\n"
+                          "00:00:07.200 --> 00:00:08.320\nbe a pilot\n",
+            "video": {
+            "description": "caption", "author": {"unique_id": "nasa"},
+            "create_time_utc": "2026-11-16T20:23:31Z", "transcript": ""}}),
+        "/v1/facebook/resolve": (200, {"ids": {"story_id": "S1"}}),
+        "/v1/facebook/posts/S1": (200, {"post": {
+            "text": "fb text", "author": {"name": "NASA"}, "created_at": "2026-12-02T21:23:09Z"}}),
+        "/v1/twitter/tweet": (200, {
+            "text": "x text https://t.co/abc", "author": {"handle": "eu"},
+            "created_at": "2026-10-14T18:28:26Z",
+            "entities": {"urls": [{"url": "https://t.co/abc", "expanded_url": "https://example.com/a"}]},
+            "article": {"title": "Art", "text": "long article"}}),
+    })
+    tapline = _tapline(monkeypatch, tmp_path, wire)
+
+    tt = tapline.capture("https://www.tiktok.com/@nasa/video/7708867568920038669")
+    assert (tt["platform"], tt["text"], tt["author"], tt["transcript"]) == (
+        "tiktok", "caption", "nasa", "You have to be a pilot")
+    fb = tapline.capture("https://www.facebook.com/NASA/posts/pfbid02abc")
+    assert (fb["platform"], fb["text"], fb["author"]) == ("facebook", "fb text", "NASA")
+    x = tapline.capture("https://x.com/eu/status/2110437592885854617")
+    assert (x["platform"], x["text"], x["article_text"]) == (
+        "x", "x text https://example.com/a", "long article")
+    assert all(r.headers["User-Agent"] == http.USER_AGENT_BASE for r, _ in wire.sent)
+
+    sent = len(wire.sent)
+    assert tapline.capture("https://www.linkedin.com/posts/someone_activity-1") is None
+    assert len(wire.sent) == sent
+
+
+def test_tapline_cli_without_key_exits_1_with_empty_stdout(monkeypatch, tmp_path, capsys):
+    wire = _TaplineWire()
+    tapline = _tapline(monkeypatch, tmp_path, wire, key=None)
+
+    assert tapline.main(["tapline", "https://x.com/eu/status/1"]) == 1
+    assert capsys.readouterr().out == ""
+    assert wire.sent == []
+
+
+def _ledger(path):
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_tapline_logs_one_usage_entry_per_batch(monkeypatch, tmp_path):
+    """One ledger entry per top-level call, however many requests it made."""
+    ledger = tmp_path / "usage.log"
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(ledger))
+    wire = _TaplineWire({
+        "/v1/facebook/resolve": (200, {"ids": {"story_id": "S1"}}),
+        "/v1/facebook/posts/S1": (200, {"post": {"text": "fb text"}}),
+        _YT_SUBS: (200, {"transcript": "words"}),
+        _YT_META: (200, {"title": "Talk"}),
+    })
+    tapline = _tapline(monkeypatch, tmp_path, wire)
+
+    tapline.capture("https://www.facebook.com/NASA/posts/pfbid02abc")
+    tapline.capture("https://www.youtube.com/watch?v=vid12345678")
+    entries = _ledger(ledger)
+    assert [(e["command"], e["requests"], e["items_returned"]) for e in entries] == [
+        ("obsidian-ingest", 2, 1), ("obsidian-ingest", 3, 1)]
+    assert all(e["provider"] == "tapline" for e in entries)
+
+    monkeypatch.delenv("TAPLINE_API_KEY")
+    tapline.youtube_transcript("vid12345678")
+    assert len(_ledger(ledger)) == 2
+
+
+def test_youtube_without_tapline_key_matches_main(monkeypatch, tmp_path):
+    """No key and a blocked free fetch: no request, no ledger entry, same note as main."""
+    ledger = tmp_path / "usage.log"
+    monkeypatch.setenv("RESEARCH_USAGE_LOG", str(ledger))
+    wire = _TaplineWire({_YT_SUBS: (200, {"transcript": "paid text"})})
+    tapline = _tapline(monkeypatch, tmp_path, wire, key=None)
+    from scripts.research import youtube_extract as ye
+
+    monkeypatch.setattr(ye.youtube, "get_transcript", lambda vid: None)
+    monkeypatch.setattr(ye.youtube, "get_video_metadata", lambda vid: {"title": "Talk"})
+    monkeypatch.setattr(ye.youtube, "get_top_comments", lambda vid, max_results=15: [])
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(ye.grok, "call", lambda prompt, **kw: {
+        "text": "SUMMARY", "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0})
+    saved = {}
+    monkeypatch.setattr(ye.vault, "write_note",
+                        lambda kind, title, fm, body: saved.update(body=body) or tmp_path / "n.md")
+    monkeypatch.setattr(ye.vault, "print_save_links", lambda path: None)
+    monkeypatch.setattr(ye.vault, "append_to_log", lambda line: None)
+
+    assert ye.main(["youtube_extract", "vid12345678"]) == 0
+    assert ye.tapline is tapline
+    assert wire.sent == []
+    assert _ledger(ledger) == []
+    assert "Transcript was extracted via youtube-transcript-api" in saved["body"]
