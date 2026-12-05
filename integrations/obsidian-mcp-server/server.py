@@ -11,7 +11,7 @@ and add notes to an Obsidian vault. This is the "second brain as a tool" connect
 doorway into the knowledge vault.
 
 Run:
-    OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp<2' python server.py
+    OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp>=2.3,<3' python server.py
 
 or wire it into a client's MCP config (see README.md).
 """
@@ -32,15 +32,13 @@ or wire it into a client's MCP config (see README.md).
 # annotation on a decorated function must be importable at module scope
 # (no `if TYPE_CHECKING:` guarded names in those positions).
 #
-# Note that the `mcp<2` pin in .claude-plugin/plugin.json does not prevent
-# this. On a current index `mcp<2` resolves to the latest 1.x (1.29.1 as of
-# 2026-08, where fastmcp handles string annotations and all 12 tools register
-# with the import present), but a resolver that lands on an older 1.x such as
-# 1.9.4 hits the issubclass path above. The pin guards against the 2.x rewrite
-# dropping `mcp.server.fastmcp` entirely; it does not pin a 1.x that is safe
-# here. Leaving the import out keeps the server working on every 1.x. If the
-# pin is ever lifted to 2.x, recheck the issubclass path before bringing the
-# import back.
+# The plugin pins `mcp>=2.3,<3` (since 2026-12): 2.3 speaks MCP protocol
+# 2026-07-28, which the skills extension needs (see skills_ext.py). On 2.3 all 12 tools register with the import absent. The
+# server must still run on every 1.x too: installs registered by the older
+# `mcp<2` launch command (scripts/setup.sh before 2026-12) keep resolving 1.x,
+# and a resolver that lands on an old 1.x such as 1.9.4 hits the issubclass
+# path above. Leaving the import out keeps both lines working. Recheck the
+# issubclass path before ever bringing it back.
 
 import json
 import sys
@@ -50,6 +48,7 @@ from pathlib import Path
 # launches us from.
 sys.path.insert(0, Path(__file__).parent.as_posix())
 
+import skills_ext  # noqa: E402
 import vault_ops  # noqa: E402
 
 # MCP SDK moved the server class between major versions: it is `FastMCP` in
@@ -226,6 +225,11 @@ def obsidian_get_skill(name: str) -> str:
     'obsidian-ingest', 'idea-discovery', 'obsidian-find', 'obsidian-save'.
     """
     return json.dumps(vault_ops.get_skill(name))
+
+
+# Also serve the skills through the MCP Skills extension, for hosts that
+# discover skills natively. A failed patch leaves the tools above untouched.
+skills_ext.install(mcp)
 
 
 if __name__ == "__main__":

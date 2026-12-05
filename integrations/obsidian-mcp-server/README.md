@@ -39,6 +39,20 @@ The skill tools expose the command playbooks (e.g. `obsidian-ingest`, `idea-disc
 
 Saved notes follow `references/ai-first-rules.md` (frontmatter, `## For future agent` preamble, `source: mcp` marker) so connector-written notes are distinguishable from hand-authored ones.
 
+## Skills through the MCP Skills extension
+
+The server also serves the same skills through the [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills) (`io.modelcontextprotocol/skills`). A host that implements it finds the skills on its own, with no knowledge of the tool names above. As of 2026-12, those hosts include the Claude apps, Claude Code and VS Code with GitHub Copilot (the [implementations list](https://github.com/modelcontextprotocol/ext-skills/blob/main/docs/implementations.md) has the rest).
+
+- `skills/list` returns every exposed skill, and `skills/get` returns one by URI. An unknown URI gets error `-32602`.
+- Each skill is one file, `skill://<name>/SKILL.md`, read with `resources/read`. It holds frontmatter with `name` and `description`, then the playbook `obsidian_get_skill` returns. The listing carries the file's SHA-256 digest and size, which the host checks before loading it.
+- The skill files stay out of `resources/list` (they are served from a resource template), so they do not crowd a host's resource picker.
+
+Claude Code is left out by default. The plugin already gives it every skill as a slash command, so the extension would list each skill twice there. Claude Code gets an empty `skills/list`, which the spec allows. `OBSIDIAN_MCP_SKILLS=on` lists the skills to every client, and `off` does not declare the extension at all.
+
+On the Claude Team and Enterprise plans, Claude Code loads skills from an MCP server it connects to directly only when an administrator turns them on in managed settings (as of Claude Code 2.1.337). On Pro and Max it loads them by default. Tested on 2026-12-05: with `OBSIDIAN_MCP_SKILLS=on`, Claude Code on a Pro account listed all 42 skills under `/skills`.
+
+Skills need mcp 2.x. Hosts read them only over MCP protocol 2026-07-28, and mcp 1.x speaks 2025-11-25 at most. The launch commands here pin `mcp>=2.3,<3`. A server started with the older `mcp<2` command still runs every tool, but serves no skills. `skills_ext.py` uses the SDK's public hooks (`add_request_handler` and the `extensions` map), so no SDK internals are patched.
+
 ## Bookkeeping after writes
 
 Every successful write (`save_note`, `capture`, `update_note`, `replace_text`, `move_note`) is followed by the vault's own bookkeeping, done by the server so an agent that may only write to `Inbox/` (any agent working from another project) still leaves the vault consistent:
@@ -56,7 +70,7 @@ Requires the vault path in the environment and the `mcp` package:
 
 ```bash
 export OBSIDIAN_VAULT_PATH="/path/to/your/vault"
-uv run --no-project --with 'mcp<2' python integrations/obsidian-mcp-server/server.py
+uv run --no-project --with 'mcp>=2.3,<3' python integrations/obsidian-mcp-server/server.py
 ```
 
 ## Wire it into a client
@@ -68,7 +82,7 @@ Hermes Agent and most MCP clients take a launch command. Example client config e
   "mcpServers": {
     "obsidian-second-brain": {
       "command": "uv",
-      "args": ["run", "--no-project", "--with", "mcp<2", "python", "/abs/path/integrations/obsidian-mcp-server/server.py"],
+      "args": ["run", "--no-project", "--with", "mcp>=2.3,<3", "python", "/abs/path/integrations/obsidian-mcp-server/server.py"],
       "env": { "OBSIDIAN_VAULT_PATH": "/path/to/your/vault" }
     }
   }
@@ -83,9 +97,9 @@ For Hermes specifically, add the server to its MCP config; Hermes picks the tool
 
 ```bash
 # read-only (safe against a real vault)
-OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp<2' python live_test.py "your query"
+OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp>=2.3,<3' python live_test.py "your query"
 # also write one test note to Inbox/
-OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp<2' python live_test.py --save "your query"
+OBSIDIAN_VAULT_PATH=/path/to/vault uv run --no-project --with 'mcp>=2.3,<3' python live_test.py --save "your query"
 ```
 
 Live-test checklist:

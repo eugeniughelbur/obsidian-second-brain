@@ -25,8 +25,11 @@ jobs:
       # free-research source library imports `requests`, export_okf (tested
       # via the test interpreter since stress-test fix 5/24) needs `pyyaml`,
       # and the #124 regression fence exercises `.env` loading via `python-dotenv`.
+      # `mcp>=2.3,<3` is the same range .claude-plugin/plugin.json resolves for
+      # users at launch, so the MCP protocol tests run on what users get. They
+      # skip where mcp is absent (the Windows job).
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip pytest requests pyyaml python-dotenv ruff
+        run: python -m pip install --upgrade pip pytest requests pyyaml python-dotenv ruff "mcp>=2.3,<3"
       # CLAUDE.md declares ruff as the Python standard but nothing ran it.
       # The gated set is pinned in pyproject [tool.ruff.lint]; see the comment
       # there for what is deliberately excluded and why.
@@ -34,6 +37,13 @@ jobs:
         run: ruff check .
       - name: Run smoke tests
         run: pytest -q
+      # Installs registered by the older `mcp<2` launch command keep resolving
+      # mcp 1.x, so every vault tool must still work there. Re-run the protocol
+      # tests on the latest 1.x after the main run.
+      - name: MCP server tests on mcp 1.x
+        run: |
+          python -m pip install "mcp<2"
+          pytest -q tests/test_mcp_tools_protocol.py tests/test_mcp_skills_ext.py
       # Fail the build if a banned substitution character (em-dash, curly quote,
       # Unicode math, ...) appears in prose in any tracked source file. Characters
       # inside code fences / backtick spans are preserved and never fail.

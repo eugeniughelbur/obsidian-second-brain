@@ -105,7 +105,7 @@ def test_mcp_launch_pins_the_mcp_dependency():
         spec = args[args.index("--with") + 1]
         assert spec.startswith("mcp"), f"MCP server {name}: unexpected --with target {spec!r}"
         assert spec != "mcp", (
-            f"MCP server {name}: pin the mcp dependency (e.g. 'mcp<2'); an unpinned "
+            f"MCP server {name}: pin the mcp dependency (e.g. 'mcp>=2.3,<3'); an unpinned "
             "--with lets the next breaking SDK release take the server down"
         )
 
@@ -163,12 +163,12 @@ def test_mcp_launch_isolates_from_the_working_directory_project():
 
 
 # A launch that names an mcp pin but not `--no-project` - the shape that adopts
-# the user's project. Covers both the shell form (`uv run --with 'mcp<2' ...`)
-# and the JSON args form (`["run", "--with", "mcp<2", ...]`); the docs keep each
+# the user's project. Covers both the shell form (`uv run --with 'mcp>=2.3,<3' ...`)
+# and the JSON args form (`["run", "--with", "mcp>=2.3,<3", ...]`); the docs keep each
 # on a single line. Same skip set as the pin sweep, plus the manifest: its
 # args array spans lines, so a line-scoped guard reads the flag as absent,
 # and the structural test above already checks it directly.
-ADOPTS_PROJECT_RE = re.compile(r"^(?!.*--no-project).*--with[\"',\s]+\"?mcp<", re.M)
+ADOPTS_PROJECT_RE = re.compile(r"^(?!.*--no-project).*--with[\"',\s]+\"?mcp[<>=!~]", re.M)
 ADOPTS_SWEEP_SKIP = UNPINNED_SWEEP_SKIP | {".claude-plugin/plugin.json"}
 
 

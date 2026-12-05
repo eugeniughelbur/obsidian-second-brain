@@ -450,7 +450,7 @@ _VALIDATION_EXEMPT_ROOT_FILES = {
 # This module used to answer it itself (#160, same root cause as #124) with a
 # second hand-rolled parser, which is how the toolkit ended up with six of them.
 # osb_env is deliberately stdlib-only for exactly this caller: the MCP server
-# runs under `uv run --no-project --with 'mcp<2'`, with no python-dotenv
+# runs under `uv run --no-project --with 'mcp>=2.3,<3'`, with no python-dotenv
 # installed, so it cannot use the research toolkit's loader.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
