@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Idle save can show a desktop notification (opt-in).** The save runs in a hidden process, so its only trace was the run log, and an agent indicator in the editor never lights up for it. With `OBSIDIAN_IDLE_SAVE_NOTIFY=1`, a notification titled "Second brain auto-save" appears. The line below names the chat, by the title Claude Code lists it under (the user's `/rename` first, else Claude Code's own title, else the session ID). The message opens with the project folder, not that line, because macOS cuts that line at about 40 characters. It says "Saving this chat to your notes..." when a save starts. When it ends, it names the notes the save changed, such as "Saved to 3 notes: daily note, Parser, Ada Lovelace.", up to 4 and then "and N more". A leading date is dropped from each name, since a save only touches today's notes: a bare date becomes "daily note". It also speaks up when a save fails, and when one is skipped because the new part is under `OBSIDIAN_IDLE_SAVE_MIN_CHARS`. A save with nothing new stays silent. The changed notes come from one scan of the vault for `.md` files written since the save started, skipping hidden folders. The scan and the title lookup run only when notifications are on. A title is read only from a whole title entry, so a chat that quotes one in a message cannot rename itself. macOS uses `osascript` and Linux uses `notify-send`. Other systems, or a machine without either tool, get no notification and no error. The text never holds what was said in the chat. It reaches `osascript` as arguments rather than as script source, so a name with quotes cannot change the script. A missing, failing or slow notifier (10 second cap) never changes what the save does. Eleven new tests in `tests/test_idle_save_hook.py`; 20 deliberate code breaks were each caught.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added

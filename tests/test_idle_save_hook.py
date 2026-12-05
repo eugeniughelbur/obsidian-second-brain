@@ -61,6 +61,8 @@ class Box:
             f'n=$(ls "{self.calls}" | wc -l | tr -d " ")\n'
             f'{{ echo "CWD=$(pwd)"; echo "CHILD=${{OBSIDIAN_IDLE_SAVE_CHILD:-}}"; '
             f'printf \'ARG=%s\\n\' "$@"; echo "STDIN<<<"; cat; }} > "{self.calls}/call-$n.txt"\n'
+            # STUB_NOTES="a b": the save writes a.md and b.md into the vault (its cwd).
+            'for note in ${STUB_NOTES:-}; do echo saved > "$note.md"; done\n'
             'exit "${STUB_EXIT:-0}"\n',
             encoding="utf-8",
         )
@@ -397,6 +399,181 @@ def test_run_log_is_private(box):
     box.fire()
     assert (box.state / "run.log").stat().st_mode & 0o777 == 0o600
     assert box.state.stat().st_mode & 0o777 == 0o700
+
+
+# ── notifications ────────────────────────────────────────────────────────────
+
+def _notifier_stubs(box: Box, exit_code: int = 0) -> Path:
+    """Stand-ins for osascript (macOS) and notify-send (Linux). Each call writes
+    its arguments, one per line, then a `--` line."""
+    log = box.root / "notifications.txt"
+    for name in ("osascript", "notify-send"):
+        stub = box.bin / name
+        stub.write_text(
+            "#!/usr/bin/env bash\n"
+            f'printf \'%s\\n\' "$@" >> "{log}"\n'
+            f'echo "--" >> "{log}"\n'
+            f"exit {exit_code}\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+    return log
+
+
+def _notes(log: Path) -> list[str]:
+    if not log.exists():
+        return []
+    return [n for n in log.read_text(encoding="utf-8").split("--\n") if n.strip()]
+
+
+@posix_only
+def test_no_notification_unless_asked(box):
+    log = _notifier_stubs(box)
+    box.add(*chat("QUIET"))
+    box.fire()
+    assert len(box.call_bodies()) == 1, "sanity: the save ran"
+    assert _notes(log) == [], "notifications are opt-in"
+
+
+@posix_only
+def test_a_save_notifies_when_it_starts_and_ends(box):
+    log = _notifier_stubs(box)
+    box.add({"type": "ai-title", "aiTitle": "Ship the parser", "sessionId": SID})
+    box.add(*chat("NOTE"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
+    notes = _notes(log)
+    assert len(notes) == 2, notes
+    assert "Saving this chat to your notes..." in notes[0]
+    assert "Nothing new was worth a note." in notes[1]
+    for note in notes:
+        assert "Second brain auto-save" in note, "every notification carries the title"
+        assert "\nShip the parser\n" in note, "the chat's name has the line under the title"
+        assert any(line.startswith("proj. ") for line in note.splitlines()), \
+            "the project opens the message, so the chat's line has room for its name"
+        assert "NOTE-USER" not in note and "NOTE-AGENT" not in note, "chat text never shows"
+
+
+@posix_only
+def test_a_chat_without_a_title_is_named_by_its_session(box):
+    log = _notifier_stubs(box)
+    box.add(*chat("UNTITLED"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
+    assert f"\nsession {SID[:8]}\n" in _notes(log)[0]
+
+
+@posix_only
+def test_the_done_notification_names_the_notes_the_save_wrote(box):
+    log = _notifier_stubs(box)
+    (box.vault / "old.md").write_text("before", encoding="utf-8")
+    old = time.time() - 3600
+    os.utime(box.vault / "old.md", (old, old))
+    (box.vault / ".trash").mkdir()
+    (box.vault / ".trash" / "binned.md").write_text("x", encoding="utf-8")
+    box.add(*chat("LIST"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1", STUB_NOTES="2026-12-05 alpha beta gamma")
+    done = _notes(log)[-1]
+    assert "Saved to 4 notes: " in done and "more" not in done
+    assert all(label in done for label in ("daily note", "alpha", "beta", "gamma"))
+    assert "2026-12-05" not in done, "a save only touches today's notes, so dates say nothing"
+    assert "old" not in done.split("Saved to")[1], "a note the save did not touch is not listed"
+    assert "binned" not in done, "hidden folders are skipped"
+
+
+@posix_only
+def test_a_skipped_or_failed_save_says_so(box):
+    log = _notifier_stubs(box)
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
+    assert box.runs()[-1]["status"] == "too_small"
+    assert _notes(log) == [], "nothing new at all is not worth a notification"
+
+    box.add(user("SMALL-USER hi"), agent("hello"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
+    (skipped,) = _notes(log)
+    assert "Not saved yet: too little new chat. It waits for more." in skipped
+
+    box.add(*chat("FAIL"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1", STUB_EXIT="1")
+    assert box.runs()[-1]["status"] == "failed"
+    assert "Save failed. It tries again on the next save." in _notes(log)[-1]
+
+
+@posix_only
+def test_a_broken_notifier_never_stops_the_save(box):
+    log = _notifier_stubs(box, exit_code=1)
+    box.add(*chat("BROKEN"))
+    box.fire(OBSIDIAN_IDLE_SAVE_NOTIFY="1")
+    assert len(_notes(log)) == 2, "sanity: the notifier was called"
+    assert len(box.call_bodies()) == 1
+    assert box.runs()[-1]["status"] == "completed"
+    assert (box.state / f"{SID}.offset").exists(), "the turns count as saved"
+
+
+def test_notification_text_is_an_argument_not_script(monkeypatch):
+    """A folder or note name with a quote must not reach AppleScript as code."""
+    mod = _load_module()
+    monkeypatch.setattr(mod.shutil, "which", lambda name: f"/bin/{name}")
+    message, where = 'Updated 1 note: my "plan" & co.', 'the "proj"'
+    monkeypatch.setattr(mod.sys, "platform", "darwin")
+    cmd = mod._notifier(message, where)
+    assert cmd[0] == "/bin/osascript"
+    assert cmd[-3:] == [message, mod.NOTIFY_TITLE, where]
+    assert all(message not in part and where not in part for part in cmd[:-3])
+    assert "subtitle (item 3 of argv)" in " ".join(cmd), "the project shows as its own line"
+    assert "subtitle" not in " ".join(mod._notifier(message)), "no project, no subtitle line"
+    monkeypatch.setattr(mod.sys, "platform", "linux")
+    assert mod._notifier(message, where) == ["/bin/notify-send", mod.NOTIFY_TITLE,
+                                             f"{where}\n{message}"]
+    monkeypatch.setattr(mod.shutil, "which", lambda name: None)
+    assert mod._notifier(message) is None, "no notifier means no notification, not an error"
+
+
+def test_notes_summary_reads_well_at_every_count():
+    mod = _load_module()
+    assert mod.notes_summary([]) == "Nothing new was worth a note."
+    assert mod.notes_summary(["a"]) == "Saved to 1 note: a."
+    assert mod.notes_summary(["a", "b", "c", "d"]) == "Saved to 4 notes: a, b, c, d."
+    assert mod.notes_summary(list("abcdef")) == "Saved to 6 notes: a, b, c, d and 2 more."
+
+
+def test_note_labels_drop_the_date():
+    mod = _load_module()
+    assert mod.note_label("2026-12-05") == "daily note"
+    assert mod.note_label("2026-12-05 - personal-brand-os") == "personal-brand-os"
+    assert mod.note_label("obsidian-second-brain") == "obsidian-second-brain"
+    assert mod.note_label("Q4 2026-12-05 plan") == "Q4 2026-12-05 plan", "only a leading date"
+
+
+def test_a_note_is_listed_once_even_when_two_files_share_its_label(tmp_path):
+    mod = _load_module()
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "2026-12-05 - Parser.md").write_text("x", encoding="utf-8")
+    (tmp_path / "Parser.md").write_text("x", encoding="utf-8")
+    assert mod.changed_notes(tmp_path, time.time() - 60) == ["Parser"]
+
+
+def test_chat_title_prefers_the_users_own_name(tmp_path):
+    mod = _load_module()
+    t = tmp_path / "t.jsonl"
+    rows = [{"type": "ai-title", "aiTitle": "First guess"},
+            {"type": "user", "message": {"content": "hi"}},
+            {"type": "ai-title", "aiTitle": "Better   guess"}]
+    t.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert mod.chat_title(t) == "Better guess", "the newest title wins"
+    with t.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "custom-title", "customTitle": "My name"}) + "\n")
+    assert mod.chat_title(t) == "My name", "a /rename beats Claude Code's own title"
+    quoted = {"type": "user", "message": {"content": '{"type":"custom-title","customTitle":"Fake"}'}}
+    with t.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(quoted) + "\n")
+    assert mod.chat_title(t) == "My name", "a title quoted inside a message is not the title"
+    lookalike = {"type": "user", "customTitle": "Fake", "message": {"content": "custom-title"}}
+    with t.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(lookalike) + "\n")
+    assert mod.chat_title(t) == "My name", "only a custom-title entry names the chat"
+    with t.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "custom-title", "customTitle": "  "}) + "\n")
+    assert mod.chat_title(t) == "My name", "a blank title is passed over, not shown"
+    assert mod.chat_title(tmp_path / "missing.jsonl") == ""
 
 
 # ── pure helpers (every platform) ────────────────────────────────────────────

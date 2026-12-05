@@ -62,6 +62,13 @@ Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
+  OBSIDIAN_IDLE_SAVE_NOTIFY     1 shows a desktop notification, titled "Second
+                                brain auto-save", when a save starts, ends,
+                                fails or is skipped. It names the project and
+                                the chat's title, and the end one names the
+                                notes it changed. macOS uses osascript, Linux
+                                uses notify-send. Off by default. It never
+                                holds what was said in the chat.
 """
 
 from __future__ import annotations
@@ -148,6 +155,132 @@ def log_run(vault: Path, status: str, **fields) -> None:
             fh.write(json.dumps(entry) + "\n")
     except OSError:
         pass
+
+
+NOTIFY_TITLE = "Second brain auto-save"
+
+
+def _notify_on() -> bool:
+    return osb_env.env_value("OBSIDIAN_IDLE_SAVE_NOTIFY").strip() == "1"
+
+
+def _notifier(message: str, where: str = "") -> list[str] | None:
+    """The command that shows `message` under the title, with `where` (the
+    chat's name) as the line between them. None where there is no notifier.
+
+    The text travels as arguments, never spliced into the AppleScript source,
+    so a project folder or note named with quotes cannot change what osascript
+    runs."""
+    if sys.platform == "darwin":
+        tool = shutil.which("osascript")
+        if not tool:
+            return None
+        show = "display notification (item 1 of argv) with title (item 2 of argv)"
+        if where:
+            show += " subtitle (item 3 of argv)"
+        return [tool, "-e", "on run argv", "-e", show, "-e", "end run",
+                message, NOTIFY_TITLE, *([where] if where else [])]
+    tool = shutil.which("notify-send")
+    if not tool:
+        return None
+    return [tool, NOTIFY_TITLE, f"{where}\n{message}" if where else message]
+
+
+def notify(message: str, where: str = "", project: str = "") -> None:
+    """A desktop notification, when OBSIDIAN_IDLE_SAVE_NOTIFY=1.
+
+    `where` is the chat's name, on the line under the title. The project
+    opens the message instead of sharing that line: macOS cuts the line at
+    about 40 characters, which cut off the chat's name.
+
+    The save runs in a hidden process, so without this the only trace is the
+    run log. Best effort: a missing, slow or failing notifier never changes
+    what the save does."""
+    if not _notify_on():
+        return
+    if project:
+        message = f"{project}. {message}"
+    cmd = _notifier(message, where)
+    if not cmd:
+        return
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def chat_title(transcript: Path) -> str:
+    """The chat's title as Claude Code lists it: the one the user set with
+    /rename, else the one Claude Code wrote. "" when there is neither."""
+    try:
+        data = transcript.read_bytes()
+    except OSError:
+        return ""
+    for kind, key in (("custom-title", "customTitle"), ("ai-title", "aiTitle")):
+        needle = f'"{kind}"'.encode()
+        before = len(data)
+        # Newest first. A chat can quote the marker in a message or a tool
+        # result, so a hit counts only when the whole line is a title entry.
+        while (at := data.rfind(needle, 0, before)) != -1:
+            start = data.rfind(b"\n", 0, at) + 1
+            end = data.find(b"\n", at)
+            before = start
+            try:
+                entry = json.loads(data[start:end if end != -1 else len(data)])
+            except ValueError:
+                continue
+            if not isinstance(entry, dict) or entry.get("type") != kind:
+                continue
+            title = " ".join(str(entry.get(key) or "").split())
+            if title:
+                return title[:80]
+    return ""
+
+
+_DATED = re.compile(r"\d{4}-\d{2}-\d{2}(?:\s+-\s+)?")
+
+
+def note_label(stem: str) -> str:
+    """A note name as the notification shows it. Every note a save touches is
+    from today, so a leading date says nothing: "2026-12-05" is the daily note
+    and "2026-12-05 - Parser" is "Parser"."""
+    match = _DATED.match(stem)
+    if not match:
+        return stem
+    return stem[match.end():].strip() or "daily note"
+
+
+def changed_notes(vault: Path, since: float) -> list[str]:
+    """Labels of the notes written at or after `since`, newest first, each once.
+
+    Hidden folders (.obsidian, .trash, .claude-runs, .git) are skipped. A note
+    the user edits by hand while the save runs is listed too: this feeds a
+    notification, not a record."""
+    found: list[tuple[float, str]] = []
+    for root, dirs, files in os.walk(vault):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for name in files:
+            if not name.endswith(".md"):
+                continue
+            try:
+                mtime = (Path(root) / name).stat().st_mtime
+            except OSError:
+                continue
+            if mtime >= since:
+                found.append((mtime, note_label(name[:-3])))
+    found.sort(reverse=True)
+    return list(dict.fromkeys(label for _, label in found))
+
+
+def notes_summary(labels: list[str], shown: int = 4) -> str:
+    """'Saved to 6 notes: a, b, c, d and 2 more.' for the end-of-save notification."""
+    if not labels:
+        return "Nothing new was worth a note."
+    word = "note" if len(labels) == 1 else "notes"
+    more = len(labels) - shown
+    tail = f" and {more} more" if more > 0 else ""
+    return f"Saved to {len(labels)} {word}: {', '.join(labels[:shown])}{tail}."
 
 
 # ── hook mode ────────────────────────────────────────────────────────────────
@@ -416,6 +549,7 @@ def fire(args: argparse.Namespace) -> None:
     lock = state / "run.lock"
     if not _acquire(lock, stale_after=timeout + 300, wait_up_to=2 * timeout):
         log_run(vault, "busy", session=short)
+        notify("Skipped: another save was still running.", f"session {short}")
         return
     try:
         if args.delay and _read(token_file) != args.token:
@@ -430,9 +564,13 @@ def fire(args: argparse.Namespace) -> None:
         text, info, redactions = excerpt(lines, state / f".{session}.slice.jsonl")
         users = sum(1 for turn in info["turns"] if turn["role"] == "user")
         min_chars = _int("OBSIDIAN_IDLE_SAVE_MIN_CHARS", 1500, minimum=0)
+        project = Path(info["cwd"]).name if info.get("cwd") else ""
+        where = (chat_title(transcript) if _notify_on() else "") or f"session {short}"
         if users == 0 or len(text) < min_chars:
             # Not advanced: the turns stay and join the next excerpt.
             log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)
+            if text:  # nothing new at all is not worth a notification
+                notify("Not saved yet: too little new chat. It waits for more.", where, project)
             return
         text, cut = cut_middle(text, _int("OBSIDIAN_IDLE_SAVE_MAX_CHARS", 120000, minimum=2000))
         # Claim the turns before the run, so a save queued behind this one
@@ -442,11 +580,17 @@ def fire(args: argparse.Namespace) -> None:
         started = time.time()
         log_run(vault, "starting", session=short, chars=len(text), turns=len(info["turns"]),
                 cut_chars=cut, redactions=redactions, trigger="end" if not args.delay else "idle")
+        notify("Saving this chat to your notes...", where, project)
         result = run_claude(prompt, vault, state / "run.log", timeout)
         if result != 0 and _read(offset_file) == str(end):
             _write(offset_file, str(start))  # give the turns back for the next save
+        took = int(time.time() - started)
         log_run(vault, "completed" if result == 0 else "failed", session=short,
-                exit_code=result, duration_sec=int(time.time() - started))
+                exit_code=result, duration_sec=took)
+        if result != 0:
+            notify("Save failed. It tries again on the next save.", where, project)
+        elif _notify_on():  # checked first: the vault scan only feeds the notification
+            notify(notes_summary(changed_notes(vault, started - 1)), where, project)
     finally:
         lock.unlink(missing_ok=True)
 
@@ -476,6 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         try:
             log_run(Path(args.vault), "error", session=args.session[:8])
+            notify("Something went wrong. Details are in idle-save/run.log.")
             fd = _private_append(state_dir() / "run.log")
             with os.fdopen(fd, "a", encoding="utf-8") as log:
                 log.write(traceback.format_exc())

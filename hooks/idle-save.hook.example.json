@@ -27,6 +27,12 @@
 //   OBSIDIAN_IDLE_SAVE_MODEL      model for the save (default sonnet; "default"
 //                                 lets Claude Code pick)
 //   OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip chats shorter than this (default 1500)
+//   OBSIDIAN_IDLE_SAVE_NOTIFY     "1" shows a "Second brain auto-save" desktop
+//                                 notification, naming the project and the
+//                                 chat, when a save starts, ends (with the
+//                                 notes it changed), fails or is skipped
+//                                 (macOS osascript, Linux notify-send; off by
+//                                 default)
 //
 // Each save is one extra Claude run, billed like any other.
 //
