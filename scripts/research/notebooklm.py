@@ -38,6 +38,9 @@ from .lib.gemini import GEMINI_DEFAULT_MODEL, MODEL_LADDER
 from .lib.vault import slugify
 from .lib.vault_terms import topic_terms
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sweep_non_ascii import clean_markdown_text  # noqa: E402
+
 MAX_BUNDLE_NOTES = 12
 NOTEBOOKLM_DIR = VAULT_PATH / "Research" / "NotebookLM"
 
@@ -201,7 +204,7 @@ def save_note(
         model=used_model,
         baseline_count=len(hits),
         baseline_links="\n".join(f"- [[{h['path']}]]" for h in hits),
-        response=response_text,
+        response=clean_markdown_text(response_text),
     )
     note_path.write_text(body, encoding="utf-8")
     return note_path

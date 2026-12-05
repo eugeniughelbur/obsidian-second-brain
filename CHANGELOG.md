@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Research writers strip banned substitution punctuation before saving.** `scripts/research/lib/vault.py` and `scripts/research/notebooklm.py` write directly from Python and bypass the `PostToolUse` write hook, so model output containing em-dashes or curly quotes landed on disk and failed `check_notes.py`. Both writers now run `sweep_non_ascii.clean_markdown_text` on the body before saving, preserving code fences, inline code spans, `[[wikilink]]` targets, and CJK punctuation.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added
