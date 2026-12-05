@@ -215,6 +215,20 @@ related-projects: ["[[Projects/...]]", ...]
 ai-first: true
 ```
 
+### `type: concept`
+Reference pages for domain concepts, frameworks, service models, and methodologies (compiled by `/obsidian-ingest` Step 6 into `wiki/concepts/` or `Knowledge/` per `references/folder-map.md`, matching `references/vault-schema.md` § Concept Note):
+```yaml
+date: YYYY-MM-DD
+updated: YYYY-MM-DD           # optional
+type: concept
+tags: [concept, ...]
+status: active                # optional - active | graduated | archived
+related-people: ["[[People/...]]", ...]
+related-projects: ["[[Projects/...]]", ...]
+sources: [...]
+ai-first: true
+```
+
 ### `type: task`
 ```yaml
 date: YYYY-MM-DD

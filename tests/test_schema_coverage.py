@@ -79,3 +79,11 @@ def test_every_bootstrap_template_type_has_a_schema():
         if f"type: {t}" not in rules
     ]
     assert missing == [], "\n".join(missing)
+
+
+def test_concept_schema_is_documented():
+    """`/obsidian-ingest` Step 6 (Concepts agent) and `references/vault-schema.md`
+    define `type: concept` notes, so `references/ai-first-rules.md` must carry
+    `### type: concept` explicitly."""
+    rules = (REPO_ROOT / "references" / "ai-first-rules.md").read_text(encoding="utf-8")
+    assert "### `type: concept`" in rules
