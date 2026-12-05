@@ -1610,8 +1610,15 @@ _EXCLUDED_SKILLS = {
 }
 
 
-def list_skills() -> List[Dict[str, Any]]:
-    """List the obsidian-second-brain commands exposable as skills (name + description)."""
+def list_skills(query: str = "") -> List[Dict[str, Any]]:
+    """List the obsidian-second-brain commands exposable as skills (name + description).
+
+    With a query, return only the skills whose name or description holds a query
+    word, best match first. A word matches the start of a word in the skill, so
+    "contradiction" finds "contradictions". A match in the name counts double.
+    A query word found in every skill (such as "obsidian", in most names) is
+    ignored, since it tells the skills apart no better than no word at all. A
+    query with no word left after that returns the full list."""
     cmds = _commands_dir()
     if cmds is None or not cmds.is_dir():
         return []
@@ -1627,6 +1634,54 @@ def list_skills() -> List[Dict[str, Any]]:
                 "description": meta.get("description", ""),
                 "category": meta.get("category", ""),
             }
+        )
+    terms = _query_terms(query or "")
+    if not terms:
+        return out
+    indexed = [(s, _skill_words(s["name"]), _skill_words(s["description"])) for s in out]
+    terms = [
+        t for t in terms
+        if not all(_word_hit(t, n) or _word_hit(t, d) for _, n, d in indexed)
+    ]
+    if not terms:
+        return out
+    scored = []
+    for skill, name_words, desc_words in indexed:
+        score = sum(
+            2 if _word_hit(t, name_words) else 1 if _word_hit(t, desc_words) else 0
+            for t in terms
+        )
+        if score:
+            scored.append((-score, skill["name"], skill))
+    scored.sort(key=lambda row: (row[0], row[1]))
+    return [skill for _, _, skill in scored]
+
+
+def _skill_words(text: str) -> set:
+    return {w for w in re.split(r"\W+", (text or "").lower()) if w}
+
+
+def _word_hit(term: str, words: set) -> bool:
+    return any(w.startswith(term) for w in words)
+
+
+def skills_listing(query: str = "") -> Dict[str, Any]:
+    """The obsidian_list_skills reply: every skill, or the ranked matches for a query."""
+    q = (query or "").strip()
+    everything = list_skills()
+    if not q:
+        return {"skills": everything}
+    matched = list_skills(q)
+    out: Dict[str, Any] = {
+        "query": q,
+        "matched": len(matched),
+        "total": len(everything),
+        "skills": matched,
+    }
+    if not matched:
+        out["hint"] = (
+            "No skill matched. Try other words, or call obsidian_list_skills "
+            f"with no query to see all {len(everything)}."
         )
     return out
 

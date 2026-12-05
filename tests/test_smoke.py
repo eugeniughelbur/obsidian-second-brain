@@ -904,6 +904,100 @@ def test_mcp_vault_ops_skills_exclude_niche(monkeypatch):
     assert "instructions" in vault_ops.get_skill("obsidian-save")
 
 
+def _skill_dir(tmp_path, monkeypatch, skills):
+    """Point the skill list at a synthetic commands/ dir of name -> description."""
+    cmds = tmp_path / "commands"
+    cmds.mkdir()
+    for name, desc in skills.items():
+        (cmds / f"{name}.md").write_text(
+            f'---\ndescription: "{desc}"\n---\n\nSteps for {name}.\n', encoding="utf-8"
+        )
+    monkeypatch.setenv("OBSIDIAN_COMMANDS_DIR", str(cmds))
+
+
+def test_mcp_skills_query_ranks_name_match_above_description_match(tmp_path, monkeypatch):
+    """A query word in the skill's name outranks the same word in another skill's
+    description, even when the description match sorts first by name."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {
+        "zeta-save": "Store a note in the vault",
+        "beta": "Save the chat to the vault",
+        "gamma": "Draw a chart",
+    })
+    assert [s["name"] for s in vault_ops.list_skills("save")] == ["zeta-save", "beta"]
+
+
+def test_mcp_skills_query_matches_word_starts(tmp_path, monkeypatch):
+    """A query word matches the start of a skill word, so the singular finds the plural."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {
+        "reconcile": "Resolve contradictions between notes",
+        "gamma": "Draw a chart",
+    })
+    assert [s["name"] for s in vault_ops.list_skills("contradiction")] == ["reconcile"]
+
+
+def test_mcp_skills_query_ignores_a_word_every_skill_has(tmp_path, monkeypatch):
+    """A word found in every skill narrows nothing, so it must not pull in skills
+    that miss the words that do narrow."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {
+        "alpha": "Save a note to the vault",
+        "beta": "Search the vault",
+        "gamma": "Chart the vault",
+    })
+    assert [s["name"] for s in vault_ops.list_skills("vault save")] == ["alpha"]
+
+
+def test_mcp_skills_query_of_only_common_words_returns_all(tmp_path, monkeypatch):
+    """A query whose every word is in every skill returns the full list, not nothing."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {"alpha": "Save to the vault", "beta": "Chart the vault"})
+    assert [s["name"] for s in vault_ops.list_skills("vault")] == ["alpha", "beta"]
+
+
+def test_mcp_skills_query_without_narrowing_words_returns_all(tmp_path, monkeypatch):
+    """A query of only stopwords or short words returns the full list, not nothing."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {"alpha": "Save a note", "beta": "Draw a chart"})
+    assert [s["name"] for s in vault_ops.list_skills("the a")] == ["alpha", "beta"]
+
+
+def test_mcp_skills_query_never_returns_excluded_skills(tmp_path, monkeypatch):
+    """The #60 exclusions hold under a query too."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {
+        "obsidian-health": "Run a vault health check",
+        "checkup": "Health of one project",
+        "gamma": "Draw a chart",
+    })
+    assert [s["name"] for s in vault_ops.list_skills("health")] == ["checkup"]
+
+
+def test_mcp_skills_listing_reply_shapes(tmp_path, monkeypatch):
+    """No query keeps the old reply shape; a query adds counts; no match adds a hint."""
+    vault_ops = _load_vault_ops()
+    _skill_dir(tmp_path, monkeypatch, {"alpha": "Save a note", "beta": "Draw a chart"})
+
+    assert set(vault_ops.skills_listing("")) == {"skills"}
+
+    hit = vault_ops.skills_listing("chart")
+    assert (hit["matched"], hit["total"]) == (1, 2)
+    assert [s["name"] for s in hit["skills"]] == ["beta"]
+    assert "hint" not in hit
+
+    miss = vault_ops.skills_listing("zzzz")
+    assert (miss["matched"], miss["skills"]) == (0, [])
+    assert "all 2" in miss["hint"]
+
+
+def test_mcp_skills_query_finds_real_command(monkeypatch):
+    """Against the shipped commands/, a one-word query puts its own skill first."""
+    vault_ops = _load_vault_ops()
+    monkeypatch.delenv("OBSIDIAN_COMMANDS_DIR", raising=False)
+    assert vault_ops.list_skills("youtube")[0]["name"] == "youtube"
+
+
 def test_mcp_vault_ops_get_skill_rejects_path_traversal(monkeypatch):
     """get_skill must reject names that are not flat slugs, so a crafted name
     cannot escape the commands/ dir via path traversal (lstrip('/') alone does

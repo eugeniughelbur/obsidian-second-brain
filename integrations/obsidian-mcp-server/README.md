@@ -32,7 +32,7 @@ Skill tools (the higher-level behaviors, per Issue #60 - "use the skills, not ju
 
 | Tool | What it does |
 |---|---|
-| `obsidian_list_skills()` | List the obsidian-second-brain commands available as skills (name + description) |
+| `obsidian_list_skills(query="")` | List the obsidian-second-brain commands available as skills (name + description). Pass a few words as `query` (e.g. `"youtube"`) to get only the matching skills, best first, with `matched` and `total` counts |
 | `obsidian_get_skill(name)` | Return a command's playbook (step-by-step instructions) for the agent to execute, using the data tools above for actual vault I/O |
 
 The skill tools expose the command playbooks (e.g. `obsidian-ingest`, `idea-discovery`, `obsidian-find`) so the connecting agent runs the real skill behavior with its own model - ingest, for instance, is multi-step (it rewrites and links existing pages), so it runs as an agent-executed skill rather than a single function. Niche / agent-only / Claude-only commands (challenge, health, the scheduled agents, and the Google Calendar commands) are excluded from the exposed set. Override the commands source with `OBSIDIAN_COMMANDS_DIR` if the server is deployed away from the repo.

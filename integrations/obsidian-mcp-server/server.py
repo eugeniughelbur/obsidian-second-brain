@@ -205,14 +205,16 @@ def obsidian_vault_health() -> str:
 
 
 @mcp.tool()
-def obsidian_list_skills() -> str:
+def obsidian_list_skills(query: str = "") -> str:
     """List the obsidian-second-brain skills (commands) available to run.
 
     Use this to discover higher-level behaviors beyond raw search/read/save -
     e.g. ingest a source, capture and graduate ideas, reconcile contradictions.
+    Pass a few words as `query` (e.g. "youtube" or "fix contradictions") to get
+    only the matching skills, best first, instead of the full list.
     Then call obsidian_get_skill(name) to get the steps.
     """
-    return json.dumps({"skills": vault_ops.list_skills()})
+    return json.dumps(vault_ops.skills_listing(query))
 
 
 @mcp.tool()
