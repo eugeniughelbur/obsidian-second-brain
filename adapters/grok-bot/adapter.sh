@@ -123,13 +123,16 @@ MCP server. Use these MCP tools for vault reads, writes, and queries:
 
 - `obsidian_search(query, limit)` - search the vault (lexical + semantic)
 - `obsidian_read_note(path)` - read a note by vault-relative path
-- `obsidian_save_note(title, content, note_type, tags)` - create a new note
+- `obsidian_read_notes(paths)` - read up to 20 notes in one call
+- `obsidian_query(type, tags, status, fields, date_from, date_to, changed_since, folder, sort, limit)` - filter notes by frontmatter; only `changed_since` lists recently changed notes
+- `obsidian_save_note(title, content, type, tags)` - create a new note
 - `obsidian_update_note(path, append, heading, set_fields)` - update an existing note
-- `obsidian_replace_note_section(path, heading, new_content)` - replace a section
-- `obsidian_move_note(path, new_path)` - move or rename a note
-- `obsidian_capture(idea_text)` - quick-capture an idea (minimal schema)
+- `obsidian_replace_text(path, old_text, new_text)` - replace one exact block in a note
+- `obsidian_move_note(source, destination)` - move or rename a note
+- `obsidian_capture(text, tags)` - quick-capture an idea (minimal schema)
 - `obsidian_validate_note(path)` - validate against the AI-first spec
 - `obsidian_backlinks(target)` - find notes linking to a target
+- `obsidian_path(source, target)` - shortest chain of links between two notes
 - `obsidian_vault_health()` - run a full vault health check
 
 **After writing any note, always call `obsidian_validate_note` with the path** to

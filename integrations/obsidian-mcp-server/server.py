@@ -33,7 +33,7 @@ or wire it into a client's MCP config (see README.md).
 # (no `if TYPE_CHECKING:` guarded names in those positions).
 #
 # The plugin pins `mcp>=2.3,<3` (since 2026-12): 2.3 speaks MCP protocol
-# 2026-07-28, which the skills extension needs (see skills_ext.py). On 2.3 all 12 tools register with the import absent. The
+# 2026-07-28, which the skills extension needs (see skills_ext.py). On 2.3 all 15 tools register with the import absent. The
 # server must still run on every 1.x too: installs registered by the older
 # `mcp<2` launch command (scripts/setup.sh before 2026-12) keep resolving 1.x,
 # and a resolver that lands on an old 1.x such as 1.9.4 hits the issubclass
@@ -190,6 +190,60 @@ def obsidian_backlinks(target: str) -> str:
     a note is referenced before editing or to navigate the knowledge graph.
     """
     return json.dumps(vault_ops.backlinks(target))
+
+
+@mcp.tool()
+def obsidian_query(
+    type: str | None = None,
+    tags: list[str] | None = None,
+    status: str | None = None,
+    fields: dict[str, str] | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    changed_since: str | None = None,
+    folder: str | None = None,
+    sort: str = "updated",
+    limit: int = 20,
+    include_faded: bool = False,
+) -> str:
+    """Filter notes by frontmatter instead of words. All filters combine (AND).
+
+    `tags`: note must carry all. `fields`: scalar field equals value, any case.
+    `date_from`/`date_to`: on `date:`. `changed_since` (YYYY-MM-DD): last
+    updated: > date: > file mtime. Recently changed notes: call with only
+    changed_since, newest first. `folder`: path prefix. `sort`: updated (newest
+    first), date, title. `limit` max 100. Faded statuses (superseded, archived,
+    done...) are hidden unless `status` names one or include_faded is true.
+    Returns rows plus `total` and `truncated`.
+    """
+    return json.dumps(
+        vault_ops.query_notes(
+            type=type, tags=tags, status=status, fields=fields, date_from=date_from,
+            date_to=date_to, changed_since=changed_since, folder=folder, sort=sort,
+            limit=limit, include_faded=include_faded,
+        )
+    )
+
+
+@mcp.tool()
+def obsidian_read_notes(paths: list[str]) -> str:
+    """Read up to 20 notes in one call. One bad path does not fail the batch.
+
+    Each note is capped at 8000 characters and the call at 60000; a cut note
+    has `truncated` and `next_offset` for obsidian_read_note.
+    """
+    return json.dumps(vault_ops.read_notes(paths))
+
+
+@mcp.tool()
+def obsidian_path(source: str, target: str, max_hops: int = 6) -> str:
+    """Shortest chain of links between two notes: how is X connected to Y.
+
+    `source`/`target`: vault-relative path, title or alias. Links count both
+    ways; each step reports its real direction and any typed relation. An
+    ambiguous name returns candidates instead of guessing.
+    """
+    return json.dumps(vault_ops.link_path(source, target, max_hops=max_hops))
 
 
 @mcp.tool()

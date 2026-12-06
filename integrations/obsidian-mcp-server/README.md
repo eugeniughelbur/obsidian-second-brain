@@ -26,6 +26,9 @@ Curator tools (guarded mutation + graph + health, per Issue #79):
 | `obsidian_update_note(path, append, heading, set_fields)` | Guarded edit of an existing note: append a section and/or merge scalar frontmatter; preserves the rest verbatim, never creates, never touches `tags:` blocks, stamps `updated` |
 | `obsidian_validate_note(path)` | Check a note for AI-first compliance (frontmatter keys, `## For future agent` preamble) and unresolved `[[wikilinks]]` |
 | `obsidian_backlinks(target)` | List every note that links to `target` via `[[wikilink]]` |
+| `obsidian_query(type, tags, status, fields, date_from, date_to, changed_since, folder, sort, limit, include_faded)` | Filter notes by frontmatter instead of words. Filters combine; faded statuses (superseded, archived, done...) are hidden unless `status` names one or `include_faded` is true; `limit` max 100. Recently changed notes: `obsidian_query(changed_since="2026-12-01")` returns them newest first. Same skip set as search (`_export/`, `.trash/`, backups never appear) |
+| `obsidian_read_notes(paths)` | Read up to 20 notes in one call, with the same path guard as `obsidian_read_note` per path. One bad path reports its own error. Capped at 8000 characters per note and 60000 per call; a cut note returns `next_offset` |
+| `obsidian_path(source, target, max_hops=6)` | Shortest chain of links between two notes (path, title or alias). Links count both ways, each step reports its real direction and any typed `relations:` edge. An ambiguous name returns candidates. The link graph is cached and rebuilt when the vault changes |
 | `obsidian_vault_health()` | Bounded structural summary: orphans, wanted notes (linked but unwritten - a wishlist, not errors), notes missing frontmatter (counts + capped samples) |
 
 Skill tools (the higher-level behaviors, per Issue #60 - "use the skills, not just file search"):

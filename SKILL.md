@@ -44,7 +44,7 @@ If another Obsidian plugin also holds a SessionStart hook, the injected context 
 Use standard file tools (Read, Write, Edit, Glob) against the vault path. The vault is plain markdown, so every operation in this skill works this way with no setup. This is the normal path in Claude Code - the commands below use these tools directly.
 
 **Method B - MCP server (optional, mainly for non-Claude-Code clients):**
-This repo ships its own MCP server at `integrations/obsidian-mcp-server/` that exposes the vault as tools (`obsidian_search`, `obsidian_read_note`, `obsidian_save_note`, `obsidian_capture`, plus curator tools). It exists so other MCP clients - Hermes Agent, Claude Desktop, Cursor - can use the vault as a knowledge layer; in Claude Code itself, Method A is simpler and preferred. If those `obsidian_*` tools happen to be available in your client, you may use them instead of raw file tools. Setup lives in `integrations/obsidian-mcp-server/README.md` (it is `uv run --no-project --with 'mcp>=2.3,<3' python .../server.py` with `OBSIDIAN_VAULT_PATH` set, not an `npx` package). Since the bookkeeping change, every write through the server also validates the note, adds the index entry, appends the operation-log line, and runs `OBSIDIAN_POST_WRITE_CMD` when set - see `integrations/obsidian-mcp-server/README.md`, "Bookkeeping after writes".
+This repo ships its own MCP server at `integrations/obsidian-mcp-server/` that exposes the vault as tools (`obsidian_search`, `obsidian_read_note`, `obsidian_read_notes`, `obsidian_query`, `obsidian_path`, `obsidian_save_note`, `obsidian_capture`, plus curator tools). It exists so other MCP clients - Hermes Agent, Claude Desktop, Cursor - can use the vault as a knowledge layer; in Claude Code itself, Method A is simpler and preferred. If those `obsidian_*` tools happen to be available in your client, you may use them instead of raw file tools. Setup lives in `integrations/obsidian-mcp-server/README.md` (it is `uv run --no-project --with 'mcp>=2.3,<3' python .../server.py` with `OBSIDIAN_VAULT_PATH` set, not an `npx` package). Since the bookkeeping change, every write through the server also validates the note, adds the index entry, appends the operation-log line, and runs `OBSIDIAN_POST_WRITE_CMD` when set - see `integrations/obsidian-mcp-server/README.md`, "Bookkeeping after writes".
 
 ### 1. First time in a vault → read `_CLAUDE.md`
 
@@ -105,7 +105,7 @@ See `references/vault-schema.md` for full structural details.
 ## Core Operating Principles
 
 ### AI-first vault rule (applies to every note)
-The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 49 commands - must follow `references/ai-first-rules.md`:
+The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 50 commands - must follow `references/ai-first-rules.md`:
 
 1. **Self-contained context** - each note explains itself; don't rely on backlinks alone
 2. **"For future agent" preamble** - 2-3 sentence summary so any compatible agent can decide relevance in 10 seconds
@@ -617,6 +617,23 @@ Steps:
 3. Dry run: `uv run --directory "SKILL_ROOT" scripts/merge_notes.py --path <vault> --canonical <a> --retire <b> --merged-body-file <scratch>`. It prints the frontmatter conflicts (canonical wins, the retired value goes under `merged_from:`; list fields such as `tags` and `aliases` are unioned instead), the alias folded in, and the full text of both proposed notes. Show it verbatim.
 4. Ask for explicit confirmation, then re-run the identical command with `--apply`. Dry run and apply share one `compute_merge()`, so what was previewed is what gets written.
 5. Report which note survived, which became `type: redirect` (schema in `references/ai-first-rules.md`, Documented exceptions), the conflicts, and the contradictions the body documents. Log `merge | <retired> -> <canonical>` per the operation-log convention.
+
+---
+
+### `/obsidian-undo [checkpoint id]`
+
+**Undoes a run that rewrote many notes. Dry run first, restore only after the user confirms.**
+
+`/obsidian-save`, `/obsidian-ingest`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-merge` each take a checkpoint before their first vault write and after their last (`scripts/vault_checkpoint.py begin|end`). A checkpoint failure never blocks them. Snapshots are commits on private refs `refs/osb/checkpoints/<id>/before` and `.../after`, built with git plumbing in a throwaway index, so the user's branch, HEAD, index and working tree never change. The vault must be inside a git repo (a subfolder of a bigger repo works; `.obsidian/` is ignored). Otherwise every call prints `"skipped": true` and exits 0.
+
+Steps:
+1. Read `_CLAUDE.md` for the vault path. Run `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> list`. If the vault is not a git repo, say so once and suggest `git init` in the vault.
+2. Pick the checkpoint (the argument, or ask; suggest the newest one with `has_after: true`).
+3. Dry run: `... undo <id>`. It lists `restore`, `delete` (files the run created) and `refused` (files edited since the run, left alone). If `fallback` is true the run never called `end`, so the diff is against the current files: say so first.
+4. Ask for explicit confirmation, then re-run with `--apply`. A fresh checkpoint labeled `undo-<id>` is taken first, so the undo can itself be undone.
+5. Report restored, deleted, refused and the safety checkpoint id. Log `undo | <id> (<label>)` to `Logs/YYYY-MM-DD.md` or `log.md`, following `references/ai-first-rules.md`.
+
+`prune` keeps the newest 30 checkpoints per vault (`OSB_CHECKPOINT_KEEP` changes it); `begin` runs it.
 
 ---
 
@@ -1320,6 +1337,15 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 ---
 
+## Vault-first reminder (PreToolUse hook)
+
+Plain grep, rg, find and Glob over the vault also match stale copies under `_export/`, `.trash/` and backup folders, and an agent may quote those as fact. OSB search skips them. This hook adds one short reminder to the agent's context when a `Grep`, `Glob` or `Bash` call searches the vault broadly. The reminder points to `obsidian_search` / `obsidian_read_note`, or to `scripts/vault_search.py`.
+
+- It never blocks a call and always exits 0. Any error ends in silence.
+- It speaks at most 3 times per session. A search pinned to one note file stays silent, and so does every `Read`.
+- It is on by default when a vault is configured. Turn it off with `OSB_VAULT_NUDGE=0`, in the environment or the toolkit config file.
+- Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`. Claude Code only for now.
+
 ## Write-Time AI-First Validator (PostToolUse Hook)
 
 A non-blocking validator that fires after every `Write` or `Edit` on a markdown file inside the configured vault. It warns when the file fails the AI-first rule (missing required frontmatter, missing `## For future agent` preamble, broken YAML) and surfaces the warning back to the active agent on stderr so it can repair the note in the same turn.
@@ -1410,6 +1436,7 @@ The default install path (`scripts/setup.sh`) writes `OBSIDIAN_VAULT_PATH` into 
 - `scripts/setup.sh` - One-command installer (wires hook + env var + MCP)
 - `scripts/bootstrap_vault.py` - Bootstrap a complete vault from scratch
 - `scripts/vault_health.py` - Audit a vault for structural issues
+- `scripts/vault_checkpoint.py` - Snapshot the vault before and after a rewriting command and undo it (`begin`, `end`, `list`, `show`, `undo`, `prune`)
 - `scripts/checkin.py` - Pick old people and project notes, keep the open check-in questions in `<vault>/.checkin.json`, render the cards, stamp `last-checked` (used by `/obsidian-checkin`)
 - `scripts/check_notes.py` - Run the write-time AI-first hook over a list of notes, for hosts with no hook runtime (Grok Bot, cron agents); `--fix` rewrites banned characters, exit 1 on anything left
 

@@ -193,6 +193,50 @@ else
   green "   SessionStart hook wired (injects _CLAUDE.md once per session)"
 fi
 
+# ── add vault-first PreToolUse nudge ─────────────────────────────────────────
+# Reminds the agent, on Grep/Glob/Bash calls that search the vault, to use OSB
+# search (it skips _export/, .trash/ and backup copies). Never blocks.
+
+NUDGE_HOOK="$SKILL_DIR/hooks/vault-first-nudge.sh"
+[[ -f "$NUDGE_HOOK" ]] && chmod +x "$NUDGE_HOOK"
+
+EXISTING_NUDGE=$(jq -r '
+  .hooks.PreToolUse // [] |
+  .[].hooks // [] |
+  .[].command // ""
+' "$SETTINGS" 2>/dev/null | grep -F "vault-first-nudge" || true)
+
+if [[ -n "$EXISTING_NUDGE" ]]; then
+  if [[ "$EXISTING_NUDGE" == "$NUDGE_HOOK" ]]; then
+    yellow "   PreToolUse nudge already configured - skipping"
+  else
+    jq --arg cmd "$NUDGE_HOOK" '
+      .hooks.PreToolUse = [
+        .hooks.PreToolUse[]? |
+        .hooks = [
+          .hooks[]? |
+          if ((.command // "") | contains("vault-first-nudge"))
+          then .command = $cmd else . end
+        ]
+      ]
+    ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    green "   PreToolUse nudge path refreshed"
+  fi
+else
+  jq --arg cmd "$NUDGE_HOOK" '
+    .hooks = (.hooks // {}) |
+    .hooks.PreToolUse = (.hooks.PreToolUse // []) + [{
+      "matcher": "Grep|Glob|Bash",
+      "hooks": [{
+        "type": "command",
+        "command": $cmd,
+        "timeout": 5
+      }]
+    }]
+  ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+  green "   PreToolUse nudge wired (vault-first search reminder; off: OSB_VAULT_NUDGE=0)"
+fi
+
 # ── register slash commands ──────────────────────────────────────────────────
 
 step "3. Registering slash commands in $OSB_HOME/.claude/commands/..."

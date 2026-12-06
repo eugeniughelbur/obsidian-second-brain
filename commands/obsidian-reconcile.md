@@ -15,6 +15,8 @@ The optional argument is a topic or entity to focus on. If not provided, scan th
 1. Read `_CLAUDE.md` first if it exists in the vault root
 2. Read `index.md` to understand the full vault landscape
 
+2b. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-reconcile`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
+
 3. Spawn parallel subagents to find contradictions:
    - **Claims agent**: scan the concepts and projects folders (resolved per `references/folder-map.md`) for factual claims - find pairs that contradict each other
    - **Entity agent**: scan the entities folders (resolved per `references/folder-map.md`, which gives Obsidian-style vaults a separate folder for some entity kinds) for outdated roles, companies, or descriptions that conflict with newer sources
@@ -50,6 +52,8 @@ The optional argument is a topic or entity to focus on. If not provided, scan th
    - Rebuild affected sections of `index.md`
    - Append to the operation log: if `Logs/` exists write `**HH:MM** - reconcile | X contradictions reported, P proven, D dropped as unproven, Y auto-resolved, Z flagged for user` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] reconcile | X contradictions reported, P proven, D dropped as unproven, Y auto-resolved, Z flagged for user` to `log.md`
    - Update today's daily note with a reconciliation summary
+
+6b. **Checkpoint (after the last write).** Close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
 
 7. Report back:
    - **Auto-resolved** (list with old claim → new claim and why)

@@ -1990,3 +1990,396 @@ def _apply_fields(fm_lines: List[str], fields: Dict[str, str]) -> List[str]:
     for k, v in remaining.items():
         lines.append(f"{k}: {v}")
     return lines
+
+
+# ---------------------------------------------------------------------------
+# Structured query, batch read, link path
+# ---------------------------------------------------------------------------
+
+_QUERY_DEFAULT_LIMIT = 20
+_QUERY_MAX_LIMIT = 100
+_QUERY_HEAD_CHARS = 16_000
+_QUERY_SORTS = ("updated", "date", "title")
+_FM_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):[ \t]*(.*?)\s*$")
+_ISO_DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _fm_unquote(value: str) -> str:
+    v = value.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+        v = v[1:-1]
+    return v.strip()
+
+
+def _fm_fields(text: str) -> Dict[str, Any]:
+    """Parse top-level frontmatter into {key: str | list[str]} without PyYAML.
+
+    Scalars stay strings, inline lists and block lists become lists, nested
+    mappings are skipped. Enough for filtering; never used to rewrite a note."""
+    fm_lines, _, had = _split_frontmatter(text)
+    out: Dict[str, Any] = {}
+    if not had:
+        return out
+    i = 0
+    while i < len(fm_lines):
+        m = _FM_KEY_RE.match(fm_lines[i])
+        i += 1
+        if not m:
+            continue
+        key, raw = m.group(1), m.group(2)
+        if not raw:
+            items: List[str] = []
+            while i < len(fm_lines):
+                item = re.match(r"^[ \t]*-[ \t]+(.+?)\s*$", fm_lines[i])
+                if not item:
+                    break
+                items.append(_fm_unquote(item.group(1)))
+                i += 1
+            if items:
+                out[key] = items
+            continue
+        if raw.startswith("[") and raw.endswith("]") and not raw.startswith("[["):
+            out[key] = [_fm_unquote(p) for p in raw[1:-1].split(",") if p.strip()]
+        else:
+            out[key] = _fm_unquote(raw)
+    return out
+
+
+def _fm_norm(value: Any) -> str:
+    """Comparable form of a scalar: unquoted, [[link]] unwrapped, NFC, lowercase."""
+    v = _fm_unquote(str(value))
+    if v.startswith("[[") and v.endswith("]]"):
+        v = v[2:-2].split("|", 1)[0].split("#", 1)[0]
+    return _nfc(v.strip()).lower()
+
+
+def _fm_day(value: Any) -> str:
+    """The YYYY-MM-DD at the start of a frontmatter value, or ''."""
+    if not isinstance(value, str):
+        return ""
+    m = _ISO_DAY_RE.match(value.strip())
+    return m.group(0) if m else ""
+
+
+def _check_day(name: str, value: Optional[str]) -> Optional[str]:
+    """Return the normalized YYYY-MM-DD, '' when unset. Raises ValueError if bad."""
+    if value is None or not str(value).strip():
+        return ""
+    day = _fm_day(str(value))
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"{name} must be an ISO date like 2026-12-01") from None
+    return day
+
+
+def query_notes(
+    *,
+    type: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    status: Optional[str] = None,
+    fields: Optional[Dict[str, str]] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    changed_since: Optional[str] = None,
+    folder: Optional[str] = None,
+    sort: str = "updated",
+    limit: int = _QUERY_DEFAULT_LIMIT,
+    include_faded: bool = False,
+) -> Dict[str, Any]:
+    """Filter notes by frontmatter. Same skip set and file cap as search."""
+    vault = resolve_vault()
+    try:
+        d_from = _check_day("date_from", date_from)
+        d_to = _check_day("date_to", date_to)
+        d_changed = _check_day("changed_since", changed_since)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    if sort not in _QUERY_SORTS:
+        return {"error": f"sort must be one of: {', '.join(_QUERY_SORTS)}"}
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        return {"error": "limit must be an integer"}
+    limit = max(1, min(limit, _QUERY_MAX_LIMIT))
+    if fields is not None and not isinstance(fields, dict):
+        return {"error": "fields must be an object of field: value"}
+    if tags is not None and not isinstance(tags, list):
+        return {"error": "tags must be a list"}
+
+    want_type = _fm_norm(type) if type else ""
+    want_status = _fm_norm(status) if status else ""
+    want_tags = {_fm_norm(t).lstrip("#") for t in (tags or []) if str(t).strip()}
+    want_fields = {str(k): _fm_norm(v) for k, v in (fields or {}).items()}
+    prefix = (folder or "").strip().replace("\\", "/").strip("/")
+    prefix = _nfc(prefix).lower()
+
+    rows: List[Dict[str, Any]] = []
+    for i, md in enumerate(_iter_notes(vault)):
+        if i >= _MAX_FILES_SCANNED:
+            break
+        rel = md.relative_to(vault).as_posix()
+        if prefix:
+            low = _nfc(rel).lower()
+            if not (low == prefix or low.startswith(prefix + "/")):
+                continue
+        if _resolve_in_vault(vault, rel) is None:
+            continue  # a symlink pointing outside the vault
+        text = _read_safe(md, limit=_QUERY_HEAD_CHARS)
+        if text is None:
+            continue
+        fm = _fm_fields(text)
+        note_type = fm.get("type") if isinstance(fm.get("type"), str) else ""
+        note_status = fm.get("status") if isinstance(fm.get("status"), str) else ""
+        if want_type and _fm_norm(note_type) != want_type:
+            continue
+        if want_status:
+            if _fm_norm(note_status) != want_status:
+                continue
+        elif not include_faded and _fm_norm(note_status) in _STALE_STATUSES:
+            continue
+        raw_tags = fm.get("tags", [])
+        note_tags = [raw_tags] if isinstance(raw_tags, str) and raw_tags else list(raw_tags)
+        if want_tags and not want_tags <= {_fm_norm(t).lstrip("#") for t in note_tags}:
+            continue
+        ok = True
+        for key, want in want_fields.items():
+            have = fm.get(key)
+            if have is None:
+                ok = False
+            elif isinstance(have, list):
+                ok = want in {_fm_norm(h) for h in have}
+            else:
+                ok = _fm_norm(have) == want
+            if not ok:
+                break
+        if not ok:
+            continue
+        day = _fm_day(fm.get("date"))
+        if d_from or d_to:
+            if not day or (d_from and day < d_from) or (d_to and day > d_to):
+                continue
+        updated = _fm_day(fm.get("updated"))
+        held = updated or day
+        if not held:
+            try:
+                held = datetime.fromtimestamp(md.stat().st_mtime).strftime("%Y-%m-%d")
+            except OSError:
+                held = ""
+        if d_changed and (not held or held < d_changed):
+            continue
+        rows.append({
+            "path": rel,
+            "title": md.stem,
+            "type": note_type or None,
+            "date": day or None,
+            "updated": updated or None,
+            "status": note_status or None,
+            "tags": note_tags,
+            "_held": held,
+        })
+
+    if sort == "title":
+        rows.sort(key=lambda r: (r["title"].lower(), r["path"]))
+    else:
+        field = "_held" if sort == "updated" else "date"
+        rows.sort(key=lambda r: r["path"])
+        rows.sort(key=lambda r: r[field] or "", reverse=True)
+    total = len(rows)
+    out_rows = [{k: v for k, v in r.items() if k != "_held"} for r in rows[:limit]]
+    return {
+        "total": total,
+        "returned": len(out_rows),
+        "truncated": total > len(out_rows),
+        "results": out_rows,
+    }
+
+
+_BATCH_MAX_PATHS = 20
+_BATCH_NOTE_CHARS = 8_000
+_BATCH_TOTAL_CHARS = 60_000
+
+
+def read_notes(paths: List[str]) -> Dict[str, Any]:
+    """Read several notes in one call, each through read_note (same confinement).
+
+    One bad path reports its own error and never fails the batch. Each note is
+    cut at _BATCH_NOTE_CHARS and the whole call at _BATCH_TOTAL_CHARS; a cut
+    note carries `truncated` and `next_offset` for obsidian_read_note."""
+    if not isinstance(paths, list) or not paths:
+        return {"error": "paths must be a non-empty list"}
+    if len(paths) > _BATCH_MAX_PATHS:
+        return {"error": f"at most {_BATCH_MAX_PATHS} paths per call, got {len(paths)}"}
+    remaining = _BATCH_TOTAL_CHARS
+    notes: List[Dict[str, Any]] = []
+    skipped = 0
+    for p in paths:
+        if not isinstance(p, str):
+            notes.append({"path": str(p), "error": "path must be a string"})
+            continue
+        if remaining < 1:
+            notes.append({"path": p, "skipped": "total character cap reached"})
+            skipped += 1
+            continue
+        res = read_note(p, offset=0, limit=min(_BATCH_NOTE_CHARS, remaining))
+        if "error" in res:
+            notes.append({"path": p, "error": res["error"]})
+            continue
+        remaining -= len(res["content"])
+        notes.append({
+            "path": res["path"],
+            "content": res["content"],
+            "total_chars": res["total_chars"],
+            "truncated": res["truncated"],
+            "next_offset": res["next_offset"],
+        })
+    return {
+        "notes": notes,
+        "truncated": any(n.get("truncated") for n in notes) or skipped > 0,
+        "total_char_cap": _BATCH_TOTAL_CHARS,
+    }
+
+
+_PATH_DEFAULT_HOPS = 6
+_PATH_MAX_HOPS = 20
+_GRAPH_CACHE: Dict[str, Any] = {}
+_GRAPH_LOCK = Lock()
+
+
+def _vault_stamp(vault: Path) -> tuple:
+    """Cheap change detector: note count, newest mtime, sum of mtimes."""
+    n = newest = total = 0
+    for md in vault.rglob("*.md"):
+        parts = md.relative_to(vault).parts
+        if any(p.lower() in _SKIP_DIRS or p.lower().endswith("templates") for p in parts):
+            continue
+        try:
+            ns = md.stat().st_mtime_ns
+        except OSError:
+            continue
+        n += 1
+        total += ns
+        newest = max(newest, ns)
+    return (n, newest, total)
+
+
+def _link_index(vault: Path) -> Dict[str, Any]:
+    """Adjacency + name index for the vault, rebuilt only when the stamp moves."""
+    import link_graph  # scripts/ is on sys.path via osb_env above
+
+    key = str(vault)
+    stamp = _vault_stamp(vault)
+    with _GRAPH_LOCK:
+        hit = _GRAPH_CACHE.get(key)
+        if hit and hit["stamp"] == stamp:
+            return hit
+    graph = link_graph.build_graph(vault)
+    paths = {n["path"]: n["title"] for n in graph["nodes"]}
+    names: Dict[str, set] = {}
+    for rel, title in paths.items():
+        names.setdefault(_norm_link(title), set()).add(rel)
+        head = _read_safe(vault / rel, limit=8_000) or ""
+        for alias in _frontmatter_aliases(head):
+            names.setdefault(_norm_link(alias), set()).add(rel)
+    links: Dict[tuple, bool] = {}
+    adj: Dict[str, set] = {rel: set() for rel in paths}
+    for e in graph["edges"]:
+        links[(e["from"], e["to"])] = True
+        adj[e["from"]].add(e["to"])
+        adj[e["to"]].add(e["from"])
+    typed: Dict[tuple, List[Dict[str, str]]] = {}
+    for e in graph["typed_edges"]:
+        typed.setdefault(tuple(sorted((e["from"], e["to"]))), []).append(
+            {"type": e["type"], "from": e["from"], "to": e["to"]}
+        )
+        adj[e["from"]].add(e["to"])
+        adj[e["to"]].add(e["from"])
+        links.setdefault((e["from"], e["to"]), True)
+    entry = {
+        "stamp": stamp, "paths": paths, "names": names,
+        "adj": {k: sorted(v) for k, v in adj.items()}, "links": links, "typed": typed,
+    }
+    with _GRAPH_LOCK:
+        _GRAPH_CACHE.clear()
+        _GRAPH_CACHE[key] = entry
+    return entry
+
+
+def _resolve_note_ref(idx: Dict[str, Any], ref: str) -> tuple:
+    """Return (path, None) for one match, (None, [candidates]) otherwise."""
+    key = (ref or "").strip().replace("\\", "/")
+    by_lower = {_nfc(p).lower(): p for p in idx["paths"]}
+    for form in (key, key + ".md"):
+        hit = by_lower.get(_nfc(form).lower())
+        if hit:
+            return hit, None
+    stem = key[:-3] if key.lower().endswith(".md") else key
+    found = idx["names"].get(_norm_link(stem), set())
+    if len(found) == 1:
+        return next(iter(found)), None
+    return None, sorted(found)
+
+
+def link_path(source: str, target: str, max_hops: int = _PATH_DEFAULT_HOPS) -> Dict[str, Any]:
+    """Shortest chain of links between two notes, with each hop's real direction."""
+    vault = resolve_vault()
+    if not (source or "").strip() or not (target or "").strip():
+        return {"error": "source and target are required"}
+    if not isinstance(max_hops, int) or isinstance(max_hops, bool):
+        return {"error": "max_hops must be an integer"}
+    max_hops = max(1, min(max_hops, _PATH_MAX_HOPS))
+    idx = _link_index(vault)
+    ends = []
+    for label, ref in (("source", source), ("target", target)):
+        hit, cands = _resolve_note_ref(idx, ref)
+        if hit is None:
+            if not cands:
+                return {"found": False, "error": f"{label} not found: {ref}"}
+            return {
+                "found": False,
+                "ambiguous": label,
+                "message": f"{label} '{ref}' matches {len(cands)} notes; pass a vault-relative path",
+                "candidates": cands,
+            }
+        ends.append(hit)
+    src, dst = ends
+    prev: Dict[str, Optional[str]] = {src: None}
+    frontier = [src]
+    depth = 0
+    while frontier and dst not in prev and depth < max_hops:
+        depth += 1
+        nxt: List[str] = []
+        for node in frontier:
+            for nb in idx["adj"].get(node, []):
+                if nb not in prev:
+                    prev[nb] = node
+                    nxt.append(nb)
+        frontier = nxt
+    if dst not in prev:
+        return {
+            "found": False,
+            "from": src,
+            "to": dst,
+            "message": f"no chain of links between these notes within {max_hops} hops",
+        }
+    chain = [dst]
+    while prev[chain[-1]] is not None:
+        chain.append(prev[chain[-1]])
+    chain.reverse()
+    steps = []
+    for a, b in zip(chain, chain[1:]):
+        fwd = (a, b) in idx["links"]
+        back = (b, a) in idx["links"]
+        steps.append({
+            "from": a,
+            "to": b,
+            "direction": "both" if fwd and back else ("forward" if fwd else "backward"),
+            "relations": idx["typed"].get(tuple(sorted((a, b))), []),
+        })
+    return {
+        "found": True,
+        "hops": len(steps),
+        "from": src,
+        "to": dst,
+        "path": [{"path": p, "title": idx["paths"][p]} for p in chain],
+        "steps": steps,
+        "direction_key": "forward: `from` links to `to`; backward: `to` links to `from`",
+    }

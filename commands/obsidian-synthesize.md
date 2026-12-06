@@ -16,6 +16,8 @@ This command can run manually or as a scheduled agent. It thinks for you.
 2. Read `index.md` to understand all existing pages
 3. Read recent operation log: if `Logs/` exists, read the last 2-3 `Logs/YYYY-MM-DD.md` files; otherwise read `log.md` (last 20 entries)
 
+3b. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-synthesize`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
+
 4. Scan for synthesis opportunities - spawn parallel subagents:
 
    - **Cross-source agent**: read all sources ingested in the last 7 days (`raw/`). Find concepts that appear in 2+ unrelated sources. If the same idea shows up in a podcast transcript AND an article AND a daily note - that's a synthesis candidate.
@@ -45,6 +47,7 @@ This command can run manually or as a scheduled agent. It thinks for you.
 6. Update `index.md` with new synthesis pages
 7. Append to the operation log: if `Logs/` exists write `**HH:MM** - synthesize | X synthesis pages created, Y orphans rescued, Z connections found` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] synthesize | X synthesis pages created, Y orphans rescued, Z connections found` to `log.md`. When step 4 held candidates or proposals for `speculation` sources, end the line with `; held: N speculation`
 8. If a daily note exists for today, add a Synthesis section with a brief summary
+9. **Checkpoint (after the last write).** Close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
 
 The vault should generate its own insights. Not just when asked - on its own schedule.
 

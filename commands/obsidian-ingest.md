@@ -12,6 +12,10 @@ Use the obsidian-second-brain skill. Execute `/obsidian-ingest $ARGUMENTS`:
 
 The argument is a URL, file path, directory path, or pasted text. If no argument, ask what to ingest. A directory invokes the procedure below; a single source follows steps 1-9 as before.
 
+## Checkpoint (undo safety)
+
+Skip this when the run is `--preview`, which writes nothing. Before the first vault write, take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault "VAULT" begin --label obsidian-ingest`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command. After the last vault write, before the final report (the end of step 5 for a folder, step 8 for a single source), close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault "VAULT" end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
+
 ## Directory ingestion
 
 Examples: `/obsidian-ingest First-Brain/ --preview`, `/obsidian-ingest Sources/ --batch-size 10`. Warm start is the First Brain use case of this general procedure; no specific vault layout is required.

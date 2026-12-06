@@ -12,6 +12,7 @@ triggers_zh: ["保存这段对话", "把值得保留的内容存进知识库", "
 Use the obsidian-second-brain skill. Execute `/obsidian-save`:
 
 1. Read `_CLAUDE.md` first if it exists in the vault root
+1a. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-save`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
 1b. **Keep the raw chat (opt-in, Claude Code only for now).** Run `uv run --directory "SKILL_ROOT" scripts/session_archive.py --latest --cwd "${CLAUDE_PROJECT_DIR:-$PWD}" --json` (the skill root was given at session start as **Skill root**; substitute it for `SKILL_ROOT`). With `OBSIDIAN_SESSION_ARCHIVE` on, it writes a redacted copy of this conversation to `raw/sessions/` (what was said, without tool output, cut into linked parts of about 7,000 characters) and prints their paths. Add the part that holds each item as a wikilink in the `sources:` of the note it lands in, so a later agent can follow a note back to the full chat. The steps below still pick what is worth a note; the raw copy keeps what they skip. With the flag off it prints `"status": "off"` and writes nothing: carry on. On other agents, skip this step.
 2. Scan the entire conversation and identify all vault-worthy items: decisions, tasks, people mentioned, projects started, ideas, learnings, deals, mentions/shoutouts, AND content-worthy items (hooks, data points, swipe-file material, research findings)
 3. Group items by type: people, projects, tasks, decisions, ideas, deals, content
@@ -27,6 +28,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-save`:
      - **External posts that hit + why** → append to `social-media/swipe-file.md` (link + reason)
      - **Research findings, frameworks, methodologies** → create `social-media/research/YYYY-MM-DD - topic.md`
 5. After all agents complete: update today's daily note with links to everything saved
+5b. **Checkpoint (after the last write).** Close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
 6. Report back: a clean list of what was saved and where
 
 Search before creating anything - duplicate notes are vault rot. Propagate every write to boards, daily note, and linked notes. Never create an orphaned note.
