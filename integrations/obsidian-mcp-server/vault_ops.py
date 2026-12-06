@@ -1559,7 +1559,7 @@ def backlinks(target: str) -> Dict[str, Any]:
         else:
             found = any(_norm_link(link) == stem for link in _wikilinks(text))
         if found:
-            refs.append(str(md.relative_to(vault)))
+            refs.append(rel)  # forward slashes on every OS, like the candidates
     out: Dict[str, Any] = {"target": stem, "count": len(refs), "backlinks": sorted(refs)}
     if shared:
         out["note"] = (
