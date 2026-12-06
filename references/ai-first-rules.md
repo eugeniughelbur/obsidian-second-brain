@@ -352,6 +352,12 @@ Use the same fields as `crew-log`, with `type: crew-lessons` and the file's crea
 Each row holds ID, date, author, recipient, kind, status, text, and evidence.
 Status starts `open`. Only a human keep or drop decision changes it to `kept` or `dropped`.
 
+### `type: crew-lessons-archive`
+
+Use the same fields and row layout as `crew-lessons`, with `type: crew-lessons-archive` and the file's creation date.
+`lessons-archive.md` holds only `kept` and `dropped` rows, moved there by a human-run `archive`.
+New lesson IDs count this file too, so an archived ID is never issued again.
+
 Crew files are append-oriented operational records. They do not create entity stubs or trigger daily-note, index, and operation-log propagation.
 The folder can live outside a vault, and jobs already provide their own dated audit trail.
 Existing prototype files retain their original frontmatter and preambles.

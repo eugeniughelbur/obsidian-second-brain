@@ -53,6 +53,7 @@ python3 scripts/crew.py lesson --from codex --for claude --kind gap --text "Cove
 python3 scripts/crew.py digest --date 2026-10-17
 python3 scripts/crew.py show --agent claude --id L1
 python3 scripts/crew.py keep L1
+python3 scripts/crew.py archive --dry-run
 python3 scripts/crew.py prune --dry-run
 ```
 
@@ -60,6 +61,8 @@ python3 scripts/crew.py prune --dry-run
 
 Run `keep` only after the human chooses that lesson. Use `drop L1` for a lesson they decline.
 Both commands preserve the record and evidence. Repeating a decision is harmless; changing a final decision requires manual review.
+`archive` moves kept and dropped lessons to `lessons-archive.md` when the human asks, so `lessons.md` stops growing. Run it with `--dry-run` first.
+New IDs count both files, so an archived ID is never reused. `show --id` still finds an archived lesson, and `keep` or `drop` on one refuses.
 The CLI is a local tool, so the human gate depends on the caller following this rule.
 
 A job looks like this:
@@ -68,7 +71,7 @@ A job looks like this:
 - 18:40 | codex | brand | Astra pass, 0 errors | landscape/index.html
 ```
 
-`YYYY-MM-DD.md` holds jobs. `lessons.md` holds feedback, with stable IDs and `open`, `kept`, or `dropped` status.
+`YYYY-MM-DD.md` holds jobs. `lessons.md` holds feedback, with stable IDs and `open`, `kept`, or `dropped` status. `lessons-archive.md` holds decided lessons that `archive` moved out.
 Legacy prototype bullet records remain readable. New lessons use a Markdown table; decisions preserve legacy bullet formatting.
 Writes use a local file lock and atomic replacement. Coordinate writers on one host; distributed filesystem locks depend on the filesystem.
 Concurrent copies through file-sync services can conflict. Crew does not resolve sync conflicts.

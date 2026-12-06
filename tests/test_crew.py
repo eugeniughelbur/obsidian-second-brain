@@ -455,6 +455,108 @@ def test_show_id_rejects_unknown_and_malformed_ids(sandbox):
     assert "look like L12" in run("show", "--agent", "claude", "--id", "12", ok=False).stderr
 
 
+def _text(path):
+    return path.read_text(encoding="utf-8")
+
+
+def test_archive_moves_decided_lessons_and_leaves_open_ones(sandbox):
+    """#398 point 5: lessons.md stops growing once decided lessons are archived."""
+    _, folder = sandbox
+    kept, dropped, still_open = (lesson("claude", f"archive lesson {n}") for n in range(3))
+    run("keep", kept)
+    run("drop", dropped)
+    out = run("archive").stdout
+    assert f"Archived 2 decided lessons to lessons-archive.md: {kept}-{dropped}." in out
+    lessons = _text(folder / "lessons.md")
+    assert f"| {still_open} |" in lessons
+    assert f"| {kept} |" not in lessons and f"| {dropped} |" not in lessons
+    archive = _text(folder / "lessons-archive.md")
+    assert "type: crew-lessons-archive" in archive and "## For future agent" in archive
+    assert f"| {kept} |" in archive and "| kept |" in archive
+    assert f"| {dropped} |" in archive and "| dropped |" in archive
+    assert "No kept or dropped lessons to archive." in run("archive").stdout
+
+
+def test_archived_ids_are_never_issued_again(sandbox):
+    """#398 point 5: archiving the newest lesson must not hand its ID to the next one."""
+    ids = [lesson("claude", f"id lesson {n}") for n in range(3)]
+    run("drop", ids[-1])
+    run("archive")
+    assert lesson("claude", "the next lesson") == "L4"
+
+
+def test_new_ids_count_a_hand_made_archive(sandbox):
+    """IDs come from lessons.md plus the archive, however the archive was made."""
+    _, folder = sandbox
+    folder.mkdir()
+    (folder / "lessons-archive.md").write_text(
+        "| L41 | 2026-11-01 | claude | codex | lesson | kept | Old rule | a.md |\n",
+        encoding="utf-8",
+    )
+    assert lesson() == "L42"
+
+
+def test_archive_dry_run_changes_nothing(sandbox):
+    _, folder = sandbox
+    ident = lesson("claude", "dry run lesson")
+    run("drop", ident)
+    before = snapshot(folder)
+    out = run("archive", "--dry-run").stdout
+    assert f"Would archive 1 decided lesson to lessons-archive.md: {ident}." in out
+    assert snapshot(folder) == before
+
+
+def test_archived_lesson_stays_readable_by_id_and_closed_to_decisions(sandbox):
+    ident = lesson("claude", "Archived lesson text")
+    run("drop", ident)
+    run("archive")
+    assert "Archived lesson text" in run("show", "--agent", "claude", "--id", ident).stdout
+    assert f"{ident} is archived as dropped" in run("keep", ident, ok=False).stderr
+    assert "Archived lesson text" not in run("show", "--agent", "claude").stdout
+
+
+def test_archive_finishes_a_run_cut_off_between_its_two_writes(sandbox):
+    """The archive is written first, so a row can sit in both files. It is archived once."""
+    _, folder = sandbox
+    ident = lesson("claude", "half archived")
+    run("drop", ident)
+    row = next(
+        line for line in _text(folder / "lessons.md").splitlines() if f"| {ident} |" in line
+    )
+    (folder / "lessons-archive.md").write_text(row + "\n", encoding="utf-8")
+    run("archive")
+    assert _text(folder / "lessons-archive.md").count(f"| {ident} |") == 1
+    assert f"| {ident} |" not in _text(folder / "lessons.md")
+
+
+def _legacy_lessons(folder):
+    folder.mkdir()
+    open_row = "- L7 | open | 2026-10-16 19:32 | from claude for codex | lesson | Check input | app.py\n"
+    kept_row = "- L8 | kept | 2026-10-16 19:33 | from codex for claude | gap | Missing check\n"
+    (folder / "lessons.md").write_text("## Lessons\n\n" + open_row + kept_row, encoding="utf-8")
+    return open_row
+
+
+def test_archive_moves_legacy_rows_as_table_rows(sandbox):
+    _, folder = sandbox
+    open_row = _legacy_lessons(folder)
+    run("archive")
+    assert _text(folder / "lessons.md") == "## Lessons\n\n" + open_row
+    assert "| L8 | 2026-10-16 | codex | claude | gap | kept | Missing check |" in _text(
+        folder / "lessons-archive.md"
+    )
+    assert lesson() == "L9"
+
+
+def test_open_lessons_reach_hook_reads_after_an_archive(sandbox):
+    """Guard: passes with or without archive. Archiving must not hide an open lesson."""
+    _, folder = sandbox
+    _legacy_lessons(folder)
+    # Result ignored on purpose: before #398 point 5 there was no archive command.
+    subprocess.run([sys.executable, str(SCRIPT), "archive"], capture_output=True)
+    assert "Check input" in hook_context("codex")
+
+
 def _reader(folder, session, agent="claude"):
     key = hashlib.sha256(f"{agent}:{session}".encode()).hexdigest()
     return folder / ".crew-readers" / f"{key}.json"

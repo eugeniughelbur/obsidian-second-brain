@@ -1,7 +1,7 @@
 ---
 description: "Share a plain-folder logbook across Claude Code, Codex, Cursor, and Grok Bot"
 category: meta
-argument-hint: "setup | add | lesson | show | show --id L1 | digest | keep L1 | drop L1 | prune"
+argument-hint: "setup | add | lesson | show | show --id L1 | digest | keep L1 | drop L1 | archive | prune"
 triggers_en: ["crew setup", "set up crew", "check the crew", "crew logbook"]
 triggers_de: ["Crew einrichten", "Crew-Logbuch anzeigen"]
 triggers_es: ["configurar Crew", "ver el registro de Crew"]
@@ -55,7 +55,7 @@ Keep secrets out of records. Use an actual file path or source URL for evidence.
 For vault storage, follow `references/ai-first-rules.md`, including its Crew record schema.
 If that reference path fails, search upward for the installed spec and say so before writing if it remains unavailable.
 Use existing `[[wikilinks]]` when naming vault entities. Crew preserves them and source URLs.
-The helper writes `type: crew-log` and `type: crew-lessons` notes with frontmatter and a retrieval preamble.
+The helper writes `type: crew-log`, `type: crew-lessons` and `type: crew-lessons-archive` notes with frontmatter and a retrieval preamble.
 
 ## Read the log
 
@@ -96,6 +96,18 @@ Claude uses `CLAUDE.md`, Codex uses `AGENTS.md`, and Cursor uses an always-on `c
 Grok Bot receives a local profile draft; tell the user to paste the changed block into its actual profile.
 A lesson for `all` changes every rules file or none. If one file fails its check, the error names it, nothing changes, and the lesson stays open.
 `drop` preserves the evidence and marks the lesson dropped. Final decisions cannot be reversed by these commands.
+
+Only when the human asks to clear out decided lessons, preview the move, then run it:
+
+```bash
+python3 "SKILL_ROOT/scripts/crew.py" archive --dry-run
+python3 "SKILL_ROOT/scripts/crew.py" archive
+```
+
+`archive` moves every kept and dropped lesson from `lessons.md` to `lessons-archive.md`. Open lessons stay put.
+New lesson IDs count the archive too, so an archived ID is never issued again.
+`show --id` still finds an archived lesson. `keep` or `drop` on one refuses and changes nothing.
+Plain `show` and `digest` stop listing archived lessons.
 At nightly review, list open lessons for human decisions. Crew does not schedule the review.
 
 <!-- author-credit -->

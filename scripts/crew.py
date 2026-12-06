@@ -54,6 +54,10 @@ WRITERS = ".crew-writers"
 READER_DAYS = 30
 # The ID of a lesson line as records() renders it: "Lesson: | L12 | 2026-...".
 LESSON_ID = re.compile(r"^Lesson: \| L(\d+) \|")
+# `archive` moves kept and dropped lessons here, so lessons.md stops growing
+# (#398 point 5). New IDs count this file too, so an archived ID is never reused.
+ARCHIVE = "lessons-archive.md"
+LESSON_RULE = "|---|---|---|---|---|---|---|---|\n"
 
 
 def clean(value: str, limit: int = 600, *, delimiters: bool = False) -> str:
@@ -275,7 +279,9 @@ def add_lesson(folder: Path, args) -> str:
         path = folder / "lessons.md"
         text = read(path)
         # Include every visible legacy ID when allocating, even unfamiliar layouts.
-        ids = [int(x) for x in re.findall(r"\bL(\d+)\b", text)]
+        # The archive counts too: without it, archiving the newest lesson would
+        # hand its ID to the next one and clash with a kept rules block (#398).
+        ids = [int(x) for x in re.findall(r"\bL(\d+)\b", text + "\n" + read(folder / ARCHIVE))]
         ident = f"L{max(ids, default=0) + 1}"
         row = dict(
             id=ident,
@@ -288,9 +294,45 @@ def add_lesson(folder: Path, args) -> str:
         )
         if LESSON_COLUMNS not in text:
             text = text.rstrip() + "\n\n" if text else preamble("crew-lessons", row["date"])
-            text += "## Crew lessons\n\n" + LESSON_COLUMNS + "|---|---|---|---|---|---|---|---|\n"
+            text += "## Crew lessons\n\n" + LESSON_COLUMNS + LESSON_RULE
         write(path, text.rstrip() + "\n" + lesson_line(row) + "\n")
     return ident
+
+
+def archive_lessons(folder: Path, *, dry_run: bool = False) -> list[str]:
+    """Move kept and dropped lessons from lessons.md to the archive (#398 point 5).
+
+    Returns the IDs moved, or that would move with dry_run. Open lessons and
+    every other line of lessons.md stay as they are. The archive is written
+    first. A run cut off between the two writes leaves a row in both files,
+    and the next run drops it from lessons.md without a second archive copy.
+    """
+    with locked(folder):
+        path, archive_path = folder / "lessons.md", folder / ARCHIVE
+        remaining, moved = [], []
+        for line in read(path).splitlines(keepends=True):
+            parsed = lesson_rows(line)
+            if parsed and parsed[0]["status"] in ("kept", "dropped"):
+                moved.append(parsed[0])
+            else:
+                remaining.append(line)
+        if dry_run or not moved:
+            return [row["id"] for row in moved]
+        archived = read(archive_path)
+        present = {lesson_line(row) for row in lesson_rows(archived)}
+        new = [lesson_line(row) for row in moved if lesson_line(row) not in present]
+        if new:
+            if LESSON_COLUMNS not in archived:
+                day = date.today().isoformat()
+                archived = archived.rstrip() + "\n\n" if archived else preamble("crew-lessons-archive", day)
+                archived += "## Archived Crew lessons\n\n" + LESSON_COLUMNS + LESSON_RULE
+            write(archive_path, archived.rstrip() + "\n" + "\n".join(new) + "\n")
+        write(path, "".join(remaining))
+    return [row["id"] for row in moved]
+
+
+def archived_lesson(folder: Path, ident: str) -> dict | None:
+    return next((r for r in lesson_rows(read(folder / ARCHIVE)) if r["id"] == ident), None)
 
 
 def records(
@@ -710,6 +752,8 @@ def lesson_by_id(folder: Path, ident: str) -> str:
         raise ValueError(f"Lesson IDs look like L12, not {ident}")
     row = next((r for r in lesson_rows(read(folder / "lessons.md")) if r["id"] == ident), None)
     if row is None:
+        row = archived_lesson(folder, ident)
+    if row is None:
         raise ValueError(f"Lesson {ident} not found in Crew's lesson table")
     return HEADER + "\n\n> Lesson: " + clean(lesson_line(row), 1600, delimiters=True)
 
@@ -819,6 +863,11 @@ def decide(folder: Path, args) -> str:
         text = read(path)
         row = next((r for r in lesson_rows(text) if r["id"] == args.id), None)
         if row is None:
+            gone = archived_lesson(folder, args.id)
+            if gone is not None:
+                raise ValueError(
+                    f"{args.id} is archived as {gone['status']}; decision left unchanged"
+                )
             raise ValueError(f"Lesson {args.id} not found in Crew's lesson table")
         desired = "kept" if args.command == "keep" else "dropped"
         if row["status"] not in ("open", desired):
@@ -1042,6 +1091,8 @@ def parser() -> argparse.ArgumentParser:
     prune = sub.add_parser("prune", help="delete reader cursors that no read has used for --days")
     prune.add_argument("--days", type=int, default=READER_DAYS)
     prune.add_argument("--dry-run", action="store_true", help="count what would go, delete nothing")
+    store = sub.add_parser("archive", help=f"move kept and dropped lessons to {ARCHIVE}")
+    store.add_argument("--dry-run", action="store_true", help="list what would move, change nothing")
     install = sub.add_parser("setup", help="merge hooks and rules for installed agents")
     install.add_argument("--agents", nargs="+", choices=AGENTS)
     install.add_argument("--vault", help="use wiki/team inside this vault")
@@ -1098,6 +1149,16 @@ def main(argv: list[str] | None = None) -> int:
             output = (
                 f"{verb} {files} reader cursor files ({size / 1_000_000:.1f} MB) "
                 f"not used for {args.days} days."
+            )
+        elif args.command == "archive":
+            moved = archive_lessons(folder, dry_run=args.dry_run)
+            verb = "Would archive" if args.dry_run else "Archived"
+            noun = "lesson" if len(moved) == 1 else "lessons"
+            output = (
+                f"{verb} {len(moved)} decided {noun} to {ARCHIVE}: "
+                f"{id_ranges([int(i[1:]) for i in moved])}."
+                if moved
+                else "No kept or dropped lessons to archive."
             )
         else:
             if args.limit < 1:
