@@ -6,7 +6,7 @@ triggers_en: ["crew setup", "set up crew", "check the crew", "crew logbook"]
 triggers_de: ["Crew einrichten", "Crew-Logbuch anzeigen"]
 triggers_es: ["configurar Crew", "ver el registro de Crew"]
 triggers_pt: ["configurar o Crew", "ver o registro do Crew"]
-triggers_zh: ["设置 Crew", "查看 Crew 日志"]
+triggers_zh: ["设置 Crew", "查看 Crew 日志", "看看其他 agent 做了什么", "有哪些新的 Crew 记录", "读取团队工作日志", "Crew 里有什么新消息"]
 ---
 
 # Crew
