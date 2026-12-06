@@ -112,6 +112,39 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s.strip().lower())
 
 
+# Most candidates any tool lists when a name matches several notes. The full
+# count is reported next to the capped list so nothing is hidden.
+MAX_CANDIDATES = 10
+
+
+def resolve_note_ref(paths, names, ref: str, norm) -> tuple:
+    """Resolve one note reference without guessing.
+
+    `paths` holds the live vault-relative paths, `names` maps a normalized
+    title or alias to the set of paths that carry it, and `norm` is the matching
+    key function. An exact vault-relative path (with or without .md) always wins
+    over a title match. Returns (path, None) for exactly one match and
+    (None, sorted_candidates) otherwise; an empty list means nothing matched.
+    The MCP server and this script share this one matcher.
+    """
+    key = (ref or "").strip().replace("\\", "/")
+    by_lower = {_nfc(p).lower(): p for p in paths}
+    for form in (key, key + ".md"):
+        hit = by_lower.get(_nfc(form).lower())
+        if hit:
+            return hit, None
+    stem = key[:-3] if key.lower().endswith(".md") else key
+    found = names.get(norm(stem), set())
+    if len(found) == 1:
+        return next(iter(found)), None
+    return None, sorted(found)
+
+
+def cap_candidates(candidates: list) -> tuple:
+    """Return (first MAX_CANDIDATES candidates, total count)."""
+    return candidates[:MAX_CANDIDATES], len(candidates)
+
+
 def _strip_code(text: str) -> str:
     return INLINE_CODE_RE.sub("", CODE_FENCE_RE.sub("", text))
 
@@ -178,6 +211,7 @@ def _parse_relations(fm: str) -> list[tuple[str, str]]:
 def build_graph(vault: Path, scope: str | None = None) -> dict:
     notes: dict[str, dict] = {}
     key_to_rel: dict[str, str] = {}
+    name_to_rels: dict[str, set[str]] = {}
     relpath_to_rel: dict[str, str] = {}
 
     for md in sorted(vault.rglob("*.md")):
@@ -204,9 +238,11 @@ def build_graph(vault: Path, scope: str | None = None) -> dict:
         }
         notes[rel] = note
         key_to_rel.setdefault(_norm(md.stem), rel)
+        name_to_rels.setdefault(_norm(md.stem), set()).add(rel)
         relpath_to_rel[_norm(rel[:-3])] = rel
         for a in note["aliases"]:
             key_to_rel.setdefault(_norm(a), rel)
+            name_to_rels.setdefault(_norm(a), set()).add(rel)
 
     # Shared with vault_health: lowercased rel paths + bare names of every real
     # vault file, so a link to Attachments/file.pdf is never "dangling".
@@ -305,9 +341,14 @@ def build_graph(vault: Path, scope: str | None = None) -> dict:
             "folder": note["folder"], "in": indeg[rel], "out": outdeg[rel], "degree": deg,
         })
 
+    scope_clash: list[str] = []
     if scope:
-        skey = _norm(scope)
-        root = key_to_rel.get(skey)
+        # A name that matches several notes must not pick one: the graph would
+        # center on the wrong note. An exact vault-relative path always wins.
+        root, found = resolve_note_ref(
+            notes, name_to_rels, scope, lambda s: _norm(s.rsplit("/", 1)[-1])
+        )
+        scope_clash = found or []
         keep = set()
         if root:
             keep.add(root)
@@ -330,7 +371,20 @@ def build_graph(vault: Path, scope: str | None = None) -> dict:
 
     ranked = sorted(nodes, key=lambda n: n["degree"], reverse=True)
     orphans = [n["path"] for n in nodes if n["degree"] == 0]
+    clash: dict = {}
+    if len(scope_clash) > 1:
+        shown, total = cap_candidates(scope_clash)
+        clash = {
+            "ambiguous": True,
+            "candidates": shown,
+            "candidate_count": total,
+            "error": (
+                f"scope '{scope}' matches {total} notes and no graph was built; "
+                "rerun with --scope set to one exact vault-relative path"
+            ),
+        }
     return {
+        **clash,
         "nodes": nodes,
         "edges": edges,
         "typed_edges": typed_edges,
@@ -411,7 +465,9 @@ def main(argv: list[str]) -> int:
         print(f"vault path does not exist: {vault}", file=sys.stderr)
         return 2
     graph = build_graph(vault, args.scope)
-    out = lint_graph(graph) if args.lint else graph
+    # An ambiguous scope returns the candidates in both modes, never an empty
+    # lint that reads as a clean bill of health.
+    out = lint_graph(graph) if args.lint and not graph.get("ambiguous") else graph
     # Force UTF-8 stdout. On Windows a pipe defaults to cp1252, and a decomposed
     # title (u + U+0308, the macOS filename form) has no cp1252 form, so the
     # ensure_ascii=False dump below raised UnicodeEncodeError there.

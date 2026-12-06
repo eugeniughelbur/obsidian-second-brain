@@ -188,6 +188,7 @@ def obsidian_backlinks(target: str) -> str:
 
     `target` is a note title/stem or vault-relative path. Use to understand how
     a note is referenced before editing or to navigate the knowledge graph.
+    A name that matches several notes returns `candidates`; retry with one path.
     """
     return json.dumps(vault_ops.backlinks(target))
 

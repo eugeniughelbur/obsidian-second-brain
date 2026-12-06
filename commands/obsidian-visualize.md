@@ -10,7 +10,7 @@ triggers_zh: ["把知识库可视化", "生成知识图谱画布", "画出我的
 
 Use the obsidian-second-brain skill. Execute `/obsidian-visualize $ARGUMENTS`:
 
-The optional argument is a scope: an EXACT note title or alias (a project, an entity), or "full" for the entire vault. Default: full vault. A free-form topic phrase will not match - resolve it to a real note title first (e.g. via /obsidian-find).
+The optional argument is a scope: an EXACT note title or alias (a project, an entity), or "full" for the entire vault. Default: full vault. A free-form topic phrase will not match - resolve it to a real note title first (e.g. via /obsidian-find). A vault-relative path works too. If the name matches more than one note, the script returns `ambiguous: true` and `candidates` instead of a graph: show the candidates, ask which one, and rerun with its path.
 
 1. Read `_CLAUDE.md` first if it exists in the vault root
 

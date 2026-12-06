@@ -13,6 +13,8 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 osb_platform_home
 # osb_python: a Python that actually runs, found by running it (#269).
 . "$SKILL_DIR/scripts/python-interpreter.sh"
+# osb_link_launcher: the `osb` terminal command.
+. "$SKILL_DIR/scripts/link-launcher.sh"
 CLAUDE_DIR="$OSB_HOME/.claude"
 COMMANDS_DIR="$CLAUDE_DIR/commands"
 SKILLS_DIR="$CLAUDE_DIR/skills"
@@ -75,6 +77,11 @@ else
     echo "Then re-run install.sh from that location."
   fi
 fi
+
+# Link the `osb` terminal command (opens Claude Code in your vault, resumes the
+# last conversation) into ~/.local/bin.
+echo "Installing the osb command..."
+osb_link_launcher "$SKILL_DIR"
 
 # Register the SessionStart context hook so slash commands can locate the skill's
 # bundled scripts. The plugin install wires this up automatically via its manifest;

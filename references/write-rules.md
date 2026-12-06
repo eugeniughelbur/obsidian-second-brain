@@ -235,6 +235,8 @@ If a match is found:
 - Same concept → update the existing note, don't create new
 - Different concept, similar name → proceed with creation but choose a distinct name
 
+**Never pick between name matches.** When a search for a person, project or note name returns more than one plausible match (for example `People/Alex.md` and `Clients/Alex.md`), list the candidates by path and ask the user which one. Do not write to a guess. The MCP tools do the same: a name that matches several notes returns `ambiguous` and `candidates`, and nothing is changed until you retry with one exact path.
+
 Duplicate detection is especially important for: people (same person, different name formats), projects (same project, different working title), deals (same client, multiple files).
 
 **Never claim absence from memory.** Before writing "no note exists" or creating a note because you believe none exists, search exhaustively - by every plausible name, alias, and folder, listing and grepping rather than relying on one query. False absence (under-reporting, or "nothing found" when something does exist) is the most common failure mode. When unsure, over-include and label the uncertainty. See the anti-fabrication and search-completeness hard rules in `ai-first-rules.md`.

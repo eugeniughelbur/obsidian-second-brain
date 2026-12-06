@@ -1524,25 +1524,49 @@ def validate_note(rel: str) -> Dict[str, Any]:
 def backlinks(target: str) -> Dict[str, Any]:
     """Find every note that links to `target` via [[wikilink]].
 
-    `target` may be a note title/stem or a vault-relative path; both resolve to
-    the note's stem for matching (aliases `[[Note|alias]]` and folder-qualified
-    links `[[folder/Note]]` are handled).
+    `target` may be a note title/stem/alias or a vault-relative path (aliases
+    `[[Note|alias]]` and folder-qualified links `[[folder/Note]]` are handled).
+    A name that matches several notes returns candidates instead of guessing.
+    When the target is one of several notes sharing a stem, only links that
+    name its folder count, because a bare `[[Name]]` could mean any of them.
     """
     vault = resolve_vault()
     key = (target or "").strip()
     if not key:
         return {"error": "target is required"}
-    stem = _norm_link(Path(key).name if "/" in key or key.endswith(".md") else key)
+    idx = _note_name_index(vault)
+    hit, cands = _resolve_note_ref(idx, key)
+    if hit is None and len(cands) > 1:
+        return {"target": key, **_ambiguous_error(key, cands)}
+    if hit is not None:
+        stem = _norm_link(idx["paths"][hit])
+        shared = len(idx["names"].get(stem, ())) > 1
+    else:  # no live note: still report links to the wanted note, as before
+        stem = _norm_link(Path(key).name if "/" in key or key.endswith(".md") else key)
+        shared = False
+    full = _nfc(hit[:-3]).lower() if hit else ""
     refs: List[str] = []
     for i, md in enumerate(_iter_notes(vault)):
         if i >= _MAX_FILES_SCANNED:
             break
+        rel = md.relative_to(vault).as_posix()
+        if (rel == hit) if hit else (md.stem.lower() == stem):  # not the note itself
+            continue
         text = _read_safe(md, limit=_MAX_FILE_BYTES) or ""
-        if any(_norm_link(link) == stem for link in _wikilinks(text)):
-            rel = str(md.relative_to(vault))
-            if md.stem.lower() != stem:  # don't list the note itself
-                refs.append(rel)
-    return {"target": stem, "count": len(refs), "backlinks": sorted(refs)}
+        if shared:
+            found = any(_nfc(link.strip("/")).lower().removesuffix(".md") == full
+                        for link in _wikilinks(text))
+        else:
+            found = any(_norm_link(link) == stem for link in _wikilinks(text))
+        if found:
+            refs.append(str(md.relative_to(vault)))
+    out: Dict[str, Any] = {"target": stem, "count": len(refs), "backlinks": sorted(refs)}
+    if shared:
+        out["note"] = (
+            "several notes share this name; only links that name the folder "
+            f"(like [[{hit[:-3]}]]) were counted"
+        )
+    return out
 
 
 def vault_health() -> Dict[str, Any]:
@@ -2304,18 +2328,49 @@ def _link_index(vault: Path) -> Dict[str, Any]:
 
 
 def _resolve_note_ref(idx: Dict[str, Any], ref: str) -> tuple:
-    """Return (path, None) for one match, (None, [candidates]) otherwise."""
-    key = (ref or "").strip().replace("\\", "/")
-    by_lower = {_nfc(p).lower(): p for p in idx["paths"]}
-    for form in (key, key + ".md"):
-        hit = by_lower.get(_nfc(form).lower())
-        if hit:
-            return hit, None
-    stem = key[:-3] if key.lower().endswith(".md") else key
-    found = idx["names"].get(_norm_link(stem), set())
-    if len(found) == 1:
-        return next(iter(found)), None
-    return None, sorted(found)
+    """Return (path, None) for one match, (None, [candidates]) otherwise.
+
+    An exact vault-relative path always wins over a title or alias match. The
+    matcher itself lives in scripts/link_graph.py, shared with its --scope."""
+    import link_graph  # scripts/ is on sys.path via osb_env above
+
+    return link_graph.resolve_note_ref(idx["paths"], idx["names"], ref, _norm_link)
+
+
+def _ambiguous_error(ref: str, candidates: List[str]) -> Dict[str, Any]:
+    """Shared answer when a name matches several notes: list, never pick.
+
+    No tool that returns this has read or written anything."""
+    import link_graph
+
+    shown, total = link_graph.cap_candidates(candidates)
+    return {
+        "ambiguous": True,
+        "candidates": shown,
+        "candidate_count": total,
+        "error": (
+            f"'{ref}' matches {total} notes; nothing was read or changed. "
+            "Retry with one exact vault-relative path from candidates"
+        ),
+    }
+
+
+def _note_name_index(vault: Path) -> Dict[str, Any]:
+    """Live-note index in the shape _resolve_note_ref expects: title and alias
+    to paths. Same skip set and file cap as search, so `_export/`, `.trash/`
+    and the other skipped folders never count as candidates."""
+    paths: Dict[str, str] = {}
+    names: Dict[str, set] = {}
+    for i, md in enumerate(_iter_notes(vault)):
+        if i >= _MAX_FILES_SCANNED:
+            break
+        rel = md.relative_to(vault).as_posix()
+        paths[rel] = md.stem
+        names.setdefault(_norm_link(md.stem), set()).add(rel)
+        head = _read_safe(md, limit=8_000) or ""
+        for alias in _frontmatter_aliases(head):
+            names.setdefault(_norm_link(alias), set()).add(rel)
+    return {"paths": paths, "names": names}
 
 
 def link_path(source: str, target: str, max_hops: int = _PATH_DEFAULT_HOPS) -> Dict[str, Any]:
@@ -2333,12 +2388,18 @@ def link_path(source: str, target: str, max_hops: int = _PATH_DEFAULT_HOPS) -> D
         if hit is None:
             if not cands:
                 return {"found": False, "error": f"{label} not found: {ref}"}
-            return {
+            import link_graph
+
+            shown, total = link_graph.cap_candidates(cands)
+            out = {
                 "found": False,
                 "ambiguous": label,
-                "message": f"{label} '{ref}' matches {len(cands)} notes; pass a vault-relative path",
-                "candidates": cands,
+                "message": f"{label} '{ref}' matches {total} notes; pass a vault-relative path",
+                "candidates": shown,
             }
+            if total > len(shown):
+                out["candidate_count"] = total
+            return out
         ends.append(hit)
     src, dst = ends
     prev: Dict[str, Optional[str]] = {src: None}

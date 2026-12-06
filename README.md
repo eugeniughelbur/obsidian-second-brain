@@ -770,6 +770,22 @@ bash scripts/setup.sh ~/Documents/MyVault
 
 Then open Claude Code and run `/obsidian-init` inside your vault.
 
+**Open your vault from any terminal.** Type `osb`. It opens Claude Code inside your vault and picks up your last conversation there, or starts one if there is none.
+
+```bash
+osb            # resume the vault's last conversation
+osb --new      # start a new one
+osb --where    # show the vault path and what osb would do
+```
+
+Anything else goes to `claude` unchanged, so `osb --model opus` works. The classic install links `osb` into `~/.local/bin` for you. If that folder is not on your PATH, the installer prints the line to add. Plugin installs link it with one command:
+
+```bash
+mkdir -p ~/.local/bin && ln -sf "$(ls -d ~/.claude/plugins/cache/obsidian-second-brain/obsidian-second-brain/*/ | sort -V | tail -1)bin/osb" ~/.local/bin/osb
+```
+
+Run it again after `/plugin update`, since the link points at one plugin version.
+
 ### Codex CLI / Gemini CLI / OpenCode
 
 > **Codex and OpenCode users: prefer the [Agent Skills build](#google-antigravity-and-any-agentsskills-harness) below.** The standalone `codex-cli` and `opencode` builds are deprecated and superseded by it; both print that notice in their own `INSTALL.md`. They still work, and will until they are removed. Gemini CLI has no replacement build, so this is the right path there.

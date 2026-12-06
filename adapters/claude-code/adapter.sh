@@ -22,6 +22,7 @@ adapter_build() {
   _cc_copy_references "$src/references" "$dst/references"
   _cc_copy_scripts "$src/scripts" "$dst/scripts"
   _cc_copy_hooks "$src/hooks" "$dst/hooks"
+  _cc_copy_bin "$src/bin" "$dst/bin"
   _cc_emit_install_hint "$dst"
 }
 
@@ -49,6 +50,14 @@ _cc_copy_references() { copy_references_rewritten "$1" "$2" ""; }  # see adapter
 _cc_copy_scripts() { copy_scripts_with_project "$1" "$2"; }  # see adapters/lib.sh
 
 _cc_copy_hooks() {
+  local src="$1" dst="$2"
+  [[ -d "$src" ]] || return 0
+  mkdir -p "$dst"
+  cp -R "$src/." "$dst/"
+}
+
+# The `osb` launcher. It sources ../scripts/*.sh, so it ships beside scripts/.
+_cc_copy_bin() {
   local src="$1" dst="$2"
   [[ -d "$src" ]] || return 0
   mkdir -p "$dst"

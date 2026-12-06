@@ -88,6 +88,7 @@ CODE_PATHSPECS = [
     "integrations/*.sh",
     "install.sh",
     "update.sh",
+    "bin/*",
 ]
 
 

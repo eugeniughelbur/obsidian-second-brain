@@ -11,6 +11,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Windows shells, HOME elsewhere. See scripts/platform-home.sh.
 . "$SKILL_DIR/scripts/platform-home.sh"
 osb_platform_home
+. "$SKILL_DIR/scripts/link-launcher.sh"
 COMMANDS_DIR="$OSB_HOME/.claude/commands"
 
 # Pull latest
@@ -37,6 +38,9 @@ for file in "$SKILL_DIR/commands/"*.md; do
   fi
 done
 [ "$updated" -gt 0 ] && echo "  $updated command(s) refreshed (copied, not symlinked)"
+
+# Refresh the osb terminal command link (adds it for installs that predate it).
+osb_link_launcher "$SKILL_DIR"
 
 echo ""
 echo "Done. Restart Claude Code to pick up the changes."

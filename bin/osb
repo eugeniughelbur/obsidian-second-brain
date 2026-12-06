@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
+# =============================================================================
+# osb - obsidian-second-brain launcher
+# =============================================================================
+# Opens Claude Code inside your vault and resumes the last conversation there.
+# With no earlier conversation for the vault, it starts a new one.
+#
+#   osb                 resume the vault's last conversation (or start one)
+#   osb --new           start a new conversation
+#   osb --where         print the vault path and what osb would do, then exit
+#   osb -h | --help     this help
+#   osb <claude args>   anything else goes to claude unchanged
+#
+# The osb flags are read only at the front: `osb --new -p "hi"` works, while
+# `osb -p "hi" --new` hands --new to claude.
+#
+# Vault: OBSIDIAN_VAULT_PATH from the environment, else from the toolkit config
+# file (the same answer every hook gets, via scripts/osb_env.py), else from the
+# env block of Claude Code's settings.json (where plugin installs keep it).
+# Conversations: ${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<encoded vault path>/*.jsonl
+# where the encoded path swaps every character outside A-Z a-z 0-9 for "-".
+# Bash 3.2 compatible (macOS ships 3.2).
+# =============================================================================
+
+# Follow symlinks to the real file, so a link in ~/.local/bin finds the
+# toolkit's scripts next to it. No readlink -f: macOS lacks it.
+osb_self="${BASH_SOURCE[0]}"
+while [ -L "$osb_self" ]; do
+  osb_dir="$(cd "$(dirname "$osb_self")" && pwd)"
+  osb_self="$(readlink "$osb_self")"
+  case "$osb_self" in /*) ;; *) osb_self="$osb_dir/$osb_self" ;; esac
+done
+OSB_ROOT="$(cd "$(dirname "$osb_self")/.." && pwd)"
+
+# shellcheck source=../scripts/platform-home.sh
+. "$OSB_ROOT/scripts/platform-home.sh"
+# shellcheck source=../scripts/python-interpreter.sh
+. "$OSB_ROOT/scripts/python-interpreter.sh"
+osb_platform_home
+
+osb_usage() {
+  cat <<'USAGE'
+osb - open Claude Code in your Obsidian vault and pick up where you left off
+
+  osb                 resume the last conversation in the vault (or start one)
+  osb --new           start a new conversation
+  osb --where         show the vault path and whether osb would resume
+  osb -h, --help      show this help
+
+Anything else is passed to claude unchanged, for example: osb --model opus
+The osb flags only count at the front of the command line.
+USAGE
+}
+
+mode=auto
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --new)        mode=new; shift ;;
+    --where)      mode_where=1; shift ;;
+    -h|--help)    osb_usage; exit 0 ;;
+    *)            break ;;
+  esac
+done
+
+if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
+  config_root="$CLAUDE_CONFIG_DIR"
+else
+  config_root="$OSB_HOME/.claude"
+fi
+
+# -- vault -----------------------------------------------------------------
+vault="${OBSIDIAN_VAULT_PATH:-}"
+if [ -z "$vault" ] && PYTHON=$(osb_python); then
+  # Unquoted: PYTHON may be several words ("py -3", "uv run --no-project python").
+  vault=$($PYTHON -c 'import sys; sys.path.insert(0, sys.argv[1]); import osb_env; print(osb_env.vault_path())' "$OSB_ROOT/scripts" 2>/dev/null)
+  # Plugin installs keep the vault in the env block of Claude Code's
+  # settings.json, which a terminal never sees. Read it from there last.
+  if [ -z "$vault" ]; then
+    vault=$($PYTHON -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        print(str(json.load(f)["env"]["OBSIDIAN_VAULT_PATH"]).strip())
+except Exception:
+    pass
+' "$config_root/settings.json" 2>/dev/null)
+  fi
+fi
+case "$vault" in
+  "~")   vault="$OSB_HOME" ;;
+  "~/"*) vault="$OSB_HOME/${vault#\~/}" ;;
+esac
+if [ "$OSB_WIN" = 1 ] && [ -n "$vault" ]; then
+  vault="$(cygpath -u "$vault" 2>/dev/null || printf '%s' "$vault")"
+fi
+
+if [ -z "$vault" ]; then
+  echo "osb: no vault set. Set OBSIDIAN_VAULT_PATH to your vault folder (export it, add it to ~/.config/obsidian-second-brain/.env, or to the env block of ~/.claude/settings.json)." >&2
+  exit 1
+fi
+if [ ! -d "$vault" ]; then
+  echo "osb: vault folder not found: $vault. Fix OBSIDIAN_VAULT_PATH to point at your vault folder." >&2
+  exit 1
+fi
+vault="$(cd "$vault" && pwd -P)"
+
+# -- is there a conversation to resume? ------------------------------------
+# Claude Code keys a folder's conversations by the folder's absolute path with
+# every character outside A-Z a-z 0-9 turned into "-". Multi-byte characters
+# are one "-" each (tr drops the continuation bytes first), as in Claude Code.
+# On Windows Claude Code keys the Windows form of the path (C:\Users\x gives
+# C--Users-x), not Git Bash's /c/Users/x.
+key_path="$vault"
+if [ "$OSB_WIN" = 1 ]; then
+  key_path="$(cygpath -w "$vault" 2>/dev/null || printf '%s' "$vault")"
+fi
+encoded="$(printf '%s' "$key_path" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C tr -c 'A-Za-z0-9' '-')"
+history_dir="$config_root/projects/$encoded"
+has_history=0
+for f in "$history_dir"/*.jsonl; do
+  if [ -e "$f" ]; then has_history=1; break; fi
+done
+
+# Someone who names their own session (-c, -r, --session-id ...) does not want
+# a second --continue on top.
+user_picks_session=0
+for a in "$@"; do
+  case "$a" in
+    -c|--continue|-r|--resume|--resume=*|--session-id|--session-id=*|--from-pr|--from-pr=*)
+      user_picks_session=1 ;;
+  esac
+done
+
+resume=0
+if [ "$mode" = auto ] && [ "$has_history" = 1 ] && [ "$user_picks_session" = 0 ]; then
+  resume=1
+fi
+
+if [ -n "${mode_where:-}" ]; then
+  echo "vault: $vault"
+  if [ "$resume" = 1 ]; then
+    echo "conversation: would resume the last one"
+  else
+    echo "conversation: would start a new one"
+  fi
+  exit 0
+fi
+
+if ! command -v claude >/dev/null 2>&1; then
+  echo "osb: claude not found on PATH. Install Claude Code first: https://docs.claude.com/en/docs/claude-code" >&2
+  exit 1
+fi
+
+cd "$vault" || exit 1
+if [ "$resume" = 1 ]; then
+  exec claude --continue "$@"
+fi
+exec claude "$@"
