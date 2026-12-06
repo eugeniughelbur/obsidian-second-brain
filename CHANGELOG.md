@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **The Grok Bot build lists the MCP tools by their real names.** Its preamble named `obsidian_replace_note_section`, which does not exist, and gave old argument names for `obsidian_save_note`, `obsidian_move_note` and `obsidian_capture`. A Grok Bot agent that followed it got errors. The list now matches the server and includes the three new tools.
 
+- **`/notebooklm` passes an explicit `text/markdown` MIME type on upload, fixing Python 3.10 and 3.11.** `pyproject.toml` declares `requires-python = ">=3.10"`, and Python's standard `mimetypes` table did not add `.md` until 3.12, so `upload_to_file_search_store` raised `ValueError: Unknown mime type` when uploading temporary `.md` copies on Python 3.10 and 3.11. `upload_and_wait` now sets `"mime_type": "text/markdown"` in the upload config.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added

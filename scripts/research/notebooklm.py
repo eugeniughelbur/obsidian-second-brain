@@ -170,7 +170,7 @@ def upload_and_wait(client: genai.Client, store_name: str, hit: dict) -> None:
         operation = client.file_search_stores.upload_to_file_search_store(
             file=tmp_path,
             file_search_store_name=store_name,
-            config={"display_name": safe_display_name(hit["path"])},
+            config={"display_name": safe_display_name(hit["path"]), "mime_type": "text/markdown"},
         )
         deadline = time.time() + 300
         while not operation.done:
