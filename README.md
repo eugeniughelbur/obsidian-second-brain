@@ -1080,7 +1080,7 @@ The vault doesn't grow. It evolves.
 
 **Your notes are the moat.**
 
-Inspired by [Andrey Karpathy's LLM-Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
+Inspired by [Andrej Karpathy's LLM-Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
 
 ---
 
