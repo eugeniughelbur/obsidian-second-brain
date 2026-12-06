@@ -133,6 +133,8 @@ MCP server. Use these MCP tools for vault reads, writes, and queries:
 - `obsidian_validate_note(path)` - validate against the AI-first spec
 - `obsidian_backlinks(target)` - find notes linking to a target
 - `obsidian_path(source, target)` - shortest chain of links between two notes
+- `obsidian_neighbors(note, limit)` - everything directly linked to one note: outgoing, incoming, dangling and typed links
+- `obsidian_daily_note(date)` - read today's (or yesterday's, or a YYYY-MM-DD) daily note in one call; read-only
 - `obsidian_vault_health()` - run a full vault health check
 
 **After writing any note, always call `obsidian_validate_note` with the path** to

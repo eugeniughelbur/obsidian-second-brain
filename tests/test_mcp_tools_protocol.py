@@ -16,6 +16,7 @@ TOOLS = {
     "obsidian_validate_note", "obsidian_backlinks", "obsidian_vault_health",
     "obsidian_list_skills", "obsidian_get_skill",
     "obsidian_query", "obsidian_read_notes", "obsidian_path",
+    "obsidian_neighbors", "obsidian_daily_note",
 }
 
 
@@ -24,7 +25,7 @@ def server():
     return load_server()
 
 
-def test_all_fifteen_tools_are_listed(server):
+def test_all_seventeen_tools_are_listed(server):
     async def body(conn):
         return await conn.tools()
 
@@ -65,6 +66,8 @@ def test_every_vault_tool_round_trips(server, tmp_path, monkeypatch):
         await call("obsidian_query", type="note", fields={"status": "draft"})
         await call("obsidian_read_notes", paths=[path, "nope.md"])
         await call("obsidian_path", source="Parser notes", target="Tokenizer bug")
+        await call("obsidian_neighbors", note=path)
+        await call("obsidian_daily_note", date="2026-01-02")
         await call("obsidian_list_skills", query="youtube")
         await call("obsidian_get_skill", name="obsidian-save")
         return path, out
@@ -86,6 +89,10 @@ def test_every_vault_tool_round_trips(server, tmp_path, monkeypatch):
     assert [n["path"] for n in out["obsidian_read_notes"]["notes"]] == [path, "nope.md"]
     assert "error" in out["obsidian_read_notes"]["notes"][1]
     assert out["obsidian_path"]["found"] is False  # the two notes share no link
+    assert out["obsidian_neighbors"]["note"] == path
+    assert out["obsidian_neighbors"]["dangling"] == ["Grammar"]
+    assert out["obsidian_daily_note"]["exists"] is False
+    assert out["obsidian_daily_note"]["path"] == "wiki/daily/2026-01-02.md"
     assert out["obsidian_list_skills"]["skills"][0]["name"] == "youtube"
     assert "instructions" in out["obsidian_get_skill"]
     text = (vault / path).read_text(encoding="utf-8")

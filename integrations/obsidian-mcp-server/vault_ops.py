@@ -25,7 +25,7 @@ import sys
 import unicodedata
 import urllib.request
 from collections import OrderedDict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from threading import Lock
 from typing import Any, Callable, Dict, List, Optional
@@ -2443,4 +2443,177 @@ def link_path(source: str, target: str, max_hops: int = _PATH_DEFAULT_HOPS) -> D
         "path": [{"path": p, "title": idx["paths"][p]} for p in chain],
         "steps": steps,
         "direction_key": "forward: `from` links to `to`; backward: `to` links to `from`",
+    }
+
+
+_NEIGHBORS_DEFAULT_LIMIT = 50
+_NEIGHBORS_MAX_LIMIT = 200
+
+
+def _link_resolves(vault: Path, idx: Dict[str, Any], link: str) -> bool:
+    """True when a raw wikilink target names a live note, alias, file or folder.
+
+    Mirrors how the cached graph resolves a link (full path first, then the
+    bare name), plus the graph's rule that a link to a real attachment or
+    folder is not a broken note link."""
+    body = link.split("|", 1)[0].split("#", 1)[0].strip().rstrip("\\").strip("/")
+    if body.lower().endswith(".md"):
+        body = body[:-3]
+    if not body:
+        return True
+    if "/" in body:
+        low = _nfc(body).lower()
+        if any(_nfc(p[:-3]).lower() == low for p in idx["paths"]):
+            return True
+    if idx["names"].get(_norm_link(body)):
+        return True
+    return (vault / body).exists() or (vault / (body + ".md")).exists()
+
+
+def _names_folder_of(text: str, hit: str) -> bool:
+    """True when a note's text links to `hit` with its folder in the link."""
+    full = _nfc(hit[:-3]).lower()
+    return any(_nfc(link.strip("/")).lower().removesuffix(".md") == full
+               for link in _wikilinks(text))
+
+
+def neighbors(note: str, limit: int = _NEIGHBORS_DEFAULT_LIMIT) -> Dict[str, Any]:
+    """Everything directly linked to one note, read-only.
+
+    Uses the cached link graph of obsidian_path. Several notes sharing a stem
+    follow the backlinks rule: only folder-qualified links count as incoming.
+    """
+    vault = resolve_vault()
+    ref = (note or "").strip()
+    if not ref:
+        return {"error": "note is required"}
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        return {"error": "limit must be an integer"}
+    limit = max(1, min(limit, _NEIGHBORS_MAX_LIMIT))
+    idx = _link_index(vault)
+    hit, cands = _resolve_note_ref(idx, ref)
+    if hit is None:
+        if len(cands) > 1:
+            return {"note": ref, **_ambiguous_error(ref, cands)}
+        return {"error": f"note not found: {ref}"}
+
+    stem = _norm_link(idx["paths"][hit])
+    shared = sum(1 for t in idx["paths"].values() if _norm_link(t) == stem) > 1
+
+    def _counts(src: str) -> bool:
+        # With a shared stem a bare [[Name]] could mean any twin, so the
+        # source must name this note's folder. Same rule as backlinks().
+        if not shared:
+            return True
+        return _names_folder_of(_read_safe(vault / src, limit=_MAX_FILE_BYTES) or "", hit)
+
+    outgoing = sorted(b for (a, b) in idx["links"] if a == hit and b != hit)
+    incoming = sorted(a for (a, b) in idx["links"] if b == hit and a != hit and _counts(a))
+    typed = []
+    for pair in idx["typed"].values():
+        for e in pair:
+            if e["from"] == hit and e["to"] != hit:
+                typed.append({"path": e["to"], "type": e["type"], "direction": "out"})
+            elif e["to"] == hit and e["from"] != hit and _counts(e["from"]):
+                typed.append({"path": e["from"], "type": e["type"], "direction": "in"})
+    typed.sort(key=lambda t: (t["direction"] != "out", t["path"], t["type"]))
+
+    text = _read_safe(vault / hit, limit=_MAX_FILE_BYTES) or ""
+    dangling: List[str] = []
+    for link in _wikilinks(text):
+        name = link.split("|", 1)[0].strip()
+        if name and name not in dangling and not _link_resolves(vault, idx, name):
+            dangling.append(name)
+    dangling.sort()
+
+    out: Dict[str, Any] = {
+        "note": hit,
+        "outgoing": outgoing[:limit],
+        "dangling": dangling[:limit],
+        "incoming": incoming[:limit],
+        "typed": typed[:limit],
+        "counts": {
+            "outgoing": len(outgoing), "dangling": len(dangling),
+            "incoming": len(incoming), "typed": len(typed),
+        },
+        "limit": limit,
+        "truncated": any(n > limit for n in (len(outgoing), len(dangling),
+                                             len(incoming), len(typed))),
+    }
+    if shared:
+        out["note_shared_name"] = (
+            "several notes share this name; only links that name the folder "
+            f"(like [[{hit[:-3]}]]) were counted as incoming"
+        )
+    return out
+
+
+_DAILY_NOTE_CHARS = 8_000
+_DAILY_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_OBSIDIAN_STYLE_DIRS = ("people", "projects", "ideas", "knowledge", "companies")
+
+
+def _today():
+    """Local calendar date. One seam so tests can freeze the clock."""
+    return datetime.now().date()
+
+
+def _daily_folder(vault: Path) -> str:
+    """Daily folder per references/folder-map.md, as a vault-relative path.
+
+    Order: a Daily row in the vault's _CLAUDE.md folder map, then whichever
+    of wiki/daily or Daily exists, then Obsidian-style when the vault has
+    Obsidian-style folders and no wiki/, else the wiki-style default."""
+    claude = _read_safe(vault / "_CLAUDE.md", limit=200_000) or ""
+    for line in claude.splitlines():
+        cells = line.split("|")
+        if len(cells) >= 3 and "daily" in cells[1].lower():
+            m = re.search(r"`([^`]+?)/?`", cells[2])
+            if m and ".." not in m.group(1) and not m.group(1).startswith(("/", "~")):
+                return m.group(1).strip("/")
+    try:
+        top = {p.name.lower(): p.name for p in vault.iterdir() if p.is_dir()}
+    except OSError:
+        top = {}
+    wiki = vault / top["wiki"] if "wiki" in top else None
+    if wiki is not None:
+        for p in wiki.iterdir() if wiki.is_dir() else ():
+            if p.is_dir() and p.name.lower() == "daily":
+                return f"{top['wiki']}/{p.name}"
+    if "daily" in top:
+        return top["daily"]
+    if "wiki" not in top and any(n in top for n in _OBSIDIAN_STYLE_DIRS):
+        return "Daily"
+    return "wiki/daily"
+
+
+def daily_note(date: str = "") -> Dict[str, Any]:
+    """Read one day's daily note. Never creates or changes anything."""
+    vault = resolve_vault()
+    word = (date or "").strip().lower()
+    today = _today()
+    if word in ("", "today"):
+        day = today
+    elif word == "yesterday":
+        day = today - timedelta(days=1)
+    elif _DAILY_DATE_RE.fullmatch(word):
+        try:
+            day = datetime.strptime(word, "%Y-%m-%d").date()
+        except ValueError:
+            return {"error": f"not a real date: {date!r}. Use YYYY-MM-DD"}
+    else:
+        return {"error": f"bad date {date!r}. Use today, yesterday or YYYY-MM-DD"}
+    iso = day.isoformat()
+    rel = f"{_daily_folder(vault)}/{iso}.md"
+    text = _read_safe(vault / rel, limit=4_000_000)
+    if text is None:
+        return {
+            "date": iso, "path": rel, "exists": False,
+            "hint": "No daily note for this day yet. Run /obsidian-daily to create it.",
+        }
+    return {
+        "date": iso, "path": rel, "exists": True,
+        "content": text[:_DAILY_NOTE_CHARS],
+        "truncated": len(text) > _DAILY_NOTE_CHARS,
+        "total_chars": len(text),
     }

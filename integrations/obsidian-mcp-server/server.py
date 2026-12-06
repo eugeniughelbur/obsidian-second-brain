@@ -33,7 +33,7 @@ or wire it into a client's MCP config (see README.md).
 # (no `if TYPE_CHECKING:` guarded names in those positions).
 #
 # The plugin pins `mcp>=2.3,<3` (since 2026-12): 2.3 speaks MCP protocol
-# 2026-07-28, which the skills extension needs (see skills_ext.py). On 2.3 all 15 tools register with the import absent. The
+# 2026-07-28, which the skills extension needs (see skills_ext.py). On 2.3 all 17 tools register with the import absent. The
 # server must still run on every 1.x too: installs registered by the older
 # `mcp<2` launch command (scripts/setup.sh before 2026-12) keep resolving 1.x,
 # and a resolver that lands on an old 1.x such as 1.9.4 hits the issubclass
@@ -250,6 +250,35 @@ def obsidian_path(source: str, target: str, max_hops: int = 6) -> str:
     ambiguous name returns candidates instead of guessing.
     """
     return json.dumps(vault_ops.link_path(source, target, max_hops=max_hops))
+
+
+@mcp.tool()
+def obsidian_neighbors(note: str, limit: int = 50) -> str:
+    """Everything directly linked to one note, in one call. Read-only.
+
+    `note`: vault-relative path, title or alias. Returns `outgoing` (notes it
+    links to), `dangling` (link names with no note yet), `incoming` (notes that
+    link to it) and `typed` (`relations:` frontmatter edges in both directions,
+    each with path, type and direction out/in), plus `counts` with the full
+    totals. Each list is capped at `limit` (max 200); `truncated` says if a
+    cap bit. When several notes share a name, only folder-qualified links
+    count as incoming. An ambiguous name returns `candidates`; retry with one
+    path. For a chain between two notes use obsidian_path.
+    """
+    return json.dumps(vault_ops.neighbors(note, limit=limit))
+
+
+@mcp.tool()
+def obsidian_daily_note(date: str = "") -> str:
+    """Read today's daily note, or another day's, in one call. Read-only.
+
+    `date`: "" or "today" (local date), "yesterday", or YYYY-MM-DD. Returns
+    {date, path, exists, content, truncated}; content is capped at 8000
+    characters. If the note does not exist, `exists` is false and `path` is
+    where /obsidian-daily would create it; this tool never creates or changes
+    a note. The folder follows the vault's folder map (wiki/daily or Daily).
+    """
+    return json.dumps(vault_ops.daily_note(date))
 
 
 @mcp.tool()
