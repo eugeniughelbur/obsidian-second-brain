@@ -1082,6 +1082,10 @@ The vault doesn't grow. It evolves.
 
 Inspired by [Andrej Karpathy's LLM-Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
 
+Also inspired by [@internetvin](https://x.com/internetvin) and [@gregisenberg](https://x.com/gregisenberg)'s [23 Feb 2026 post](https://x.com/gregisenberg/status/2026036464287412412) on Obsidian and Claude Code, which showed slash commands like /connect and /graduate.
+
+First released 24 Mar 2026.
+
 ---
 
 ## Contributing
