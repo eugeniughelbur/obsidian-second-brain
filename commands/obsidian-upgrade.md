@@ -41,10 +41,11 @@ Updates the skill code and the files it made inside your vault, keeps every line
    - Keep every line the user wrote. In a changed section, add or alter only the template's lines and carry over any user line the diff shows on the `vault` side only.
    - Append a new section at the end, before any trailing user-only content that closes the file, and fill any `[placeholder]` from what the vault already says; mark unknown values `TBD`.
    - Leave `personalized_sections` and `user_only_sections` alone.
+   - When the edits are done and step 5 made a checkpoint, close it: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. This records what the upgrade changed, so `/obsidian-undo` can restore exactly those files.
 
 8. **Report back:**
    - What changed: the code (old commit to new commit, or "plugin: restart needed"), and the sections added, merged or skipped.
-   - How to roll back: for a checkpoint, run `/obsidian-undo` and pick the id from step 5 (also `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>` first, so the undo sees what the upgrade changed); for a folder backup, the path from step 5, copied back by hand. Code rolls back with `git -C SKILL_ROOT checkout <old commit>` for a clone.
+   - How to roll back: for a checkpoint, run `/obsidian-undo` and pick the id from step 5; for a folder backup, the path from step 5, copied back by hand. Code rolls back with `git -C SKILL_ROOT checkout <old commit>` for a clone.
    - Tell the user to restart Claude Code so the new commands load.
 
 9. Append to the operation log: if `Logs/` exists write `**HH:MM** - upgrade | skill updated (<install type>), X sections added, Y merged, Z skipped` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] upgrade | ...` to `log.md`. Skip this step if nothing was applied.

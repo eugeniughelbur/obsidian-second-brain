@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/eugeniughelbur/obsidian-second-brain">
-    <img src="media/banner.png" alt="obsidian-second-brain: your vault, alive. 8 agents, 50 commands, free and open source. Runs on Claude Code, Codex, Gemini, OpenCode, Antigravity, Hermes, Pi, and Grok Bot, plus Crew: one logbook for Claude Code, Codex, Cursor, and Grok Bot." width="100%" />
+    <img src="media/banner.png" alt="obsidian-second-brain: your vault, alive. 8 agents, 51 commands, free and open source. Runs on Claude Code, Codex, Gemini, OpenCode, Antigravity, Hermes, Pi, and Grok Bot, plus Crew: one logbook for Claude Code, Codex, Cursor, and Grok Bot." width="100%" />
   </a>
 </p>
 
@@ -14,7 +14,7 @@
 <p align="center">
   <a href="#quick-start">Install</a> &middot;
   <a href="#see-it-work">See it work</a> &middot;
-  <a href="#50-commands">All commands</a> &middot;
+  <a href="#51-commands">All commands</a> &middot;
   <a href="#crew-one-logbook-for-all-your-agents">Crew</a> &middot;
   <a href="#faq">FAQ</a> &middot;
   <a href="CHANGELOG.md">Changelog</a>
@@ -303,7 +303,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 ```
   +------------------------------------------+
   |                                          |
-  |   LAYER 1: Operations (33 commands)      |
+  |   LAYER 1: Operations (34 commands)      |
   |   Claude remembers everything            |
   |                                          |
   +------------------------------------------+
@@ -330,7 +330,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
   +------------------------------------------+
 ```
 
-50 commands total. The calendar command (`/obsidian-calendar`) is Claude Code only (needs the Google Calendar MCP), so the Codex / Gemini / OpenCode / Hermes / Pi / Agent Skills builds ship 49.
+51 commands total. The calendar command (`/obsidian-calendar`) is Claude Code only (needs the Google Calendar MCP), so the Codex / Gemini / OpenCode / Hermes / Pi / Agent Skills builds ship 50.
 
 **Layer 1** saves, organizes, ingests, reconciles, exports, schedules your calendar, and maintains your vault.
 **Layer 2** challenges your ideas, surfaces hidden patterns, bridges unrelated domains, and graduates ideas into projects.
@@ -340,7 +340,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 
 ---
 
-## 50 Commands
+## 51 Commands
 
 ### Operations -- Claude remembers
 
@@ -370,13 +370,14 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 | `/obsidian-health` | Vault audit -- contradictions, gaps, stale claims, orphans, freshness violations (the [freshness policy](references/freshness-policy.md): every fact timeless, dated, or a pointer), typed-edge lint (unknown types, dangling targets, contradiction cycles in the `relations:` graph), and a tag taxonomy audit ([opt-in](references/taxonomy-format.md) via `_meta/taxonomy.md`) |
 | `/obsidian-merge` | Merge two near-duplicate notes from `/obsidian-health` into one -- dry run by default, frontmatter union, retired note becomes a redirect (never deleted) |
 | `/obsidian-undo` | One-step undo for a run that rewrote many notes -- `/obsidian-save`, `/obsidian-ingest`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-merge` snapshot the vault first (needs the vault in a git repo; your branches and index are never touched). Dry run by default; files you edited since are refused, not overwritten |
+| `/obsidian-upgrade` | Updates the skill and the files it made in your vault in one step. Backs up first, refuses a clone with uncommitted changes, shows each new or changed `_CLAUDE.md` section as a diff and keeps every line you wrote |
 | `/obsidian-reindex` | Refreshes the incremental semantic index and reports coverage before and after, with clear embedding-backend failures |
 | `/obsidian-retrieval-eval` | Measures vault search quality -- recall@k + MRR on natural-language questions, with the concrete failures and ranked fixes |
 | `/obsidian-decide [--formal]` | Logs decisions to the right project notes; `--formal` writes a full ADR record (the vault knows why it's structured this way) |
 | `/obsidian-visualize` | Generates a visual canvas map of your second brain |
 | `/obsidian-learn` | Reviews vault learnings, prunes stale ones, surfaces patterns to promote into rules |
 | `/obsidian-init` | Generates `_CLAUDE.md`, `index.md`, `log.md` |
-| `/obsidian-architect` | Scans a codebase and writes maintained architecture notes (overview, modules, decisions) into the vault; re-run to refresh |
+| `/obsidian-architect` | Scans a codebase and writes maintained architecture notes (overview, modules, decisions, a code tour in reading order) into the vault; re-run to refresh only the notes the code has outgrown |
 | `/crew setup` | Shared job log and lessons with a human keep decision; works without Obsidian |
 | `/create-command` | Interview flow that scaffolds a new command into `commands/<name>.md`, no markdown editing |
 
@@ -655,6 +656,8 @@ Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault up
 
 **Vault-first reminder:** when Claude greps the vault, a hook reminds it to use OSB search instead. OSB search skips the stale copies in `_export/`, `.trash/` and backup folders. The hook never blocks, speaks at most 3 times per session, and turns off with `OSB_VAULT_NUDGE=0`.
 
+**New version notice:** when a newer release is out, session start shows one line with the update command. It checks GitHub at most once a day in the background, sends no data, and turns off with `OSB_UPDATE_CHECK=0`.
+
 **Bounded recall (opt-in):** on every prompt, a `UserPromptSubmit` hook injects a small brief of the most relevant vault notes - max 4 notes, ~900 chars - or **nothing at all** when confidence is low (abstention beats noise). Read-only, fail-closed, and every inject/abstain decision is logged to `<vault>/.claude-runs/` for audit. Ships inert; arm it with `OBSIDIAN_RECALL_ENABLED=1` per [hooks/recall.hook.example.json](hooks/recall.hook.example.json).
 
 ---
@@ -742,13 +745,13 @@ Codex users then run `/hooks` once to trust the hooks. Restart Cursor after setu
 
 <img src="media/plugin-install.gif" alt="Installing obsidian-second-brain through the Claude Code plugin marketplace: marketplace add, plugin install, status enabled." width="100%" />
 
-That ships all 50 commands, the skill manual, the session-context hook, the opt-in background agent (inert until you arm it - see [hooks/postcompact.hook.example.json](hooks/postcompact.hook.example.json)), and the vault MCP server. Then tell Claude where your vault lives by adding to the `env` section of `~/.claude/settings.json`:
+That ships all 51 commands, the skill manual, the session-context hook, the opt-in background agent (inert until you arm it - see [hooks/postcompact.hook.example.json](hooks/postcompact.hook.example.json)), and the vault MCP server. Then tell Claude where your vault lives by adding to the `env` section of `~/.claude/settings.json`:
 
 ```json
 "env": { "OBSIDIAN_VAULT_PATH": "/path/to/your/vault" }
 ```
 
-Restart Claude Code, then run `/obsidian-second-brain:obsidian-init` inside your vault. Plugin commands are namespaced, so every command is `/obsidian-second-brain:<name>` (type `/obsidian-second-brain:` to see all 50). Update later with `/plugin update obsidian-second-brain`.
+Restart Claude Code, then run `/obsidian-second-brain:obsidian-init` inside your vault. Plugin commands are namespaced, so every command is `/obsidian-second-brain:<name>` (type `/obsidian-second-brain:` to see all 51). Update later with `/plugin update obsidian-second-brain`.
 
 **Classic install (script).** Use this if you want the commands as bare names (`/obsidian-init`, `/research`, ...) or you are developing the skill and want live edits. One line (clones the skill, installs the slash commands, registers the session-context hook, and offers the research env):
 
@@ -1085,7 +1088,7 @@ On Linux/macOS: nothing else to run - slash commands are symlinked so they pick 
 ### Where do I file issues or feature requests?
 Command reference: https://eugeniughelbur.github.io/obsidian-second-brain/ - every command, with the plain-language phrases that trigger it in English, German, Spanish, Portuguese and Simplified Chinese.
 
-Retrieval benchmark: [scripts/eval/BENCHMARK.md](scripts/eval/BENCHMARK.md) - a reproducible 300-note synthetic corpus and four query sets, so the search numbers are something you can run yourself rather than something this README claims.
+Retrieval benchmark: [scripts/eval/BENCHMARK.md](scripts/eval/BENCHMARK.md) - a reproducible 300-note synthetic corpus and four query sets, so the search numbers are something you can run yourself rather than something this README claims. It also scores OSB on LongMemEval, a public benchmark of long-term chat memory, with `uv run python scripts/eval/longmemeval_bench.py`. That run needs no API keys and costs nothing. To test search on your own real queries, set `OSB_SEARCH_LOG=1`: it logs each query to a local file outside the vault, never note content, and `scripts/eval/search_log_to_cases.py` turns the log into draft test cases.
 
 The rule on its own: [AI-FIRST.md](AI-FIRST.md) - the note spec as a 50-line block you can paste into any `CLAUDE.md` or `AGENTS.md`. Installs nothing, works without this project, keep the attribution line.
 

@@ -74,7 +74,7 @@ CODE_PREFIXES = (
     "# obsidian-second-brain by Eugeniu Ghelbur",
 )
 
-# Files that travel alone: the 50 commands, the specs commands link to, the
+# Files that travel alone: the 51 commands, the specs commands link to, the
 # skill manual, and every runnable script. Tests, docs-site pages, examples and
 # generated dist/ are out of scope.
 MD_PATHSPECS = ["commands/*.md", "references/*.md", "SKILL.md", "AI-FIRST.md", "architecture.md"]

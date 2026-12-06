@@ -44,7 +44,7 @@ If another Obsidian plugin also holds a SessionStart hook, the injected context 
 Use standard file tools (Read, Write, Edit, Glob) against the vault path. The vault is plain markdown, so every operation in this skill works this way with no setup. This is the normal path in Claude Code - the commands below use these tools directly.
 
 **Method B - MCP server (optional, mainly for non-Claude-Code clients):**
-This repo ships its own MCP server at `integrations/obsidian-mcp-server/` that exposes the vault as tools (`obsidian_search`, `obsidian_read_note`, `obsidian_read_notes`, `obsidian_query`, `obsidian_path`, `obsidian_save_note`, `obsidian_capture`, plus curator tools). It exists so other MCP clients - Hermes Agent, Claude Desktop, Cursor - can use the vault as a knowledge layer; in Claude Code itself, Method A is simpler and preferred. If those `obsidian_*` tools happen to be available in your client, you may use them instead of raw file tools. When a tool answers `ambiguous: true` with `candidates`, a name matched several notes: show the candidate paths, ask which one, and retry with that exact path. Never pick one yourself. Setup lives in `integrations/obsidian-mcp-server/README.md` (it is `uv run --no-project --with 'mcp>=2.3,<3' python .../server.py` with `OBSIDIAN_VAULT_PATH` set, not an `npx` package). Since the bookkeeping change, every write through the server also validates the note, adds the index entry, appends the operation-log line, and runs `OBSIDIAN_POST_WRITE_CMD` when set - see `integrations/obsidian-mcp-server/README.md`, "Bookkeeping after writes".
+This repo ships its own MCP server at `integrations/obsidian-mcp-server/` that exposes the vault as tools (`obsidian_search`, `obsidian_read_note`, `obsidian_read_notes`, `obsidian_query`, `obsidian_path`, `obsidian_neighbors`, `obsidian_daily_note`, `obsidian_save_note`, `obsidian_capture`, plus curator tools). It exists so other MCP clients - Hermes Agent, Claude Desktop, Cursor - can use the vault as a knowledge layer; in Claude Code itself, Method A is simpler and preferred. If those `obsidian_*` tools happen to be available in your client, you may use them instead of raw file tools. When a tool answers `ambiguous: true` with `candidates`, a name matched several notes: show the candidate paths, ask which one, and retry with that exact path. Never pick one yourself. Setup lives in `integrations/obsidian-mcp-server/README.md` (it is `uv run --no-project --with 'mcp>=2.3,<3' python .../server.py` with `OBSIDIAN_VAULT_PATH` set, not an `npx` package). Since the bookkeeping change, every write through the server also validates the note, adds the index entry, appends the operation-log line, and runs `OBSIDIAN_POST_WRITE_CMD` when set - see `integrations/obsidian-mcp-server/README.md`, "Bookkeeping after writes".
 
 ### 1. First time in a vault → read `_CLAUDE.md`
 
@@ -105,7 +105,7 @@ See `references/vault-schema.md` for full structural details.
 ## Core Operating Principles
 
 ### AI-first vault rule (applies to every note)
-The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 50 commands - must follow `references/ai-first-rules.md`:
+The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 51 commands - must follow `references/ai-first-rules.md`:
 
 1. **Self-contained context** - each note explains itself; don't rely on backlinks alone
 2. **"For future agent" preamble** - 2-3 sentence summary so any compatible agent can decide relevance in 10 seconds
@@ -634,6 +634,16 @@ Steps:
 5. Report restored, deleted, refused and the safety checkpoint id. Log `undo | <id> (<label>)` to `Logs/YYYY-MM-DD.md` or `log.md`, following `references/ai-first-rules.md`.
 
 `prune` keeps the newest 30 checkpoints per vault (`OSB_CHECKPOINT_KEEP` changes it); `begin` runs it.
+
+---
+
+### `/obsidian-upgrade`
+
+**Updates the skill code and the OSB-made files in the vault, with a backup first. Full steps in `commands/obsidian-upgrade.md` (the source of truth).**
+
+`scripts/upgrade_check.py --vault <vault> [--fetch]` is read-only and prints JSON: the install type (`plugin`, `clone`, `copied_dist` or `unknown`), whether a clone is dirty or behind origin, and which `_CLAUDE.md` sections are new or changed against `references/claude-md-template.md`. It touches the network only with `--fetch`.
+
+Steps: run the check, show a short summary, ask once. Take a vault checkpoint (`vault_checkpoint.py begin`) or copy the files to `~/.cache/obsidian-second-brain/upgrade-backups/<timestamp>/`. Update the code by the install type: plugin users run `/plugin update obsidian-second-brain` themselves, a clone runs `update.sh`, a copied build runs `scripts/update-vault-integration.sh`. Then offer each `_CLAUDE.md` section change as a diff, one at a time, keeping every user line, and close the checkpoint. Never run on a dirty clone, never force-pull, never overwrite `_CLAUDE.md` in one pass.
 
 ---
 
