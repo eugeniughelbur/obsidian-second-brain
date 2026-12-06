@@ -161,12 +161,85 @@ def propose_modules(root: Path, max_modules: int) -> list[dict]:
                 continue
             modules.append({
                 "name": name,
-                "path": str(child.relative_to(root)),
+                "path": child.relative_to(root).as_posix(),
                 "source_files": n_source,
                 "role_hint": "support" if name.lower() in SUPPORT_DIRS else "core",
             })
     modules.sort(key=lambda m: (m["role_hint"] != "core", -m["source_files"]))
     return modules[:max_modules]
+
+
+# File stems that mark a module as somewhere a program starts.
+ENTRY_STEMS = {"main", "__main__", "cli", "server", "app", "manage", "program"}
+# Lines that look like an import in most languages (python, js/ts, go, rust, java, c, ruby, php).
+_IMPORT_LINE = re.compile(
+    r"^\s*(?:import|from|use|using|require|include|extern\s+crate|mod|#\s*include)\b"
+    r"|\brequire\s*\(|\bfrom\s+['\"]"
+)
+_WORD = re.compile(r"[A-Za-z0-9_]+")
+_MAX_READ = 200_000
+
+
+def _module_files(root: Path, modules: list[dict]) -> dict[str, list[Path]]:
+    """Source files per module path, from the cached walk."""
+    out: dict[str, list[Path]] = {m["path"]: [] for m in modules}
+    for p in _all_files(root):
+        if p.suffix.lower() not in SOURCE_EXTS:
+            continue
+        rel = p.relative_to(root).as_posix()
+        for mp in out:
+            if rel.startswith(mp + "/"):
+                out[mp].append(p)
+    return out
+
+
+def reading_order(root: Path, modules: list[dict]) -> list[dict]:
+    """Order modules for a newcomer: entry points, core by dependents, support.
+
+    The dependency signal is a cheap scan of import-like lines for another
+    module's directory name as a word. Language-agnostic and approximate.
+    """
+    files = _module_files(root, modules)
+    names = {m["path"]: m["name"] for m in modules}
+    dependents: dict[str, set[str]] = {m["path"]: set() for m in modules}
+    entry: set[str] = set()
+    for mp, paths in files.items():
+        for p in paths:
+            rel_in = p.relative_to(root / mp).parts
+            if p.stem.lower() in ENTRY_STEMS and len(rel_in) <= 2:
+                entry.add(mp)
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")[:_MAX_READ]
+            except OSError:
+                continue
+            words: set[str] = set()
+            for line in text.splitlines():
+                if _IMPORT_LINE.search(line):
+                    words.update(w.lower() for w in _WORD.findall(line))
+            for other, oname in names.items():
+                if other != mp and oname.lower() in words:
+                    dependents[other].add(mp)
+
+    def key(m: dict) -> tuple:
+        mp = m["path"]
+        if mp in entry:
+            return (0, 0, mp)
+        if m["role_hint"] == "core":
+            return (1, -len(dependents[mp]), mp)
+        return (2, 0, mp)
+
+    order = []
+    for m in sorted(modules, key=key):
+        mp, n = m["path"], len(dependents[m["path"]])
+        if mp in entry:
+            reason = "entry point"
+        elif m["role_hint"] == "core":
+            reason = (f"core, used by {n} module{'s' if n != 1 else ''}" if n
+                      else "core, not used by other modules")
+        else:
+            reason = "support"
+        order.append({"name": m["name"], "path": mp, "reason": reason})
+    return order
 
 
 def git_info(root: Path) -> dict:
@@ -184,12 +257,14 @@ def git_info(root: Path) -> dict:
 
 def scan(root: Path, max_modules: int) -> dict:
     manifests = detect_manifests(root)
+    modules = propose_modules(root, max_modules)
     return {
         "root": str(root),
         "name": manifests["name"],
         "kind": manifests["kind"],
         "languages": detect_languages(root),
-        "modules": propose_modules(root, max_modules),
+        "modules": modules,
+        "reading_order": reading_order(root, modules),
         "dependencies": manifests["dependencies"],
         "entry_points": manifests["entry_points"],
         "signals": {

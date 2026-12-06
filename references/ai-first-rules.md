@@ -497,6 +497,7 @@ type: architecture-overview
 project: "[[Projects/...]]"
 stack: []                    # languages / frameworks detected
 scanned-commit: ""           # the git short-commit the docs reflect (recency anchor)
+codebase-path: ""            # absolute path of the scanned repo; architect_staleness.py runs git there
 tags: [architecture]
 ai-first: true
 ```
@@ -509,6 +510,17 @@ type: architecture-module
 project: "[[Projects/...]]"
 module: ""                   # module name
 path: ""                     # path within the codebase
+scanned-commit: ""
+tags: [architecture]
+ai-first: true
+```
+
+### `type: architecture-tour`
+Written by `/obsidian-architect`: one numbered reading order for a newcomer, built from the scan's `reading_order`. Entry points first, then core modules by how many modules use them, then support.
+```yaml
+date: YYYY-MM-DD
+type: architecture-tour
+project: "[[Projects/...]]"
 scanned-commit: ""
 tags: [architecture]
 ai-first: true

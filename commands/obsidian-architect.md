@@ -16,11 +16,17 @@ This is a hybrid command: a deterministic Python scan produces the facts, then Y
 
 1. **Resolve the codebase path.** Use the argument if given. Otherwise infer from the active project note's `local-path`, or ask. Confirm it is a directory.
 
+   If architecture notes already exist for this project, this is a refresh. Before scanning, find the stale ones (read-only, runs git in the code repo only):
+   ```bash
+   uv run --directory "SKILL_ROOT" scripts/architect_staleness.py --vault <vault> --repo <codebase> --json
+   ```
+   It reports commits and days since the overview's `scanned-commit`, each stale module note with the changed files under it, and modules that appeared or vanished. A `status` other than `ok` (`unknown-commit`, `missing-repo`, `no-repo-path`) means it could not tell, so refresh everything. If `stale` is false, say the notes are current and stop.
+
 2. **Run the scan** from the skill root (its absolute path was given at session start as **Skill root**; substitute it for `SKILL_ROOT`):
    ```bash
    uv run --directory "SKILL_ROOT" scripts/architect_scan.py --path <codebase>
    ```
-   It returns JSON: `name`, `kind`, `languages` (with file counts), `modules` (proposed top-level parts with a `core`/`support` hint), `dependencies`, `entry_points`, `signals` (dockerfile/makefile/ci), and `git` (commit). It writes nothing and calls no LLM - the synthesis is yours.
+   It returns JSON: `name`, `kind`, `languages` (with file counts), `modules` (proposed top-level parts with a `core`/`support` hint), `dependencies`, `entry_points`, `signals` (dockerfile/makefile/ci), and `git` (commit), and `reading_order` (modules in the order a newcomer should read them, each with a short `reason`). It writes nothing and calls no LLM - the synthesis is yours.
 
 3. **Optionally pull decision history** for the "Key decisions" note:
    ```bash
@@ -32,6 +38,7 @@ This is a hybrid command: a deterministic Python scan produces the facts, then Y
 5. **Synthesize and write these notes**, each AI-first compliant:
    - **`Architecture - Overview.md`** (`type: architecture-overview`): what the project is, its stack (from `languages`/`kind`/`dependencies`), how the parts fit together, and ONE Mermaid diagram of the modules and their main flow. Include a short **Personas** section (2-4 likely user types, marked `confidence: speculation` unless a README states them). Link to each module note.
    - **One note per `core` module** (`type: architecture-module`): `Architecture - <Module>.md` - what it does, what it depends on, and its role in the whole. Keep `support` modules to a single line in the overview unless they are substantial.
+   - **`Architecture - Code tour.md`** (`type: architecture-tour`): a numbered reading list built from `reading_order`, in that order. Each line is `[[Architecture - <Module>]]` plus one line on why to read it at that point, grounded in the scan `reason` and the module note. Modules without a note (support) are listed by name without a link. Keep the machine reason's order; never reorder by taste.
    - **`Architecture - Key decisions.md`** (`type: adr` entries or a decisions list): write up the candidates from the commit-decisions miner, each as a real decision with context. Mark anything inferred as `confidence: speculation`.
 
 6. **Sentinel-safe writing (so refresh never destroys your edits).** Wrap every machine-generated section between markers:
@@ -42,7 +49,7 @@ This is a hybrid command: a deterministic Python scan produces the facts, then Y
    ```
    Anything a human adds should go in a `<!-- @user:start -->` ... `<!-- @user:end -->` block, or simply outside the generated markers. **On a re-run, replace ONLY the content inside `@generated` blocks; never touch `@user` blocks or anything outside the markers.** If a note has no markers yet (first run), add them around what you generate.
 
-7. **Refresh behavior.** If the architecture notes already exist, this is a refresh: re-scan, then update only the generated blocks whose underlying facts changed (new module, dropped dependency, etc.). Note in the overview's frontmatter the `scanned-commit` so a reader knows how current the docs are. Report what changed.
+7. **Refresh behavior.** If the architecture notes already exist, this is a refresh: re-scan, then update only the generated blocks whose underlying facts changed (new module, dropped dependency, etc.). Note in the overview's frontmatter the `scanned-commit` (so a reader knows how current the docs are) and the `codebase-path` (so the staleness check finds the repo without `--repo`). On a refresh, rewrite only the notes the staleness report named as stale, plus notes for new modules, and flag notes for vanished modules instead of deleting them. Refresh the code tour whenever the module set or order changed. Update `scanned-commit` on every note you rewrote. Report what changed.
 
 8. Link the overview from the project note and from today's daily note. Append a one-line entry to the operation log.
 
