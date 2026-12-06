@@ -23,6 +23,9 @@ from urllib.parse import quote
 
 from .config import VAULT_PATH
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from sweep_non_ascii import clean_markdown_text  # noqa: E402
+
 # Subfolder routing per command (relative to vault root, under Research/)
 SUBFOLDERS = {
     "x-read":      Path("Research") / "X-reads",
@@ -62,7 +65,7 @@ def write_note(command: str, topic: str, frontmatter: dict[str, Any], body: str)
     fm_lines.append("---")
     fm_text = "\n".join(fm_lines)
 
-    full = f"{fm_text}\n\n{body.strip()}\n"
+    full = f"{fm_text}\n\n{clean_markdown_text(body.strip())}\n"
     # UTF-8 by name, here and in the two appenders below: the platform default
     # on Windows is the ANSI code page, where a note carrying a character the
     # page cannot encode (a CJK word, on a Western-European system) failed to
