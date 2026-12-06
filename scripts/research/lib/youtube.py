@@ -11,6 +11,7 @@ Metadata + comments require YOUTUBE_API_KEY (free tier of YouTube Data API v3).
 import re
 from typing import Any
 
+from . import tapline
 from .config import YOUTUBE_API_KEY, get_optional
 
 _REQUEST_URL = re.compile(r"https?://\S+")
@@ -97,7 +98,7 @@ def get_video_metadata(video_id: str) -> dict[str, Any] | None:
     """Returns title, channel, published date, view/like/comment counts. None if no API key or error."""
     key = YOUTUBE_API_KEY()
     if not key:
-        return None
+        return tapline.youtube_metadata(video_id)
     try:
         # An explicit transport timeout. Without one googleapiclient falls back to
         # httplib2's default of none, so a slow (not down) Data API blocks the whole
@@ -135,7 +136,7 @@ def get_top_comments(video_id: str, max_results: int = 20) -> list[dict[str, Any
     """Return top-rated comments. Empty list if no API key or comments disabled."""
     key = YOUTUBE_API_KEY()
     if not key:
-        return []
+        return tapline.youtube_comments(video_id, max_results)
     try:
         # An explicit transport timeout. Without one googleapiclient falls back to
         # httplib2's default of none, so a slow (not down) Data API blocks the whole

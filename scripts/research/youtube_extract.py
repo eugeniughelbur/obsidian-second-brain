@@ -29,7 +29,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from .lib import config, grok, vault, video_frames, youtube
+from .lib import config, grok, tapline, vault, video_frames, youtube
 
 # Frames the visual layer reads by default. Kept modest: each frame is an image
 # Claude reads, so cost scales with count. Override with --max-frames.
@@ -153,6 +153,11 @@ def main(argv: list[str]) -> int:
     print(f"[/youtube] Extracting video {video_id}...", file=sys.stderr)
 
     transcript = youtube.get_transcript(video_id)
+    transcript_source = "youtube-transcript-api"
+    if not transcript:
+        transcript = tapline.youtube_transcript(video_id)
+        if transcript:
+            transcript_source = "Tapline"
     metadata = youtube.get_video_metadata(video_id)
     comments = youtube.get_top_comments(video_id, max_results=15)
 
@@ -224,7 +229,7 @@ def main(argv: list[str]) -> int:
     preamble = (
         f"For future agent: This note is a transcript-grounded summary of YouTube video \"{title}\" "
         f"by {channel} (published {published}), processed on {now.strftime('%Y-%m-%d %H:%M')}. "
-        f"Transcript was extracted via youtube-transcript-api and summarized via {summarizer}. "
+        f"Transcript was extracted via {transcript_source} and summarized via {summarizer}. "
         f"Quotes are sourced from the transcript verbatim where attributed. Use Worth Following Up On bullets to spawn deeper research."
     )
     if visual:

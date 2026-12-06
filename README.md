@@ -947,6 +947,7 @@ Keys you need:
 | `YOUTUBE_API_KEY` | [console.cloud.google.com](https://console.cloud.google.com) | `/youtube` metadata + comments (optional, transcripts free without) | Free tier 10k units/day |
 | `OPENAI_API_KEY` | [platform.openai.com](https://platform.openai.com/api-keys) | `/podcast` Whisper transcription (optional, falls back to show-notes if unset) | ~$0.006/min |
 | `FIRECRAWL_API_KEY` | [firecrawl.dev](https://www.firecrawl.dev/app/api-keys) | `/research-deep` Phase 3.5 page reading (optional, used only when `TAVILY_API_KEY` is unset). Run by Firecrawl; the cited page URLs are sent to it | Up to 3 pages per run |
+| `TAPLINE_API_KEY` | [tapline.sh](https://tapline.sh) | Fallback only (optional): a `/youtube` transcript when youtube-transcript-api returns none (for example YouTube blocks the IP), `/youtube` metadata and comments when `YOUTUBE_API_KEY` is unset, and TikTok, Facebook and X posts in `/obsidian-ingest` when WebFetch gets no post text. Run by Tapline; the video or post URL is sent to it | Paid, per request |
 
 Without keys, the 38 non-research commands work fully, and `/research` + `/research-deep` fall back to free, key-less sources. The rest of the research toolkit degrades gracefully.
 
