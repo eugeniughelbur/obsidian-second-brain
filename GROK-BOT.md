@@ -2,7 +2,7 @@
 
 Paste one prompt into Grok Bot and it starts a second brain: a folder of linked notes that it keeps in order for you. No clone, no build, no API keys.
 
-This is the starter. It gives you the note rules and three habits: save, find, and a daily note. The full skill adds 50 commands, a search index, and tools that check every note. You can move up at any time and keep the same notes.
+This is the starter. It gives you the note rules and three habits: save, find, and a daily note. The full skill adds 53 commands, a search index, and tools that check every note. You can move up at any time and keep the same notes.
 
 ## The prompt
 

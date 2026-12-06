@@ -234,6 +234,12 @@ Completed:
 
 ---
 
+## Corrections
+
+> When the owner corrects the same thing twice, it becomes one line here, with the date: `- Send invoices on the 20th, not the 15th (added 2026-01-15)`. `/obsidian-correct` proposes the line and `/obsidian-learn` lists lines older than 90 days, so each one is kept, rewritten or dropped. A kept line gets `(checked YYYY-MM-DD)`. Keep only what the vault cannot tell an agent on its own.
+
+---
+
 ## Do Not Touch
 
 - `Templates/` - Never modify templates during normal vault operations
@@ -255,6 +261,7 @@ Completed:
 - A team change happens (new manager, new colleagues)
 - A folder is restructured
 - Active priorities shift significantly
+- A line in `## Corrections` is more than 90 days old (`/obsidian-learn` lists them)
 
 The user can trigger this with: *"Update my `_CLAUDE.md`"* or *"Regenerate my vault manifest."*
 

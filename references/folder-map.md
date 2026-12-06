@@ -29,6 +29,8 @@ How every command decides **which folder** a note belongs in. Never hardcode a f
 | Kanban board | `boards/` | `Boards/` |
 | Agenda snapshot | `wiki/agenda/` | `Agenda/` |
 | Recurring obligation (recurring-task) | `wiki/tasks/` | `Tasks/` |
+| Workflow (how a repeated job is done) | `wiki/workflows/` | `Workflows/` |
+| Corrections log (one note per vault) | `wiki/concepts/` | `Knowledge/` |
 
 ## Notes
 

@@ -24,6 +24,7 @@ SWEPT = [
     "obsidian-person.md", "obsidian-project.md", "obsidian-projects.md",
     "obsidian-recap.md", "obsidian-reconcile.md", "obsidian-recurring.md",
     "obsidian-synthesize.md", "obsidian-task.md", "vault-deep-synthesis.md",
+    "obsidian-workflow.md", "obsidian-correct.md",
 ]
 
 # A hardcoded vault folder: wiki-style subfolders or the Obsidian-style roots,
@@ -57,3 +58,5 @@ def test_folder_map_covers_every_type_commands_write():
     table = (REPO_ROOT / "references" / "folder-map.md").read_text(encoding="utf-8")
     assert "Agenda snapshot" in table
     assert "Recurring obligation" in table
+    assert "Workflow" in table
+    assert "Corrections log" in table

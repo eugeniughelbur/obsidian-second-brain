@@ -105,7 +105,7 @@ See `references/vault-schema.md` for full structural details.
 ## Core Operating Principles
 
 ### AI-first vault rule (applies to every note)
-The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 51 commands - must follow `references/ai-first-rules.md`:
+The vault is designed for **future agent** to read and reason over, not for human review. Every note Claude writes - across all 53 commands - must follow `references/ai-first-rules.md`:
 
 1. **Self-contained context** - each note explains itself; don't rely on backlinks alone
 2. **"For future agent" preamble** - 2-3 sentence summary so any compatible agent can decide relevance in 10 seconds
@@ -231,6 +231,12 @@ Unsaved conversations are lost knowledge. Claude should proactively remind the u
 - When the user signals wrap-up (e.g., "ok", "thanks", "done", "bye", "that's it"): suggest "Before you go - want me to /obsidian-save this conversation?"
 - When a logical work block completes (feature shipped, decision made, problem solved): suggest saving
 - Never skip the reminder. This is especially critical on Claude Desktop where there's no background agent.
+
+### Offer to log a wrong answer
+When the owner corrects a fact you took from the vault, fix it in the conversation, then offer once: "Want me to log this with /obsidian-correct?" It fixes the note, keeps the wrong and right answer, and reruns the question as a search test. Offer once per correction. Never log one without the owner's right answer.
+
+### Follow a workflow note when one exists
+Before doing a job the owner repeats, search for a `type: workflow` note on it. If one exists, follow its steps and stop at every human check until the person says go. If the job has no note and the owner has done it twice in front of you, offer /obsidian-workflow once.
 
 ### Search before creating
 Before creating any new note, search for an existing one:
@@ -404,6 +410,22 @@ In short: resolves the daily folder per `references/folder-map.md`, creates toda
 **Tracks a recurring obligation (payment, filing, ops) with a cadence and a computed next-due date.**
 
 State the obligation and cadence (e.g. "pay social benefits, monthly day 20"). Searches for an existing note first, then builds a `type: recurring-task` note with What / Cadence / Blockers / History sections and frontmatter (`cadence`, `owner`, `blocker`, `next-due`, optional `amount`). Adds a board card for the next occurrence; on each completion, appends a History row and advances `next-due`. Fills the gap that `/obsidian-task` (one-shot) leaves.
+
+---
+
+### `/obsidian-workflow [job name]`
+
+**Writes down how the owner does one repeated job, so any agent can do it from the note alone. Full steps in `commands/obsidian-workflow.md` (the source of truth).**
+
+In short: gets a 2-minute rough description first (the last real run beats a general one), then asks one question per message until 4 parts are filled: Input, Steps (each a click or a decision, with the owner's defaults and odd cases), Output and Human checks of about 1 minute each. Gaps stay `TBD`, never guessed. A fresh subagent that sees only the note lists what it would still need; each answer the owner would give the same way every time becomes a line. Saves a `type: workflow` note to the workflows folder (per `references/folder-map.md`) with a dated `Where it trips` section, links it from projects, people and `index.md`, and logs it. An agent doing the job later stops at every human check.
+
+---
+
+### `/obsidian-correct [what was wrong | check]`
+
+**Logs a wrong answer from the vault and turns it into a search test that reruns. Full steps in `commands/obsidian-correct.md` (the source of truth).**
+
+In short: pins the question, the wrong answer and the owner's right answer (asks once if missing, never guesses). Names the cause (`note-wrong`, `search-miss`, `misread`, `missing`) and fixes the vault for it, keeping the old value on a dated line. `scripts/corrections.py add` appends the entry to `Corrections Log.md` (`type: corrections-log`) and refuses a gold note that does not exist. When the same note or fact is corrected twice, proposes one dated line for the `## Corrections` section of `_CLAUDE.md`, written only after a yes. Then `corrections.py cases` feeds every past correction to `scripts/eval/retrieval_eval.py`, which skips the log itself, and reports any old mistake whose note search no longer finds. `check` runs only that test.
 
 ---
 
@@ -802,7 +824,7 @@ The vault knows why it's structured the way it is - when a future session asks "
 
 **Reviews the lessons scattered across the vault and turns them into a living rulebook.**
 
-Scans daily notes, dev logs, ADRs, and auto-generated pattern reports for lessons, mistakes, and wins, then classifies each as active, stale, superseded, or a promotion candidate (appeared 3+ times - worth becoming a permanent rule in `_CLAUDE.md`). Default scope is the last 30 days (`all` for the whole vault, or a named topic). Writes a Learnings Review to `wiki/concepts/YYYY-MM-DD - Learnings Review.md` and offers to promote candidates or archive stale lessons with confirmation. Lessons that are not reviewed do not compound.
+Scans daily notes, dev logs, ADRs, and auto-generated pattern reports for lessons, mistakes, and wins, then classifies each as active, stale, superseded, or a promotion candidate (appeared 3+ times - worth becoming a permanent rule in `_CLAUDE.md`). Default scope is the last 30 days (`all` for the whole vault, or a named topic). Writes a Learnings Review to `wiki/concepts/YYYY-MM-DD - Learnings Review.md` and offers to promote candidates or archive stale lessons with confirmation. It also runs `scripts/rule_dates.py` on `_CLAUDE.md` and lists every rule whose newest `added` or `checked` date is more than 90 days old, plus undated lines in `## Corrections`, then walks them one at a time: keep (re-stamped `(checked <today>)`), rewrite or drop. Lessons that are not reviewed do not compound.
 
 ---
 

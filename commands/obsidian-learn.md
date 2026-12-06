@@ -29,6 +29,12 @@ The optional argument is a scope: `recent` (last 30 days, default), `all` (entir
    - **Superseded**: explicitly replaced by a newer ADR or pattern
    - **Promoted**: appeared 3+ times - should become a permanent rule in `_CLAUDE.md`
 
+4b. Check the dates on the rules already in `_CLAUDE.md`. Run from the skill root (its absolute path was given at session start as **Skill root**; substitute it for `SKILL_ROOT`):
+   ```bash
+   uv run --directory "SKILL_ROOT" python scripts/rule_dates.py --path "<vault>"
+   ```
+   It prints JSON: `due` (rules whose newest `added` or `checked` date is more than 90 days old, oldest first), `undated_corrections` (lines in `## Corrections` with no date) and `has_corrections_section`. It never edits the file. If `missing` is true, the vault has no `_CLAUDE.md`: skip this step.
+
 5. Generate the Learnings Report:
 
    ## Active Learnings (still applies)
@@ -44,16 +50,22 @@ The optional argument is a scope: `recent` (last 30 days, default), `all` (entir
 
    ## Promotion Candidates (appeared 3+ times)
    - Learnings strong enough to become permanent rules in `_CLAUDE.md`
-   - Suggest exact wording for the operating manual
+   - Suggest exact wording for the operating manual: one line for the `## Corrections` section, ending in `(added YYYY-MM-DD)`
+
+   ## Rules Due for Review
+   - Each rule from step 4b's `due` list: the line, its section, its date and its age in days
+   - Each line from `undated_corrections`, marked undated
+   - For each, what the vault shows since: still applied, contradicted, or no sign either way
 
    ## Top 5 Lessons of the Period
    - Most impactful learnings ranked by frequency × recency × consequence
 
 6. Save the report to the concepts folder (resolved per `references/folder-map.md`) as `YYYY-MM-DD - Learnings Review.md` (`type: learnings-review`, schema in `references/ai-first-rules.md`)
-7. Append to the operation log: if `Logs/` exists write `**HH:MM** - learn | X active, Y stale, Z superseded, N promotion candidates` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] learn | X active, Y stale, Z superseded, N promotion candidates` to `log.md`
+7. Append to the operation log: if `Logs/` exists write `**HH:MM** - learn | X active, Y stale, Z superseded, N promotion candidates, R rules due` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] learn | X active, Y stale, Z superseded, N promotion candidates, R rules due` to `log.md`
 8. Update today's daily note with a brief summary
 9. Offer to:
-   - Promote candidates to `_CLAUDE.md` (with user confirmation)
+   - Promote candidates to `_CLAUDE.md` (with user confirmation). Write each under `## Corrections` with `(added <today>)`; create the section from `references/claude-md-template.md` if it is missing
+   - Walk the Rules Due for Review one at a time: keep (change the line's stamp to `(checked <today>)`), drop (delete the line), or rewrite (new wording with `(added <today>)`). Edit `_CLAUDE.md` only after the owner answers each one
    - Archive stale learnings (with user confirmation)
    - Export top 5 as a shareable markdown for content/journaling
 

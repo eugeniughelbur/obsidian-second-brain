@@ -495,6 +495,36 @@ tags: [recurring-task]
 ai-first: true
 ```
 
+### `type: workflow`
+Written by `/obsidian-workflow`. How the owner does one repeated job, in their words: Trigger and input, numbered Steps (each marked `Kind: click` or `Kind: decision`, with judgment calls and checks), Output, Human checks, Where it trips (dated lines), Open questions. A human check is a hard stop for an agent running the job. Lives in the workflows folder (per `references/folder-map.md`).
+```yaml
+date: YYYY-MM-DD
+updated: YYYY-MM-DD
+type: workflow
+status: draft                # draft (has TBDs) | tested (a fresh run worked end to end) | retired
+owner: "[[People/...]]"
+cadence: ""                  # e.g. "weekly Fri", "per new client", "TBD"
+trigger: ""                  # what starts the job
+inputs: []
+outputs: []
+tools: []
+related: []                  # wikilinks to projects and people
+last-tested: YYYY-MM-DD      # or TBD
+tags: [workflow]
+ai-first: true
+```
+
+### `type: corrections-log`
+Written by `scripts/corrections.py` for `/obsidian-correct`. One note per vault, `Corrections Log.md` in the concepts folder (per `references/folder-map.md`). Every answer an agent got wrong from the vault, one `### YYYY-MM-DD - Title` entry each, with `- question:`, `- wrong:`, `- right:`, `- cause:` (`note-wrong` | `search-miss` | `misread` | `missing`), `- fixed-in:` (wikilink) and `- gold:` (vault-relative path) lines. Keep that line shape: the script parses it, and `corrections.py cases` turns each entry into a retrieval test case.
+```yaml
+date: YYYY-MM-DD             # first entry
+updated: YYYY-MM-DD          # newest entry
+type: corrections-log
+entries: 0                   # kept current by the script
+tags: [corrections-log, meta]
+ai-first: true
+```
+
 ### `type: architecture-overview`
 Written by `/obsidian-architect`. The top-level map of a codebase: stack, modules, one diagram, personas. Lives under `Projects/<name>/Architecture/`.
 ```yaml

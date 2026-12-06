@@ -34,6 +34,11 @@ default judges each fused result's embedding cosine
 lexical. These cases are reported on their own and never count toward recall
 or MRR. The semantic, hybrid and external modes do not judge them.
 
+Ignored paths: a case may carry "ignore": [paths]. Those notes are dropped from
+its results before the gold rank is taken. scripts/corrections.py sets it to
+the corrections log, which quotes each question word for word and would
+otherwise outrank the note the case is testing.
+
 Usage:
     uv run python scripts/eval/retrieval_eval.py --generate 30
     uv run python scripts/eval/retrieval_eval.py
@@ -498,6 +503,9 @@ def _score_cases(
             results = []
             if tally:
                 tally.search_raised(e)
+        ignore = set(c.get("ignore") or [])
+        if ignore:
+            results = [r for r in results if r.get("path") not in ignore]
         if "gold" in c and c["gold"] is None:
             entry = _judge_no_answer(c, results, judge_no_answer, thresholds or {})
             if search_failed and judge_no_answer:
