@@ -6,7 +6,7 @@
 """SessionStart hook: tell the session where the skill lives, and (inside the vault)
 load the vault's _CLAUDE.md operating manual.
 
-Four pieces of context are injected:
+Up to five pieces of context are injected:
 
 1. **Skill root** - always. Slash commands run bundled scripts (`uv run --directory
    <root> -m scripts...`) and read bundled `references/`, but CLAUDE_PLUGIN_ROOT is
@@ -45,6 +45,10 @@ Four pieces of context are injected:
    skill. It shares its marker and its off switch (OBSIDIAN_NO_STAR_PROMPT) with
    the terminal ask in `scripts/star_prompt.py`, so nobody is asked twice.
 
+5. **Update notice** - one line when a newer release exists, read from a
+   24-hour cache that a detached background process refreshes. See
+   `scripts/update_check.py`. Off with OSB_UPDATE_CHECK=0.
+
 Path normalization handles Windows ("C:\\..."), MSYS ("/c/..."), and POSIX ("/...")
 so the vault match works regardless of which form the harness or env var uses.
 """
@@ -58,6 +62,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
 import star_prompt  # noqa: E402  (same)
+import update_check  # noqa: E402  (same)
 import vault_plugin_scan  # noqa: E402  (same)
 
 # Claude Code caps a hook's output strings, additionalContext included, at
@@ -212,6 +217,11 @@ def main() -> int:
             sections.append(manual)
         else:
             sections.append(pointer_block(claude_md, len(text)))
+
+    # One line, only into room the manual left. Reads a cache; never waits.
+    update = update_check.notice(Path(__file__).resolve().parents[1])
+    if update and sum(len(s) for s in sections) + len(update) <= CONTEXT_CAP - CONTEXT_MARGIN:
+        sections.append(update)
 
     # Last, and only into room the manual left. The ask is checked for space
     # before it is claimed, so it can never push a manual into pointer mode and

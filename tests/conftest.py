@@ -46,3 +46,12 @@ def _no_star_prompt(monkeypatch):
 def _no_tapline_key(monkeypatch):
     """Keep a developer's TAPLINE_API_KEY from making paid requests in tests."""
     monkeypatch.delenv("TAPLINE_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_update_check(monkeypatch):
+    """The SessionStart hook starts a background GitHub check when its cache is
+    stale. Off by default in tests so none touches the network or the real cache;
+    tests of the check itself turn it back on against a local file.
+    """
+    monkeypatch.setenv("OSB_UPDATE_CHECK", "0")
