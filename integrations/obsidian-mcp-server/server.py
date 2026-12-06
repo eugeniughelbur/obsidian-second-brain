@@ -51,6 +51,9 @@ sys.path.insert(0, Path(__file__).parent.as_posix())
 import skills_ext  # noqa: E402
 import vault_ops  # noqa: E402
 
+sys.path.insert(0, (Path(__file__).resolve().parents[2] / "scripts").as_posix())
+import search_log  # noqa: E402,I001
+
 # MCP SDK moved the server class between major versions: it is `FastMCP` in
 # mcp v1 (`mcp.server.fastmcp`) and was renamed to `MCPServer`
 # (`mcp.server.mcpserver`) in mcp v2. Both expose the same `.tool()` decorator
@@ -71,7 +74,9 @@ def obsidian_search(query: str, limit: int = 6) -> str:
     Returns ranked matches with a snippet and the vault-relative path of each
     note (pass that path to obsidian_read_note to read the whole note).
     """
-    return json.dumps({"results": vault_ops.search(query, limit=limit)})
+    results = vault_ops.search(query, limit=limit)
+    search_log.log_search("mcp", query, results)
+    return json.dumps({"results": results})
 
 
 @mcp.tool()

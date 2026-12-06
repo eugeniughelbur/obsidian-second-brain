@@ -115,3 +115,4 @@ Live-test checklist:
 
 - Search is a bounded linear scan (good for small/medium vaults; large vaults want an index).
 - `vault_ops.py` is intentionally dependency-free and overlaps with the memory-provider integration; the two are separate artifacts and can later share a common module if both are kept.
+- `OSB_SEARCH_LOG=1` (environment or toolkit config) logs each `obsidian_search` query, result count and top paths to a local file outside the vault. Off by default, never stores note content. See `scripts/eval/README.md`.

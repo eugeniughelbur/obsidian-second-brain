@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "integrations" / "obsidian-mcp-server"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import osb_env  # noqa: E402
+import search_log  # noqa: E402
 import vault_ops  # noqa: E402
 
 
@@ -35,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, OSError) as exc:
         print(f"Vault search failed: {exc}", file=sys.stderr)
         return 2
+    search_log.log_search("cli", args.query, results, "lexical" if args.lexical else None)
     # ASCII escapes, not raw UTF-8: a Windows console in a legacy code page cannot
     # print a CJK or emoji title and would crash after the search succeeded.
     print(json.dumps(results))

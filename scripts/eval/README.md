@@ -121,3 +121,29 @@ LLM-judged evals on a small synthetic corpus are inherently noisy signal, not
 a scientific measurement - treat any single run's delta as suggestive. No
 numbers from this harness are promoted into `BASELINE.md` or `BENCHMARK.md`;
 those stay retrieval-only.
+
+## Turn real searches into test cases (opt-in search log)
+
+Off by default. Set `OSB_SEARCH_LOG=1` (environment or the toolkit `.env`) and
+every search through the MCP `obsidian_search` tool or `scripts/vault_search.py`
+adds one line to a log file.
+
+- **Where:** `${XDG_STATE_HOME:-~/.local/state}/obsidian-second-brain/search-log.jsonl`
+  (Windows: `%LOCALAPPDATA%\obsidian-second-brain\search-log.jsonl`). It is outside
+  the vault, so it never syncs or gets indexed. Mode 0600 on POSIX.
+- **Stored:** time, source (`mcp` or `cli`), the query text, result count, and up
+  to five result paths. **Never stored:** note content, titles or snippets.
+- **Size:** past 5 MB the file keeps its newest half. A logging error never
+  breaks a search.
+
+Convert it to a draft cases file:
+
+```bash
+uv run python scripts/eval/search_log_to_cases.py --out retrieval_cases.draft.jsonl --recent 50
+```
+
+It drops duplicate queries (case and spacing ignored) and queries under 3
+characters, and keeps the newest N. The log cannot know the right note, so
+`gold` is only the top result and each case carries `"needs_review": true`
+(`retrieval_eval.py` ignores that field). Fix every `gold` by hand, then remove
+the flag and run the eval on the file.
