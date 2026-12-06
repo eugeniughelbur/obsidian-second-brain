@@ -26,7 +26,8 @@ def _q(qid, qtype, question, sessions, gold):
         "haystack_session_ids": ids,
         "haystack_dates": [f"2024/01/{i + 1:02d} (Mon) 09:00" for i in range(len(ids))],
         "haystack_sessions": [
-            [{"role": "user", "content": sessions[s]}, {"role": "assistant", "content": "ok"}]
+            [{"role": "user", "content": sessions[s], "has_answer": s in gold},
+             {"role": "assistant", "content": "ok", "has_answer": False}]
             for s in ids
         ],
         "answer_session_ids": gold,
@@ -60,9 +61,12 @@ def test_score_question_hand_computed():
     assert s["recall_any@5"] == 1.0
     assert s["recall_all@5"] == 0.0  # g2 sits at rank 10
     assert s["recall_all@10"] == 1.0
-    dcg = 1 / math.log2(3) + 1 / math.log2(11)
-    ideal = 1 / math.log2(2) + 1 / math.log2(3)
+    # Official weights: rank 1 and rank 2 count in full, rank r >= 2 is / log2(r).
+    dcg = 1.0 + 1 / math.log2(10)
+    ideal = 1.0 + 1.0
     assert s["ndcg@10"] == pytest.approx(dcg / ideal)
+    # A single gold session at rank 2 still scores a full 1.0, as in the official code.
+    assert lme.score_question(["a", "g"], ["g"], (5,))["ndcg@10"] == pytest.approx(1.0)
 
 
 def test_score_question_miss_and_perfect():
@@ -143,3 +147,93 @@ def test_download_refuses_non_https(tmp_path):
 def test_cache_dir_honours_xdg(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     assert lme.cache_dir() == tmp_path / "obsidian-second-brain" / "bench"
+
+
+# -- official protocol, splits and streaming ----------------------------------
+
+
+def test_iter_dataset_streams_in_small_chunks(tmp_path, monkeypatch):
+    monkeypatch.setattr(lme, "_CHUNK", 7)  # force many partial reads
+    p = tmp_path / "spaced.json"
+    p.write_text(" [\n " + ",\n  ".join(json.dumps(q) for q in FIXTURE) + " \n] \n",
+                 encoding="utf-8")
+    assert list(lme.iter_dataset(p)) == FIXTURE
+    p.write_text("[]", encoding="utf-8")
+    assert list(lme.iter_dataset(p)) == []
+
+
+def test_iter_dataset_rejects_truncated_and_trailing_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(lme, "_CHUNK", 5)
+    full = json.dumps(FIXTURE)
+    p = tmp_path / "cut.json"
+    p.write_text(full[: len(full) // 2], encoding="utf-8")
+    with pytest.raises(ValueError):
+        list(lme.iter_dataset(p))
+    p.write_text(full[:-1] + " junk]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        list(lme.iter_dataset(p))
+
+
+def test_official_notes_hold_only_user_turns(tmp_path):
+    q = FIXTURE[0]
+    mapping = lme.build_vault(tmp_path / "v", q, user_only=True)
+    text = (tmp_path / next(iter(mapping))).read_text(encoding="utf-8")
+    assert "marigold" in text or "bicycle" in text or "rye" in text
+    assert "ok" not in text.split("---", 2)[2] and "user:" not in text
+    mapping = lme.build_vault(tmp_path / "w", q, user_only=False)
+    text = (tmp_path / next(iter(mapping))).read_text(encoding="utf-8")
+    assert "assistant: ok" in text
+
+
+def _relabel(q, drop):
+    """Copy of q where session `drop` loses its user has_answer mark."""
+    q = json.loads(json.dumps(q))
+    i = q["haystack_session_ids"].index(drop)
+    for turn in q["haystack_sessions"][i]:
+        turn["has_answer"] = False
+    return q
+
+
+def test_official_gold_needs_a_user_has_answer_turn():
+    q2 = _relabel(FIXTURE[1], "sE")  # sE stays in answer_session_ids, loses its mark
+    assert lme.user_evidence_ids(q2) == {"sD"}
+    assert lme.gold_sessions(q2, "official") == ["sD"]
+    assert lme.gold_sessions(q2, "osb") == ["sD", "sE"]
+    official = lme.evaluate([q2], (5,))
+    osb = lme.evaluate([q2], (5,), protocol="osb")
+    assert official["scored"] == 1 and osb["scored"] == 1
+    assert official["protocol"] == "official" and osb["protocol"] == "osb"
+
+
+def test_official_skips_questions_with_no_user_evidence():
+    q1 = _relabel(FIXTURE[0], "sA")
+    official = lme.evaluate([q1, FIXTURE[1]], (5,))
+    assert official["scored"] == 1 and official["no_user_evidence_skipped"] == 1
+    osb = lme.evaluate([q1, FIXTURE[1]], (5,), protocol="osb")
+    assert osb["scored"] == 2 and osb["no_user_evidence_skipped"] == 0
+
+
+def test_evaluate_rejects_unknown_protocol():
+    with pytest.raises(ValueError):
+        lme.evaluate(FIXTURE, (5,), protocol="lenient")
+
+
+def test_split_m_downloads_the_m_file(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_download(dest, url):
+        seen["dest"], seen["url"] = dest, url
+        raise SystemExit(0)
+
+    monkeypatch.setattr(lme, "download", fake_download)
+    monkeypatch.setattr(lme, "cache_dir", lambda: tmp_path)
+    with pytest.raises(SystemExit):
+        lme.main(["--split", "m"])
+    assert seen["url"].endswith("/longmemeval_m_cleaned.json")
+    assert seen["dest"] == tmp_path / "longmemeval_m_cleaned.json"
+
+
+def test_table_leads_with_the_official_headline(data_file, capsys):
+    lme.main(["--data", str(data_file), "--k", "5"])
+    head = capsys.readouterr().out.splitlines()[0]
+    assert head.index("recall_all@5") < head.index("ndcg@10") < head.index("recall_any@5")

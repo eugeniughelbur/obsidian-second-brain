@@ -152,18 +152,31 @@ memory tools. Data: https://huggingface.co/datasets/xiaowu0162/longmemeval-clean
 (MIT license). It is retrieval only: no LLM calls, no API keys, no cost.
 
 ```bash
-uv run python scripts/eval/longmemeval_bench.py                 # S split, downloads once
+uv run python scripts/eval/longmemeval_bench.py                 # S split, official scoring
+uv run python scripts/eval/longmemeval_bench.py --split m       # M split, about 500 chats per question
+uv run python scripts/eval/longmemeval_bench.py --protocol osb  # every turn, as OSB stores chats
 uv run python scripts/eval/longmemeval_bench.py --limit 50      # quick check
 uv run python scripts/eval/longmemeval_bench.py --json out.json
 uv run python scripts/eval/longmemeval_bench.py --data my_copy.json
 ```
 
-The S file (`longmemeval_s_cleaned.json`, about 277 MB) is cached under
-`${XDG_CACHE_HOME:-~/.cache}/obsidian-second-brain/bench/`. Each question gets a
-throwaway vault with one note per chat session. The question text is the search
-query. The script reports session-level recall_any@k, recall_all@k and NDCG@10
-by question type. Abstention questions are counted separately and left out of
-recall.
+Two splits, each 500 questions:
+
+- **S** (`longmemeval_s_cleaned.json`, about 277 MB): about 48 chat sessions per question. The default.
+- **M** (`longmemeval_m_cleaned.json`, about 2.7 GB): about 500 sessions per question. The paper's own retrieval tables use this split.
+
+Each split downloads once into `${XDG_CACHE_HOME:-~/.cache}/obsidian-second-brain/bench/`. The script reads it one question at a time, so M fits in normal memory. Each question gets a throwaway vault with one note per chat session, and the question text is the search query.
+
+The default `--protocol official` scores the way LongMemEval's own retrieval code does:
+
+- Each note holds only the user's turns.
+- A session counts as evidence only when one of its user turns is marked `has_answer`.
+- Questions with no such session are skipped, and so are the 30 abstention questions.
+- The headline numbers are recall_all@k (every evidence session in the top k) and NDCG@10, with the official code's gain weights. recall_any@k (at least one in the top k) is printed after them.
+
+`--protocol osb` keeps every turn in each note and counts every id in `answer_session_ids` as evidence, which is closer to how OSB stores a saved chat.
+
+When you quote a number, name the split, the protocol and the metric. A recall_any figure and a recall_all figure are not comparable, and neither is an S figure with an M one. These are retrieval numbers: they say whether the right chats come back, not whether a model answers the question correctly.
 
 ## Reporting a result
 

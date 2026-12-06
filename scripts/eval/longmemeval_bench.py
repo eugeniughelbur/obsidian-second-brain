@@ -12,22 +12,36 @@ that hold the evidence (answer_session_ids) come back in the top k.
 Data: LongMemEval, "LongMemEval: Benchmarking Chat Assistants on Long-Term
 Interactive Memory" (ICLR 2025), MIT license.
   https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
-The default file is the small "S" split, longmemeval_s_cleaned.json (about 277 MB,
-500 questions, about 50 sessions each). It is downloaded on first use into
+Two splits, both 500 questions:
+  s  longmemeval_s_cleaned.json, about 277 MB, about 48 sessions per question (default)
+  m  longmemeval_m_cleaned.json, about 2.7 GB, about 500 sessions per question
+A split is downloaded on first use into
 ${XDG_CACHE_HOME:-~/.cache}/obsidian-second-brain/bench/. The file is treated as
-untrusted data and is only ever parsed as JSON.
+untrusted data, only ever parsed as JSON, and read one question at a time, so the
+M split never has to fit in memory at once.
 
-Metrics are session level, over questions that have evidence sessions:
+Two protocols (--protocol):
+  official  the default. Matches LongMemEval's own session-level retrieval code
+            (src/retrieval/run_retrieval.py, eval_utils.py and
+            src/evaluation/print_retrieval_metrics.py in the LongMemEval repo):
+            each note holds only the user turns, an evidence session counts only
+            if one of its user turns is marked has_answer, and questions left
+            with no evidence session are skipped.
+  osb       how OSB would store the chats: each note holds every turn, and every
+            id in answer_session_ids counts as evidence.
+Abstention questions (question_id ends in "_abs") are skipped in both.
+
+Metrics, session level:
+  recall_all@k  share of questions with every evidence session in the top k (headline)
+  ndcg@10       binary-relevance NDCG over the top 10 sessions, with the official
+                gain weights (headline)
   recall_any@k  share of questions with at least one evidence session in the top k
-  recall_all@k  share of questions with every evidence session in the top k
-  ndcg@10       binary-relevance NDCG over the top 10 sessions
-Abstention questions (question_id ends in "_abs") have no answer in the history,
-so they are left out of recall and counted on their own line.
 
 Usage:
   uv run python scripts/eval/longmemeval_bench.py
   uv run python scripts/eval/longmemeval_bench.py --limit 50 --json out.json
   uv run python scripts/eval/longmemeval_bench.py --data path/to/local.json
+  uv run python scripts/eval/longmemeval_bench.py --split m
 """
 
 from __future__ import annotations
@@ -42,6 +56,8 @@ import sys
 import tempfile
 import urllib.request
 from collections import OrderedDict
+from collections.abc import Iterable, Iterator
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -51,11 +67,12 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import vault_ops  # noqa: E402  (depends on sys.path insert above)
 
-DATA_URL = (
-    "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned"
-    "/resolve/main/longmemeval_s_cleaned.json"
-)
-DATA_NAME = "longmemeval_s_cleaned.json"
+DATA_BASE = "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/"
+SPLITS = {"s": "longmemeval_s_cleaned.json", "m": "longmemeval_m_cleaned.json"}
+DATA_NAME = SPLITS["s"]
+DATA_URL = DATA_BASE + DATA_NAME
+_CHUNK = 1 << 22  # 4 MB reads while streaming the dataset
+PROTOCOLS = ("official", "osb")
 DEFAULT_KS = (5, 10)
 NDCG_K = 10
 _DATE_RE = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})")
@@ -78,22 +95,86 @@ def download(dest: Path, url: str = DATA_URL) -> None:
     part.replace(dest)
 
 
-def load_dataset(path: Path) -> list[dict[str, Any]]:
-    """Parse the file as JSON only and check it has the expected shape."""
+_NEED = ("question_id", "question_type", "question", "haystack_sessions",
+         "haystack_session_ids", "answer_session_ids")
+
+
+def iter_dataset(path: Path) -> Iterator[dict[str, Any]]:
+    """Yield the questions one at a time, parsing the file as JSON only.
+
+    The file must be one JSON list of question objects. Each object is decoded
+    on its own, so memory holds one question plus a read buffer, never the
+    whole file.
+    """
+    dec = json.JSONDecoder()
     with path.open(encoding="utf-8") as fh:
-        data = json.load(fh)
-    if not isinstance(data, list):
-        raise ValueError("dataset must be a JSON list of questions")
-    need = ("question_id", "question_type", "question", "haystack_sessions",
-            "haystack_session_ids", "answer_session_ids")
-    for i, q in enumerate(data):
-        if not isinstance(q, dict) or any(k not in q for k in need):
-            raise ValueError(f"question {i} is missing one of: {', '.join(need)}")
-    return data
+        buf, pos, eof = "", 0, False
+
+        def fill() -> None:
+            nonlocal buf, pos, eof
+            chunk = fh.read(_CHUNK)
+            eof = not chunk
+            buf, pos = buf[pos:] + chunk, 0
+
+        def peek() -> str:
+            nonlocal pos
+            while True:
+                while pos < len(buf) and buf[pos].isspace():
+                    pos += 1
+                if pos < len(buf):
+                    return buf[pos]
+                if eof:
+                    return ""
+                fill()
+
+        if peek() != "[":
+            raise ValueError("dataset must be a JSON list of questions")
+        pos += 1
+        i = 0
+        if peek() == "]":
+            return
+        while True:
+            if peek() == "":
+                raise ValueError("dataset ends before its closing bracket")
+            try:
+                q, end = dec.raw_decode(buf, pos)
+            except json.JSONDecodeError:
+                if eof:
+                    raise ValueError(f"question {i} is not valid JSON") from None
+                fill()
+                continue
+            if not isinstance(q, dict) or any(k not in q for k in _NEED):
+                raise ValueError(f"question {i} is missing one of: {', '.join(_NEED)}")
+            pos = end
+            yield q
+            i += 1
+            nxt = peek()
+            if nxt == ",":
+                pos += 1
+            elif nxt == "]":
+                return
+            else:
+                raise ValueError(f"unexpected text after question {i - 1}")
+
+
+def load_dataset(path: Path) -> list[dict[str, Any]]:
+    """The whole dataset as a list (fine for S; use iter_dataset for M)."""
+    return list(iter_dataset(path))
 
 
 def is_abstention(q: dict[str, Any]) -> bool:
     return str(q["question_id"]).endswith("_abs")
+
+
+def user_evidence_ids(q: dict[str, Any]) -> set[str]:
+    """Session ids with a user turn marked has_answer: the official gold set."""
+    out: set[str] = set()
+    for sid, session in zip(q["haystack_session_ids"], q["haystack_sessions"]):
+        for turn in session:
+            if isinstance(turn, dict) and turn.get("role") == "user" and turn.get("has_answer"):
+                out.add(str(sid))
+                break
+    return out
 
 
 def _iso_date(raw: Any) -> str:
@@ -107,11 +188,21 @@ def _turn_text(turn: Any) -> str:
     return str(turn)
 
 
-def build_vault(folder: Path, q: dict[str, Any]) -> dict[str, str]:
+def gold_sessions(q: dict[str, Any], protocol: str = "official") -> list[str]:
+    """Evidence session ids for one question under the given protocol."""
+    gold = [str(sid) for sid in q["answer_session_ids"]]
+    if protocol == "official":
+        evidence = user_evidence_ids(q)
+        gold = [sid for sid in gold if sid in evidence]
+    return gold
+
+
+def build_vault(folder: Path, q: dict[str, Any], user_only: bool = False) -> dict[str, str]:
     """Write one note per haystack session under `folder`.
 
     Note names and frontmatter ids are neutral (n000, s000) so that dataset ids
     such as "answer_xxx" cannot leak the gold sessions into the search text.
+    `user_only` keeps only the user turns' text, as the official protocol does.
     Returns {vault-relative path: dataset session id}.
     """
     folder.mkdir(parents=True, exist_ok=True)
@@ -119,7 +210,11 @@ def build_vault(folder: Path, q: dict[str, Any]) -> dict[str, str]:
     mapping: dict[str, str] = {}
     for i, (sid, turns) in enumerate(zip(q["haystack_session_ids"], q["haystack_sessions"])):
         date = _iso_date(dates[i] if i < len(dates) else None)
-        body = "\n\n".join(_turn_text(t) for t in turns)
+        if user_only:
+            body = "\n\n".join(str(t.get("content", "")) for t in turns
+                               if isinstance(t, dict) and t.get("role") == "user")
+        else:
+            body = "\n\n".join(_turn_text(t) for t in turns)
         text = f"---\ndate: {date}\nsession_id: s{i:03d}\n---\n\n{body}\n"
         name = f"n{i:03d}.md"
         (folder / name).write_text(text, encoding="utf-8")
@@ -137,6 +232,12 @@ def rank_sessions(results: list[dict[str, Any]], mapping: dict[str, str]) -> lis
     return ranked
 
 
+def _ndcg_weight(i: int) -> float:
+    """Gain weight of rank i (0-based), as in LongMemEval's eval_utils.dcg: the
+    first two ranks count in full, rank i >= 1 is divided by log2(i + 1)."""
+    return 1.0 if i == 0 else 1.0 / math.log2(i + 1)
+
+
 def score_question(ranked: list[str], gold: list[str], ks: tuple[int, ...]) -> dict[str, float]:
     """Hand-checkable per-question scores. `gold` must be non-empty."""
     gold_set = set(gold)
@@ -145,8 +246,8 @@ def score_question(ranked: list[str], gold: list[str], ks: tuple[int, ...]) -> d
         top = set(ranked[:k])
         out[f"recall_any@{k}"] = 1.0 if top & gold_set else 0.0
         out[f"recall_all@{k}"] = 1.0 if gold_set <= top else 0.0
-    dcg = sum(1.0 / math.log2(i + 2) for i, s in enumerate(ranked[:NDCG_K]) if s in gold_set)
-    ideal = sum(1.0 / math.log2(i + 2) for i in range(min(len(gold_set), NDCG_K)))
+    dcg = sum(_ndcg_weight(i) for i, s in enumerate(ranked[:NDCG_K]) if s in gold_set)
+    ideal = sum(_ndcg_weight(i) for i in range(min(len(gold_set), NDCG_K)))
     out[f"ndcg@{NDCG_K}"] = dcg / ideal if ideal else 0.0
     return out
 
@@ -156,7 +257,7 @@ def _mean(rows: list[dict[str, float]], keys: list[str]) -> dict[str, float]:
 
 
 def summarize(scored: list[tuple[str, dict[str, float]]], abstentions: int,
-              no_gold: int, ks: tuple[int, ...]) -> dict[str, Any]:
+              no_gold: int, ks: tuple[int, ...], no_user_evidence: int = 0) -> dict[str, Any]:
     """Aggregate (question_type, scores) pairs overall and per question_type."""
     keys = [f"recall_any@{k}" for k in ks] + [f"recall_all@{k}" for k in ks] + [f"ndcg@{NDCG_K}"]
     by_type: OrderedDict[str, list[dict[str, float]]] = OrderedDict()
@@ -166,6 +267,7 @@ def summarize(scored: list[tuple[str, dict[str, float]]], abstentions: int,
         "scored": len(scored),
         "abstention_skipped": abstentions,
         "no_evidence_skipped": no_gold,
+        "no_user_evidence_skipped": no_user_evidence,
         "overall": _mean([s for _, s in scored], keys),
         "by_type": {
             t: {"n": len(rows), **_mean(rows, keys)} for t, rows in sorted(by_type.items())
@@ -173,14 +275,22 @@ def summarize(scored: list[tuple[str, dict[str, float]]], abstentions: int,
     }
 
 
-def evaluate(data: list[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
-             limit: int | None = None, progress: bool = False) -> dict[str, Any]:
-    """Run lexical search over the first `limit` questions and score them."""
+def evaluate(data: Iterable[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
+             limit: int | None = None, progress: bool = False,
+             protocol: str = "official") -> dict[str, Any]:
+    """Run lexical search over the first `limit` questions and score them.
+
+    protocol "official" matches LongMemEval's own scoring (see the module
+    docstring); "osb" keeps every turn and every answer session.
+    """
+    if protocol not in PROTOCOLS:
+        raise ValueError(f"protocol must be one of {', '.join(PROTOCOLS)}")
+    official = protocol == "official"
     if limit is not None:
-        data = data[:limit]
+        data = islice(data, limit)
     limit_k = max(max(ks), NDCG_K)
     scored: list[tuple[str, dict[str, float]]] = []
-    abstentions = no_gold = 0
+    abstentions = no_gold = no_user_evidence = 0
     root = Path(tempfile.mkdtemp(prefix="osb-lme-"))
     old_env = os.environ.get("OBSIDIAN_VAULT_PATH")
     os.environ["OBSIDIAN_VAULT_PATH"] = str(root)
@@ -193,25 +303,32 @@ def evaluate(data: list[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
             if not gold:
                 no_gold += 1
                 continue
+            if official:
+                gold = gold_sessions(q, protocol)
+                if not gold:
+                    no_user_evidence += 1
+                    continue
             for old in root.iterdir():
                 shutil.rmtree(old, ignore_errors=True)
-            mapping = build_vault(root / f"q{n:04d}", q)
+            mapping = build_vault(root / f"q{n:04d}", q, user_only=official)
             results = vault_ops.search(q["question"], limit=limit_k, semantic=False)
             ranked = rank_sessions(results, mapping)
             scored.append((str(q["question_type"]), score_question(ranked, gold, ks)))
             if progress and (n + 1) % 25 == 0:
-                print(f"  {n + 1}/{len(data)} questions", file=sys.stderr)
+                print(f"  {n + 1} questions", file=sys.stderr)
     finally:
         if old_env is None:
             os.environ.pop("OBSIDIAN_VAULT_PATH", None)
         else:
             os.environ["OBSIDIAN_VAULT_PATH"] = old_env
         shutil.rmtree(root, ignore_errors=True)
-    return summarize(scored, abstentions, no_gold, ks)
+    summary = summarize(scored, abstentions, no_gold, ks, no_user_evidence)
+    summary["protocol"] = protocol
+    return summary
 
 
 def format_table(summary: dict[str, Any], ks: tuple[int, ...]) -> str:
-    cols = [f"recall_any@{k}" for k in ks] + [f"recall_all@{k}" for k in ks] + [f"ndcg@{NDCG_K}"]
+    cols = [f"recall_all@{k}" for k in ks] + [f"ndcg@{NDCG_K}"] + [f"recall_any@{k}" for k in ks]
     head = f"{'question_type':<28}{'n':>5}" + "".join(f"{c:>15}" for c in cols)
     lines = [head, "-" * len(head)]
     rows = [(t, v) for t, v in summary["by_type"].items()]
@@ -222,13 +339,22 @@ def format_table(summary: dict[str, Any], ks: tuple[int, ...]) -> str:
         f"abstention questions skipped: {summary['abstention_skipped']}"
         + (f"; without evidence ids: {summary['no_evidence_skipped']}"
            if summary["no_evidence_skipped"] else "")
+        + (f"; no user has_answer evidence: {summary['no_user_evidence_skipped']}"
+           if summary.get("no_user_evidence_skipped") else "")
     )
+    lines.append(f"protocol: {summary.get('protocol', 'official')}. Headline, as in LongMemEval's "
+                 "own scoring: recall_all@k and ndcg@10.")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--data", type=Path, help="local LongMemEval JSON file (skips download)")
+    ap.add_argument("--split", choices=sorted(SPLITS), default="s",
+                    help="s: about 48 sessions per question (277 MB); m: about 500 (2.7 GB)")
+    ap.add_argument("--protocol", choices=PROTOCOLS, default="official",
+                    help="official: LongMemEval's own scoring (default); osb: every turn, every "
+                         "answer session")
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--k", type=int, nargs="+", default=list(DEFAULT_KS), dest="ks",
                     help="recall cutoffs (default: 5 10)")
@@ -237,14 +363,16 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if any(k < 1 or k > 20 for k in args.ks):
         ap.error("--k values must be between 1 and 20 (the search cap)")
-    path = args.data or cache_dir() / DATA_NAME
+    path = args.data or cache_dir() / SPLITS[args.split]
     if not path.exists():
         if args.data:
             ap.error(f"no such file: {path}")
-        download(path)
+        download(path, DATA_BASE + SPLITS[args.split])
     ks = tuple(sorted(set(args.ks)))
-    summary = evaluate(load_dataset(path), ks, args.limit, progress=True)
+    summary = evaluate(iter_dataset(path), ks, args.limit, progress=True,
+                       protocol=args.protocol)
     summary["mode"] = args.mode
+    summary["split"] = "custom" if args.data else args.split
     summary["ks"] = list(ks)
     print(format_table(summary, ks))
     if args.json_out:
