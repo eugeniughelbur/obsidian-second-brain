@@ -74,6 +74,12 @@ Then tell Claude where your vault is. Add this to the `env` section of `~/.claud
 
 Restart Claude Code and run `/obsidian-second-brain:obsidian-init` inside your vault. Start with three commands: `obsidian-init` to set up, `obsidian-save` to capture and `obsidian-find` to recall.
 
+**Optional: open your vault in one word.** Type `osb` in any terminal to start Claude inside your vault and pick up your last chat there. Set it up once with:
+
+```bash
+mkdir -p ~/.local/bin && ln -sf "$(ls -d ~/.claude/plugins/cache/obsidian-second-brain/obsidian-second-brain/*/ | sort -V | tail -1)bin/osb" ~/.local/bin/osb
+```
+
 No vault yet, another AI tool, or bare command names? See the [full install guide](#install).
 
 **On Grok Bot?** Start with one prompt and no install: [GROK-BOT.md](GROK-BOT.md).
