@@ -144,6 +144,27 @@ Before it, 5 of the 12 contradiction pairs put the superseded claim on the
 later date, which is the opposite of what the behavior eval's answer key
 says.
 
+## Public benchmark
+
+OSB's lexical search can also be scored on LongMemEval, a public benchmark of
+long-term conversational memory, so the result can be compared with other
+memory tools. Data: https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
+(MIT license). It is retrieval only: no LLM calls, no API keys, no cost.
+
+```bash
+uv run python scripts/eval/longmemeval_bench.py                 # S split, downloads once
+uv run python scripts/eval/longmemeval_bench.py --limit 50      # quick check
+uv run python scripts/eval/longmemeval_bench.py --json out.json
+uv run python scripts/eval/longmemeval_bench.py --data my_copy.json
+```
+
+The S file (`longmemeval_s_cleaned.json`, about 277 MB) is cached under
+`${XDG_CACHE_HOME:-~/.cache}/obsidian-second-brain/bench/`. Each question gets a
+throwaway vault with one note per chat session. The question text is the search
+query. The script reports session-level recall_any@k, recall_all@k and NDCG@10
+by question type. Abstention questions are counted separately and left out of
+recall.
+
 ## Reporting a result
 
 Include the corpus hash, the engine, the embedding model, and all four sets.
