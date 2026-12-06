@@ -448,7 +448,8 @@ def test_gitignored_files_are_not_snapshotted(vault, tmp_path):
 WEIRD = [
     "People/Zoe \u00c9lise.md",
     "Projects/\u65e5\u672c\u8a9e \u30ce\u30fc\u30c8.md",
-    "Ideas/odd [1] *name* ?.md",
+    # Windows forbids `*` and `?` in file names, so only the bracket case runs there.
+    "Ideas/odd [1] name.md" if os.name == "nt" else "Ideas/odd [1] *name* ?.md",
     "Ideas/-leading-dash.md",
     "Folder With Spaces/inner note.md",
 ]
