@@ -64,6 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Research writers strip banned substitution punctuation before saving.** `scripts/research/lib/vault.py` and `scripts/research/notebooklm.py` write directly from Python and bypass the `PostToolUse` write hook, so model output containing em-dashes or curly quotes landed on disk and failed `check_notes.py`. Both writers now run `sweep_non_ascii.clean_markdown_text` on the body before saving, preserving code fences, inline code spans, `[[wikilink]]` targets, and CJK punctuation.
 
+- **`obsidian_save_note` merges a frontmatter block in `content` instead of writing a second one (#458).** Before, the tool always wrote its own block (`type`, `date`, `tags`, `ai-first`, `source`) in front of the content, so a caller that passed a whole note got two blocks. Only the first is parsed as frontmatter, so fields the tool has no argument for, such as `status: open` and `sources:` on a conflict note, were lost, and with `summary` set the note also had two `## For future agent` sections. A nightly run wrote three such notes on one vault. Now a leading block is merged into the one block: every line the caller wrote is kept as written, and only missing `type`, `date`, `tags`, `ai-first` and `source` are added from the arguments, so the block's `type:` and `tags:` win. The index and log lines report the type and tags as written. Content without a block is written byte for byte as before. The tool's docstring says so. Five new tests in `tests/test_mcp_save_frontmatter.py`; four of them fail on the old code.
+
 ## [0.21.0] - 2026-12-05 - The Idle Save
 
 ### Added

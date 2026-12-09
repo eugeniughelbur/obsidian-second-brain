@@ -1158,6 +1158,31 @@ def _bookkeep(vault: Path, action: str, rel: str, description: str, *, summary: 
     return out
 
 
+_FM_KEY_START_RE = re.compile(r"^([A-Za-z0-9_-]+)[ \t]*:")
+
+
+def _leading_frontmatter(content: str):
+    """(frontmatter_lines, rest) when `content` opens with a `---` block, else (None, content).
+
+    #458: an agent that wants fields save_note has no argument for (`status`,
+    `sources`) passes a whole note, frontmatter included. save_note wrote its
+    own block in front of it, so the note had two blocks; only the first is
+    parsed as frontmatter, which lost the caller's fields. The block is found
+    the way validate_note finds it, so both agree on what counts as one.
+    """
+    if content.split("\n", 1)[0].rstrip() != "---":
+        return None, content
+    fm_lines, rest, had = _split_frontmatter(content)
+    if not had:
+        return None, content
+    lines = [line.rstrip("\r") for line in fm_lines]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines, rest.strip()
+
+
 def save_note(
     title: str,
     content: str,
@@ -1167,7 +1192,13 @@ def save_note(
     path: Optional[str] = None,
     summary: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Write an AI-first note to Inbox or an explicit vault-relative path."""
+    """Write an AI-first note to Inbox or an explicit vault-relative path.
+
+    When `content` opens with its own frontmatter block, that block is merged
+    into the note's one block: every line the caller wrote is kept as written,
+    and only the keys it lacks (`type`, `date`, `tags`, `ai-first`, `source`)
+    are added from the arguments, so a caller's `type:` or `tags:` wins.
+    """
     vault = resolve_vault()
     title = (title or "").strip()
     content = (content or "").strip()
@@ -1175,6 +1206,7 @@ def save_note(
         return {"error": "title and content are required"}
     note_type = (note_type or "note").strip() or "note"
     tags = [str(t) for t in (tags or [note_type])]
+    caller_fm, content = _leading_frontmatter(content)
 
     date = datetime.now().strftime("%Y-%m-%d")
     if path:
@@ -1190,21 +1222,30 @@ def save_note(
         inbox = vault / _NOTES_DIR
         target = inbox / f"{date} - {_slug(title)}.md"
 
-    tag_block = "\n".join(f"  - {t}" for t in tags)
     try:
         note_body = _prepare_note_content(content, summary)
     except ValueError as exc:
         return {"error": str(exc)}
-    body = (
-        f"---\n"
-        f"type: {note_type}\n"
-        f"date: {date}\n"
-        f"tags:\n{tag_block}\n"
-        f"ai-first: true\n"
-        f"source: mcp\n"
-        f"---\n\n"
-        f"{note_body}"
-    )
+    defaults = {
+        "type": [f"type: {note_type}"],
+        "date": [f"date: {date}"],
+        "tags": ["tags:"] + [f"  - {t}" for t in tags],
+        "ai-first": ["ai-first: true"],
+        "source": ["source: mcp"],
+    }
+    present = {m.group(1) for line in (caller_fm or []) if (m := _FM_KEY_START_RE.match(line))}
+    fm_lines = list(caller_fm or []) + [
+        line for key, lines in defaults.items() if key not in present for line in lines
+    ]
+    frontmatter = "---\n" + "\n".join(fm_lines) + "\n---\n"
+    if caller_fm is not None:
+        # The index and log lines report the note as written, not the arguments.
+        fields = _fm_fields(frontmatter)
+        if isinstance(fields.get("type"), str) and fields["type"]:
+            note_type = fields["type"]
+        if isinstance(fields.get("tags"), list):
+            tags = fields["tags"]
+    body = f"{frontmatter}\n{note_body}"
     # B7: the filename is date + slug, so a second save with the same title on
     # the same day used to overwrite the first with no error and no backup.
     # Refuse and point at the tool that can actually edit an existing note.
