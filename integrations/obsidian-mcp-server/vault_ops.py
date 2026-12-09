@@ -1488,12 +1488,45 @@ def move_note(source: str, destination: str) -> Dict[str, Any]:
     return result
 
 
+_REQUIRED_FM_KEYS = ("type", "date", "tags", "ai-first")
+_YAML_LINE_RE = re.compile(r"^(?:[A-Za-z0-9_-]+[ \t]*:|[ \t]+\S|-[ \t])")
+
+
+def _second_frontmatter_line(note_body: str) -> Optional[int]:
+    """1-based line in `note_body` where a second frontmatter block opens, or None.
+
+    #458: a note written with two blocks parses only the first, so the second
+    block's fields are silently lost. A block here is a `---` line, then only
+    YAML-shaped lines, then a `---` line, holding at least two of the required
+    keys, outside code fences. A horizontal rule around prose is never one.
+    """
+    lines = note_body.splitlines()
+    fence = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        marker = re.match(r"^[ \t]*(```|~~~)", line)
+        if marker:
+            fence = "" if fence == marker.group(1) else (fence or marker.group(1))
+        elif not fence and line == "---":
+            end = next((j for j in range(i + 1, len(lines)) if lines[j].rstrip() == "---"), None)
+            if end is not None:
+                inner = [x for x in lines[i + 1:end] if x.strip()]
+                keys = {m.group(1) for x in inner if (m := _FM_KEY_START_RE.match(x))}
+                if inner and all(_YAML_LINE_RE.match(x) for x in inner) and \
+                        len(keys & set(_REQUIRED_FM_KEYS)) >= 2:
+                    return i + 1
+        i += 1
+    return None
+
+
 def validate_note(rel: str) -> Dict[str, Any]:
     """Check a note against the AI-first rule and for unresolved wikilinks.
 
     Returns {path, ok, issues}. Issues cover missing frontmatter, missing
-    required keys (type/date/tags/ai-first), a missing or empty AI preamble,
-    and `[[wikilinks]]` whose target note does not exist in the vault.
+    required keys (type/date/tags/ai-first), a second frontmatter block in the
+    body, a missing or empty AI preamble, and `[[wikilinks]]` whose target note
+    does not exist in the vault.
     """
     vault = resolve_vault()
     rel = (rel or "").strip()
@@ -1523,9 +1556,16 @@ def validate_note(rel: str) -> Dict[str, Any]:
     fmtext = "\n".join(fm_lines)
     if not had_fm:
         issues.append("missing frontmatter block")
-    for key in ("type", "date", "tags", "ai-first"):
+    for key in _REQUIRED_FM_KEYS:
         if not re.search(rf"(?mi)^{key}:", fmtext):
             issues.append(f"missing frontmatter key: {key}")
+    second = _second_frontmatter_line(note_body)
+    if second is not None:
+        line = text[: len(text) - len(note_body)].count("\n") + second
+        issues.append(
+            f"second frontmatter block at line {line}; only the first block is "
+            "parsed, so merge its fields into it"
+        )
     preambles = list(_PREAMBLE_RE.finditer(note_body))
     if not preambles:
         issues.append(f"missing '## {_PREAMBLE_HEADING}' preamble")

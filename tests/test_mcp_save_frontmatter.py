@@ -135,3 +135,48 @@ def test_content_without_frontmatter_is_written_as_before(vault):
         f"---\ntype: note\ndate: {today}\ntags:\n  - note\nai-first: true\nsource: mcp\n---\n\n"
         "## For future agent\nPlain summary.\n"
     )
+
+
+# What the old save_note wrote for the reproduction with a summary: its own
+# block, its preamble, then the caller's whole note. Line 14 opens block two.
+DOUBLED = (
+    "---\ntype: conflict\ndate: 2026-12-08\ntags:\n  - conflict\n  - decision\n"
+    "ai-first: true\nsource: mcp\n---\n\n"
+    "## For future agent\nOpen conflict between A and B.\n\n"
+    + FULL_NOTE
+)
+
+
+def test_validator_reports_a_second_frontmatter_block(vault):
+    root, ops = vault
+    (root / "Knowledge" / "Doubled.md").write_text(DOUBLED, encoding="utf-8")
+    issues = ops.validate_note("Knowledge/Doubled.md")["issues"]
+    second = [i for i in issues if i.startswith("second frontmatter block")]
+    assert second == [
+        "second frontmatter block at line 14; only the first block is parsed, "
+        "so merge its fields into it"
+    ], issues
+    assert DOUBLED.splitlines()[13] == "---" and DOUBLED.splitlines()[14] == "type: conflict"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Horizontal rules around prose, even prose with a colon.
+        "Intro.\n\n---\n\nNote: this is prose.\n\n---\n\nOutro.\n",
+        # A frontmatter example inside a code fence is quotation.
+        "Example:\n\n```yaml\n---\ntype: note\ndate: 2026-01-01\n---\n```\n",
+        # One stray key between rules is not a block of required keys.
+        "---\nstatus: open\n---\n",
+    ],
+    ids=["rules-around-prose", "fenced-example", "one-key"],
+)
+def test_validator_does_not_flag_horizontal_rules_or_examples(vault, body):
+    root, ops = vault
+    (root / "Knowledge" / "Fine.md").write_text(
+        "---\ntype: note\ndate: 2026-12-09\ntags: [note]\nai-first: true\n---\n\n"
+        "## For future agent\nA summary sentence.\n\n" + body,
+        encoding="utf-8",
+    )
+    result = ops.validate_note("Knowledge/Fine.md")
+    assert result["ok"], result
