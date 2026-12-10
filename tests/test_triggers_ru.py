@@ -93,6 +93,8 @@ def _collisions(trig: dict[str, list[str]]) -> list[str]:
 
 
 def test_every_command_has_russian_triggers_in_frontmatter():
+    """A command added later without a `triggers_ru` line is unreachable in Russian.
+    Compared against the files on disk, so the count never has to be kept by hand."""
     stems = {f.stem for f in COMMANDS.glob("*.md")}
     assert stems, "the scan of commands/ found nothing"
     missing = sorted(stems - set(_triggers("ru")))
@@ -134,6 +136,8 @@ def test_russian_phrases_are_russian_and_split_safely():
 
 
 def test_no_russian_phrase_routes_to_two_commands():
+    """The rule from the module docstring, applied to the real set: no shared
+    phrase, no phrase inside another command's phrase, no whole-word run."""
     found = _collisions(_triggers("ru"))
     assert not found, (
         "Russian triggers collide, and SKILL.md's English routing table cannot "
