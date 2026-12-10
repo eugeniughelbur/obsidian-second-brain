@@ -424,14 +424,12 @@ def test_skill_title_is_not_the_shared_rules_heading(built: Path, platform: str)
         assert shared, f"{platform} no longer embeds the AI-first spec in any skill"
 
 
-# --- the vault manual must not promise a write check the host does not run (#456) ---
+# --- the manual check the vault manual prints must run as printed (#456) ---
 
 TEMPLATE_NAME = "claude-md-template.md"
 VALIDATOR = "validate-ai-first.sh"
 # The one line of the manual an agent copies, placeholders and all.
-MANUAL_CHECK = (
-    'uv run --directory "<skill root>" scripts/check_notes.py --path "<vault>" "<note>"'
-)
+MANUAL_CHECK = 'uv run --directory "<skill>" scripts/check_notes.py --path "<vault>" "<note>"'
 # Files a host reads to learn its hooks. Shell helpers and markdown also name the
 # validator, and so does the platform-neutral spec, but none of those registers it.
 HOOK_CONFIG_SUFFIXES = {".json", ".toml", ".yaml", ".yml", ".js", ".mjs", ".ts"}
@@ -465,17 +463,16 @@ def _registers_the_write_hook(tree: Path) -> list[str]:
 
 
 def _write_check_section(template_text: str) -> str:
-    """From the sentence naming the four fields to the next section of the template."""
-    at = template_text.index("These four are the frontmatter fields the AI-first write check requires")
+    """The same slice tests/test_setup_and_manual_drift.py reads for #456."""
+    at = template_text.index("Every note must have at minimum:")
     return template_text[at : template_text.index("Note types:", at)]
 
 
 def _printed_command(section: str) -> str:
-    """The command exactly as the manual prints it: the one line of its bash block."""
-    block = section.split("```bash", 1)[1].split("```", 1)[0]
-    lines = [line for line in block.splitlines() if line.strip()]
-    assert len(lines) == 1, f"expected one command in the manual's bash block, found {lines}"
-    return lines[0]
+    """The command exactly as the manual prints it: the one code span that runs the check."""
+    spans = [s for s in re.findall(r"`([^`\n]+)`", section) if "check_notes.py" in s]
+    assert len(spans) == 1, f"expected one check_notes.py command in the manual, found {spans}"
+    return spans[0]
 
 
 def _check_env(tmp_path: Path) -> dict[str, str]:
@@ -499,27 +496,14 @@ def _vault(tmp_path: Path, name: str = "vault") -> Path:
     return vault
 
 
-def test_template_says_who_checks_a_write_and_who_does_not():
-    """#456: the template said "a note missing any of them warns on every write"
-    with no condition. `/obsidian-init` copies that into `_CLAUDE.md`, so Codex,
-    Antigravity and every other hook-less host was told its writes were checked
-    and had no reason to run a check itself."""
+def test_the_manual_prints_one_exact_check_command():
+    """A trailing `...`, a renamed placeholder or a second variant of the command
+    makes it fail when an agent runs it as printed. `...` is taken as a note
+    named `...` and the script exits 2."""
     section = _write_check_section(
         (REPO_ROOT / "references" / TEMPLATE_NAME).read_text(encoding="utf-8")
     )
-    assert "warns on every write" not in section, (
-        "the template again promises a warning on every write with no condition"
-    )
-    assert "runs by itself only in Claude Code" in section, (
-        "the template no longer limits the automatic check to Claude Code"
-    )
-    assert "On any other host nothing runs on write" in section, (
-        "the template no longer tells hook-less hosts that nothing checks their writes"
-    )
-    assert _printed_command(section) == MANUAL_CHECK, (
-        "the manual's command changed; a trailing `...` or a renamed placeholder makes "
-        "it fail when an agent runs it as printed"
-    )
+    assert _printed_command(section) == MANUAL_CHECK
     assert "SKILL_ROOT" not in section, (
         "references/ is not rewritten by the adapters, so a SKILL_ROOT here ships "
         "unresolved to every non-Claude build"
@@ -547,7 +531,7 @@ def test_the_printed_manual_check_command_runs_as_printed(tmp_path):
 
     def run(note: str) -> subprocess.CompletedProcess:
         argv = [
-            {"<skill root>": str(REPO_ROOT), "<vault>": str(vault), "<note>": note}.get(a, a)
+            {"<skill>": str(REPO_ROOT), "<vault>": str(vault), "<note>": note}.get(a, a)
             for a in shlex.split(printed)
         ]
         assert not any("<" in a for a in argv), f"a placeholder was left unfilled: {argv}"
@@ -598,7 +582,7 @@ def test_only_claude_code_registers_the_write_hook(built: Path, platform: str):
         return
     assert not configs, (
         f"{platform} now wires the write hook in {configs}, but "
-        "references/claude-md-template.md says it runs by itself only in Claude Code. "
+        "references/claude-md-template.md says nothing runs on write outside Claude Code. "
         "Update that paragraph and this test together."
     )
 
@@ -606,7 +590,7 @@ def test_only_claude_code_registers_the_write_hook(built: Path, platform: str):
 @pytest.mark.skipif(BASH == "bash", reason="needs bash on PATH for the hook")
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_template_manual_check_resolves_in_the_built_tree(built, platform, tmp_path):
-    """In every build the manual's `<skill root>` must be a real uv project that
+    """In every build the manual's `<skill>` must be a real uv project that
     holds the script, and that script must fail a bare note and pass a complete
     one. The run through uv itself is covered once, on the source tree, above:
     eight more environment syncs would only test uv."""

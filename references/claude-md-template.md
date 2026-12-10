@@ -173,15 +173,10 @@ ai-first: true
 ---
 ```
 
-These four are the frontmatter fields the AI-first write check requires (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`.
+These four are exactly what the AI-first validator checks (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`. Whether it runs on its own depends on the host:
 
-That check runs by itself only in Claude Code, and only when its write hook is registered, which the plugin install does. There a note written with the Write or Edit tools gets a warning when one of the four is missing. On any other host nothing runs on write. There, after you write or edit notes, run the same check yourself and fix what it reports before you finish:
-
-```bash
-uv run --directory "<skill root>" scripts/check_notes.py --path "<vault>" "<note>"
-```
-
-`<skill root>` is the folder this skill is installed in, the one that holds `scripts/check_notes.py`. `<note>` is a path inside the vault or an absolute path; add more notes as further arguments. The command prints the failing notes as JSON and exits 1 while any note still fails. It needs bash and Python 3.10 or newer; where `uv` is missing, run `scripts/check_notes.py` with such a Python directly.
+- Claude Code with the skill's hooks installed: the validator runs after every write and warns on a note missing any of them.
+- Every other host (Codex, Antigravity, OpenCode, Gemini CLI, Hermes, Pi, Grok Bot, cron agents, scripts): nothing runs on write. After writing notes, run the same check yourself and fix what it reports: `uv run --directory "<skill>" scripts/check_notes.py --path "<vault>" "<note>"`. `<skill>` is the folder this skill is installed in. Add more notes as further arguments, or pass `--changed` in place of a note for every note git sees as modified. It exits 1 while any note still fails. The script needs Python 3.10 or newer, which `uv` supplies; a `python3` older than that fails on import.
 
 Note types: `daily` | `project` | `task` | `person` | `devlog` | `log` | `deal` | `goal` | `mention` | `content`
 
