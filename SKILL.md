@@ -1378,7 +1378,8 @@ The same hook also watches for notes written through the shell. The write-time v
 - It never blocks a call and always exits 0. Any error ends in silence.
 - Each reminder speaks at most 3 times per session. A search pinned to one note file stays silent, and so does every `Read`.
 - It is on by default when a vault is configured. Turn both reminders off with `OSB_VAULT_NUDGE=0`, or only the write reminder with `OSB_VAULT_WRITE_NUDGE=0`, in the environment or the toolkit config file.
-- Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`. Claude Code only for now.
+- Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`.
+- Codex: `scripts/setup_codex_hooks.py` registers this reminder before `Bash` and the write-time validator after `apply_patch` in `~/.codex/hooks.json`; then trust both with `/hooks` in Codex. In Codex the write reminder points to `apply_patch`.
 
 ## Write-Time AI-First Validator (PostToolUse Hook)
 

@@ -658,6 +658,8 @@ Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault up
 
 **Vault-first reminder:** when Claude greps the vault, a hook reminds it to use OSB search instead. OSB search skips the stale copies in `_export/`, `.trash/` and backup folders. When Claude writes a note through the shell instead of `Write` or `Edit`, the same hook reminds it that the write-time check did not run. The hook never blocks, speaks at most 3 times per session for each reminder, and turns off with `OSB_VAULT_NUDGE=0` (only the write reminder: `OSB_VAULT_WRITE_NUDGE=0`).
 
+**Codex hooks:** Codex can run the same write-time check (after `apply_patch`) and the same vault-first reminder (before shell commands). Run `python3 ~/.agents/skills/obsidian-core/scripts/setup_codex_hooks.py` once, then `/hooks` in Codex to trust the two new hooks.
+
 **New version notice:** when a newer release is out, session start shows one line with the update command. It checks GitHub at most once a day in the background, sends no data, and turns off with `OSB_UPDATE_CHECK=0`.
 
 **Bounded recall (opt-in):** on every prompt, a `UserPromptSubmit` hook injects a small brief of the most relevant vault notes - max 4 notes, ~900 chars - or **nothing at all** when confidence is low (abstention beats noise). Read-only, fail-closed, and every inject/abstain decision is logged to `<vault>/.claude-runs/` for audit. Ships inert; arm it with `OBSIDIAN_RECALL_ENABLED=1` per [hooks/recall.hook.example.json](hooks/recall.hook.example.json).

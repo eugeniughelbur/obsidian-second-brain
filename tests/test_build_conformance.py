@@ -300,6 +300,22 @@ def test_check_notes_ships_validator_without_claude_hook_registrations(built, pl
                 )
 
 
+def test_agent_skills_core_ships_what_codex_hook_setup_wires(built):
+    """scripts/setup_codex_hooks.py defaults to the hooks/ folder beside its own
+    scripts/ folder, so the installed obsidian-core must carry both hooks and
+    what the reminder loads at run time."""
+    core = built / "agent-skills" / "skills" / "obsidian-core"
+    for rel in (
+        "scripts/setup_codex_hooks.py",
+        "hooks/validate-ai-first.sh",
+        "hooks/vault-first-nudge.sh",
+        "hooks/vault_first_nudge.py",
+        "scripts/python-interpreter.sh",
+        "scripts/osb_env.py",
+    ):
+        assert (core / rel).is_file(), f"agent-skills obsidian-core is missing {rel}"
+
+
 @pytest.mark.skipif(BASH == "bash", reason="needs bash on PATH for the hook")
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_check_notes_flags_bad_note_from_built_tree(built, platform, tmp_path):

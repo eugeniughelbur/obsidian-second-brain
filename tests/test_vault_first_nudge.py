@@ -551,7 +551,7 @@ def test_write_reminder_names_the_fix_and_is_plain_ascii(box):
     out = box.bash(f'echo x > "{box.vault}/notes/a.md"', CLAUDE_PLUGIN_ROOT="/opt/osb")
     text = text_of(out)
     text.encode("ascii")
-    for needle in ("Write or Edit", "validate-ai-first", "check_notes.py",
+    for needle in ("Write or Edit", "apply_patch in Codex", "validate-ai-first", "check_notes.py",
                    '--directory "/opt/osb"', str(box.vault)):
         assert needle in text, needle
     assert "_export/" not in text  # the search reminder is not added to a plain write

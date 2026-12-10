@@ -7,8 +7,10 @@
 # validate-ai-first.sh - Enforce the AI-first vault rule on Write/Edit
 # =============================================================================
 # Fires as a Claude Code PostToolUse hook after Write/Edit (terminal) or
-# create_file (VS Code extension). Inspects the written file and warns if it
-# does not follow the AI-first rule defined in references/ai-first-rules.md.
+# create_file (VS Code extension), and as a Codex PostToolUse hook after
+# apply_patch (scripts/setup_codex_hooks.py). Inspects the written file and
+# warns if it does not follow the AI-first rule defined in
+# references/ai-first-rules.md.
 #
 # This is the write-time enforcement primitive: the vault stays AI-first
 # because every write is checked, not because future agent remembers all
@@ -188,6 +190,71 @@ FILE=$(printf '%s' "$INPUT" | jq -r '
   // .args.filePath
   // ""
 ' 2>/dev/null)
+
+# Codex apply_patch: no path key; the edit arrives as patch text in
+# tool_input.command ("*** Begin Patch" ... "*** End Patch"), with paths
+# relative to the payload's cwd. Codex sends the same shape to PreToolUse and
+# PostToolUse (checked against codex-cli 0.171.0 hook payloads). Each file the
+# patch adds or updates, or moves an update to, is checked by running this hook
+# again on a Write-shaped payload, and the warnings are reported together.
+# Deleted files are not checked.
+if [[ -z "$FILE" ]]; then
+  PATCH=$(printf '%s' "$INPUT" | jq -r '
+    .tool_input.command
+    | if type == "string" and startswith("*** Begin Patch") then . else "" end
+  ' 2>/dev/null)
+  if [[ -n "$PATCH" ]]; then
+    PATCH_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // ""' 2>/dev/null)
+    [[ -z "$PATCH_CWD" ]] && PATCH_CWD="$PWD"
+    PATCH_TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // "apply_patch"' 2>/dev/null)
+    PATCH_MSGS=()
+    while IFS= read -r rel; do
+      [[ -z "$rel" ]] && continue
+      case "$rel" in
+        /*) abs="$rel" ;;
+        *) abs="${PATCH_CWD%/}/$rel" ;;
+      esac
+      out=$(jq -n --arg tool "$PATCH_TOOL" --arg path "$abs" \
+        '{tool_name: $tool, tool_input: {file_path: $path}}' \
+        | bash "${BASH_SOURCE[0]}" 2>/dev/null)
+      [[ -z "$out" ]] && continue
+      msg=$(printf '%s' "$out" | jq -r '.systemMessage // empty' 2>/dev/null)
+      [[ -n "$msg" ]] && PATCH_MSGS+=("$msg")
+    done < <(printf '%s\n' "$PATCH" | awk '
+      /^\*\*\* (Add|Update) File: / {
+        if (pending != "") print pending
+        sub(/^\*\*\* (Add|Update) File: /, ""); pending = $0; next
+      }
+      /^\*\*\* Move to: / { sub(/^\*\*\* Move to: /, ""); pending = $0; next }
+      /^\*\*\* (Delete File: |End Patch)/ {
+        if (pending != "") print pending
+        pending = ""; next
+      }
+      END { if (pending != "") print pending }
+    ' | awk '!seen[$0]++')
+    if [[ ${#PATCH_MSGS[@]} -gt 0 ]]; then
+      COMBINED=""
+      for m in "${PATCH_MSGS[@]}"; do
+        [[ -n "$COMBINED" ]] && COMBINED+=$'\n\n'
+        COMBINED+="$m"
+      done
+      # No `decision: "block"` here. On a Codex PostToolUse, block replaces the
+      # tool result with the reason, so the agent was told apply_patch had
+      # failed when the file was written (live codex-cli 0.171.0 run); it may
+      # then write the note a second time. additionalContext reaches the agent
+      # without that, and systemMessage shows the warning to the user.
+      printf '%s\n' "$COMBINED" >&2
+      jq -n --arg msg "$COMBINED" '{
+        systemMessage: $msg,
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: $msg
+        }
+      }' || strict_abort "jq failed to encode warning JSON."
+    fi
+    exit 0
+  fi
+fi
 
 # Unparseable input, or input that names no tool, is not a write this hook was
 # asked about: bail silently. A payload that names a tool but carries no path

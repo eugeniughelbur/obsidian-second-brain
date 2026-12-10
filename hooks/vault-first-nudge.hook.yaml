@@ -5,8 +5,14 @@ description: >
   ag, ack, find, fd or git grep that points at it), adds one short reminder as
   additionalContext: plain search also matches stale copies under _export/,
   .trash/ and backup folders, and OSB search (obsidian_search, obsidian_read_note,
-  scripts/vault_search.py) skips them. Never blocks, fails open, speaks at most
-  3 times per session. Off switch: OSB_VAULT_NUDGE=0.
+  scripts/vault_search.py) skips them. When a Bash call writes a markdown note
+  the write-time validator would check (a redirect, tee, touch, cp, mv, ln,
+  install, dd, sed -i or perl -i), adds a second reminder: the validator does
+  not run on shell writes, so use the file-edit tool or run check_notes.py on
+  the note. Never blocks, fails open, each reminder speaks at most 3 times per
+  session. Off switches: OSB_VAULT_NUDGE=0 (both), OSB_VAULT_WRITE_NUDGE=0
+  (write reminder only). Codex sends the same Bash payload; wire it there with
+  scripts/setup_codex_hooks.py.
 script: vault-first-nudge.sh
 triggers:
   - event: before-tool-use

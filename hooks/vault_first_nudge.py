@@ -21,6 +21,10 @@ hook adds a second reminder: use Write or Edit, or run `check_notes.py` on it.
 Paths the validator skips (`raw/`, `Logs/`, boards, `index.md` ...) stay silent,
 so the `/obsidian-ingest` raw capture and its `.tmp` rename never trigger it.
 
+Codex sends the same payload for its shell tool (tool_name `Bash`,
+`tool_input.command`, `cwd`), so `scripts/setup_codex_hooks.py` wires this hook
+into Codex unchanged; there the write-time check runs after `apply_patch`.
+
 Contract:
 - It never blocks. It emits no permission decision and always exits 0.
 - It fails open. Bad stdin, a missing field, an unreadable config or an
@@ -584,8 +588,8 @@ def write_reminder(vault: str) -> str:
     root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
     return (
         "This command writes a vault note through the shell, so the write-time check "
-        "(validate-ai-first) will not run on it. Write notes with the Write or Edit "
-        "tool, or check the note afterwards with "
+        "(validate-ai-first) will not run on it. Write notes with the file-edit tool "
+        "(Write or Edit; apply_patch in Codex), or check the note afterwards with "
         f'`uv run --directory "{root}" python scripts/check_notes.py --path "{vault}" <note>`.'
     )
 

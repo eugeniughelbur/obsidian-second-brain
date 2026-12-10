@@ -159,9 +159,10 @@ Crew is the one command that runs without a vault. `scripts/crew.py` is a single
 
 ## Hooks (Claude Code)
 
-Hooks enforce the rules mechanically instead of relying on the model to remember them. They are Claude Code specific - the other CLIs have no hook system, so there the AI-first rule rests on the in-body command instructions.
+Hooks enforce the rules mechanically instead of relying on the model to remember them. `hooks/hooks.json` registers them for Claude Code. Codex has the same `PreToolUse` / `PostToolUse` events: `scripts/setup_codex_hooks.py` registers the validator (after `apply_patch`) and the vault-first reminder (before `Bash`) in `~/.codex/hooks.json`. On hosts with no hook wiring, the AI-first rule rests on the in-body command instructions and `scripts/check_notes.py`.
 
-- **`validate-ai-first.sh`** (`PostToolUse` on Write/Edit). Warns when a vault markdown write is missing AI-first frontmatter or the `## For future agent` preamble. Check 5 is the substitution-character gate (em-dash, curly quotes, Unicode math).
+- **`vault-first-nudge.sh`** (`PreToolUse` on Grep/Glob/Bash). Reminds the agent to use OSB search over plain grep in the vault, and, when a shell command writes a note, that the write-time check did not run on it. Warn-only.
+- **`validate-ai-first.sh`** (`PostToolUse` on Write/Edit; `apply_patch` in Codex). Warns when a vault markdown write is missing AI-first frontmatter or the `## For future agent` preamble. Check 5 is the substitution-character gate (em-dash, curly quotes, Unicode math).
 - **`load_vault_context.py`** (`SessionStart`). Injects `_CLAUDE.md` / `index.md` / recent log once per session so commands do not re-read the operating manual every turn.
 - **`obsidian-bg-agent.sh`** (`PostCompact`, opt-in). On context compaction it spawns a headless `claude -p` in the vault to propagate the session summary into notes. Ships inert; arms only with `OBSIDIAN_BG_AGENT_ENABLED=1`. It only adds or updates - never deletes, archives, or merges.
 - **`obsidian-idle-save.sh`** (`Stop` + `SessionEnd`, opt-in). After a reply, if the chat stays quiet for 5 minutes, or when the chat ends, it spawns a headless `claude -p` in the vault that saves the new turns since the last save, the way `/obsidian-save` would. Only what was said reaches the model, redacted. Ships inert; arms only with `OBSIDIAN_IDLE_SAVE_ENABLED=1`. Same tool limits as the PostCompact agent.
