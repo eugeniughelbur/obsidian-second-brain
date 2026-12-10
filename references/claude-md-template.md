@@ -173,7 +173,15 @@ ai-first: true
 ---
 ```
 
-These four are exactly what the write-time validator checks (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`. A note missing any of them warns on every write.
+These four are the frontmatter fields the AI-first write check requires (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`.
+
+That check runs by itself only in Claude Code, and only when its write hook is registered, which the plugin install does. There a note written with the Write or Edit tools gets a warning when one of the four is missing. On any other host nothing runs on write. There, after you write or edit notes, run the same check yourself and fix what it reports before you finish:
+
+```bash
+uv run --directory "<skill root>" scripts/check_notes.py --path "<vault>" "<note>"
+```
+
+`<skill root>` is the folder this skill is installed in, the one that holds `scripts/check_notes.py`. `<note>` is a path inside the vault or an absolute path; add more notes as further arguments. The command prints the failing notes as JSON and exits 1 while any note still fails. It needs bash and Python 3.10 or newer; where `uv` is missing, run `scripts/check_notes.py` with such a Python directly.
 
 Note types: `daily` | `project` | `task` | `person` | `devlog` | `log` | `deal` | `goal` | `mention` | `content`
 
