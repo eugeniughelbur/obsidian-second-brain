@@ -307,6 +307,7 @@ def test_agent_skills_core_ships_what_codex_hook_setup_wires(built):
     core = built / "agent-skills" / "skills" / "obsidian-core"
     for rel in (
         "scripts/setup_codex_hooks.py",
+        "scripts/setup_cursor_hooks.py",
         "hooks/validate-ai-first.sh",
         "hooks/vault-first-nudge.sh",
         "hooks/vault_first_nudge.py",

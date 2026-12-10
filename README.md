@@ -660,6 +660,8 @@ Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault up
 
 **Codex hooks:** Codex can run the same write-time check (after `apply_patch`) and the same vault-first reminder (before shell commands). Run `python3 ~/.agents/skills/obsidian-core/scripts/setup_codex_hooks.py` once, then `/hooks` in Codex to trust the two new hooks.
 
+**Cursor hooks:** Cursor runs both too (after `Write`, and before shell commands). With the Claude Code plugin installed there is nothing to do: Cursor runs the plugin's hooks while Settings -> Agents -> Third-Party Imports is on, the default. Without the plugin, run `python3 ~/.agents/skills/obsidian-core/scripts/setup_cursor_hooks.py` once. It adds two entries to `~/.cursor/hooks.json` and touches no other hook.
+
 **New version notice:** when a newer release is out, session start shows one line with the update command. It checks GitHub at most once a day in the background, sends no data, and turns off with `OSB_UPDATE_CHECK=0`.
 
 **Bounded recall (opt-in):** on every prompt, a `UserPromptSubmit` hook injects a small brief of the most relevant vault notes - max 4 notes, ~900 chars - or **nothing at all** when confidence is low (abstention beats noise). Read-only, fail-closed, and every inject/abstain decision is logged to `<vault>/.claude-runs/` for audit. Ships inert; arm it with `OBSIDIAN_RECALL_ENABLED=1` per [hooks/recall.hook.example.json](hooks/recall.hook.example.json).

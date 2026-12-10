@@ -1380,6 +1380,7 @@ The same hook also watches for notes written through the shell. The write-time v
 - It is on by default when a vault is configured. Turn both reminders off with `OSB_VAULT_NUDGE=0`, or only the write reminder with `OSB_VAULT_WRITE_NUDGE=0`, in the environment or the toolkit config file.
 - Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`.
 - Codex: `scripts/setup_codex_hooks.py` registers this reminder before `Bash` and the write-time validator after `apply_patch` in `~/.codex/hooks.json`; then trust both with `/hooks` in Codex. In Codex the write reminder points to `apply_patch`.
+- Cursor: with the Claude Code plugin installed, Cursor runs this reminder and the write-time validator from the plugin's `hooks/hooks.json` (Settings -> Agents -> Third-Party Imports, on by default), with `Bash` mapped to `Shell`. Without the plugin, `scripts/setup_cursor_hooks.py` registers both in `~/.cursor/hooks.json`; it writes nothing when the plugin is installed. Cursor sends an empty `cwd`, so the reminder reads the first workspace root instead.
 
 ## Write-Time AI-First Validator (PostToolUse Hook)
 

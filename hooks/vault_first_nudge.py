@@ -24,6 +24,13 @@ so the `/obsidian-ingest` raw capture and its `.tmp` rename never trigger it.
 Codex sends the same payload for its shell tool (tool_name `Bash`,
 `tool_input.command`, `cwd`), so `scripts/setup_codex_hooks.py` wires this hook
 into Codex unchanged; there the write-time check runs after `apply_patch`.
+Cursor runs this hook from the plugin's hooks.json (Third-Party Imports, on by
+default) or from `scripts/setup_cursor_hooks.py`. It names its shell tool
+`Shell`, also for a mapped Claude Code hook, and sends an empty `cwd`; its
+commands run in the first workspace root, so that root stands in for the
+working folder. Cursor passes the same `additionalContext`
+reply to the agent from a `preToolUse` hook (checked live against
+cursor-agent 2026.12.02).
 
 Contract:
 - It never blocks. It emits no permission decision and always exits 0.
@@ -55,7 +62,8 @@ MAX_PER_SESSION = 3
 STATE_MAX_AGE_SECONDS = 3 * 24 * 3600
 OFF_VALUES = {"0", "false", "off", "no"}
 
-SEARCH_TOOLS = {"Grep", "Glob", "Bash"}
+SEARCH_TOOLS = {"Grep", "Glob", "Bash", "Shell"}
+SHELL_TOOLS = {"Bash", "Shell"}  # Cursor names its shell tool Shell
 
 GREP_NAMES = {"grep", "egrep", "fgrep", "rgrep"}
 RG_NAMES = {"rg", "ag", "ack", "ack-grep"}
@@ -484,17 +492,36 @@ def _bash_writes_vault(command: str, cwd: str, vault: str) -> bool:
 
 # -- decision -----------------------------------------------------------------
 
+def _payload_cwd(payload: dict):
+    """The folder the tool call runs in.
+
+    Claude Code and Codex send it as `cwd`. Cursor sends `cwd` empty: its
+    shell runs in the first workspace root, and the hook itself runs from
+    ~/.cursor/, so the process cwd would be wrong there.
+    """
+    cwd = payload.get("cwd")
+    if cwd:
+        return cwd
+    ti = payload.get("tool_input")
+    if isinstance(ti, dict) and isinstance(ti.get("cwd"), str) and ti["cwd"]:
+        return ti["cwd"]
+    roots = payload.get("workspace_roots")
+    if isinstance(roots, list) and roots and isinstance(roots[0], str) and roots[0]:
+        return roots[0]
+    return os.environ.get("CURSOR_PROJECT_DIR") or str(Path.cwd())
+
+
 def should_nudge(payload: dict, vault: str) -> bool:
     tool = payload.get("tool_name")
     ti = payload.get("tool_input")
     if tool not in SEARCH_TOOLS or not isinstance(ti, dict):
         return False
-    cwd = payload.get("cwd") or str(Path.cwd())
+    cwd = _payload_cwd(payload)
     if not isinstance(cwd, str):
         return False
     vault = os.path.normcase(str(Path(vault).expanduser().resolve()))
 
-    if tool == "Bash":
+    if tool in SHELL_TOOLS:
         command = ti.get("command")
         return isinstance(command, str) and _bash_hits_vault(command, cwd, vault)
 
@@ -516,12 +543,12 @@ def should_nudge(payload: dict, vault: str) -> bool:
 
 
 def should_write_nudge(payload: dict, vault: str) -> bool:
-    """True when a Bash call writes a note the write-time validator would check."""
+    """True when a shell call writes a note the write-time validator would check."""
     ti = payload.get("tool_input")
-    if payload.get("tool_name") != "Bash" or not isinstance(ti, dict):
+    if payload.get("tool_name") not in SHELL_TOOLS or not isinstance(ti, dict):
         return False
     command = ti.get("command")
-    cwd = payload.get("cwd") or str(Path.cwd())
+    cwd = _payload_cwd(payload)
     if not isinstance(command, str) or not isinstance(cwd, str):
         return False
     vault = os.path.normcase(str(Path(vault).expanduser().resolve()))
@@ -573,8 +600,22 @@ def claim_slot(session_id: str, kind: str = "") -> bool:
     return False
 
 
+def _toolkit_root() -> str:
+    """Folder holding scripts/, for the commands the reminders print.
+
+    Cursor exports CLAUDE_PLUGIN_ROOT for its own plugin hooks and it reaches
+    user hooks too, set to some other plugin's folder (seen live: a Vercel
+    plugin), so under Cursor this hook names its own folder instead.
+    """
+    if not os.environ.get("CURSOR_VERSION"):
+        root = os.environ.get("CLAUDE_PLUGIN_ROOT")
+        if root:
+            return root
+    return str(Path(__file__).resolve().parents[1])
+
+
 def reminder() -> str:
-    root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+    root = _toolkit_root()
     return (
         "This call searches the vault, and plain grep, rg, find and Glob also match "
         "stale copies under _export/, .trash/ and backup folders. "
@@ -585,11 +626,11 @@ def reminder() -> str:
 
 
 def write_reminder(vault: str) -> str:
-    root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+    root = _toolkit_root()
     return (
         "This command writes a vault note through the shell, so the write-time check "
         "(validate-ai-first) will not run on it. Write notes with the file-edit tool "
-        "(Write or Edit; apply_patch in Codex), or check the note afterwards with "
+        "(Write or Edit; apply_patch in Codex, Write in Cursor), or check the note afterwards with "
         f'`uv run --directory "{root}" python scripts/check_notes.py --path "{vault}" <note>`.'
     )
 

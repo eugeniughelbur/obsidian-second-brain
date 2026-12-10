@@ -312,6 +312,19 @@ It adds the AI-first validator after \`apply_patch\` and the vault-first
 reminder before shell commands, both warn-only, and touches no other hook.
 Then run \`/hooks\` in Codex and trust the two new hooks: Codex skips a hook
 until it is trusted.
+
+**Cursor hooks.** With the Claude Code plugin installed, Cursor already runs
+both hooks from it (Settings -> Agents -> Third-Party Imports, on by default).
+Without the plugin, run once:
+
+\`\`\`bash
+python3 ~/.agents/skills/obsidian-core/scripts/setup_cursor_hooks.py
+\`\`\`
+
+It adds the validator after \`Write\` and the reminder before \`Shell\`,
+both warn-only, in \`~/.cursor/hooks.json\`, and touches no other hook. It
+writes nothing when the Claude Code plugin is installed, as Cursor would then
+run both and show every warning twice.
 EOF
 }
 

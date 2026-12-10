@@ -12,9 +12,12 @@ description: >
   the note. Never blocks, fails open, each reminder speaks at most 3 times per
   session. Off switches: OSB_VAULT_NUDGE=0 (both), OSB_VAULT_WRITE_NUDGE=0
   (write reminder only). Codex sends the same Bash payload; wire it there with
-  scripts/setup_codex_hooks.py.
+  scripts/setup_codex_hooks.py. Cursor names its shell tool Shell and sends an
+  empty cwd (the workspace root stands in); Cursor runs the plugin's hook
+  (Third-Party Imports), or scripts/setup_cursor_hooks.py wires it without the
+  plugin.
 script: vault-first-nudge.sh
 triggers:
   - event: before-tool-use
-    match-tool: [grep, glob, bash]
+    match-tool: [grep, glob, bash, shell]
 exclude: []

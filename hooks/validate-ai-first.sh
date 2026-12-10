@@ -7,10 +7,13 @@
 # validate-ai-first.sh - Enforce the AI-first vault rule on Write/Edit
 # =============================================================================
 # Fires as a Claude Code PostToolUse hook after Write/Edit (terminal) or
-# create_file (VS Code extension), and as a Codex PostToolUse hook after
-# apply_patch (scripts/setup_codex_hooks.py). Inspects the written file and
-# warns if it does not follow the AI-first rule defined in
-# references/ai-first-rules.md.
+# create_file (VS Code extension), as a Codex PostToolUse hook after
+# apply_patch (scripts/setup_codex_hooks.py), and as a Cursor postToolUse hook
+# after Write (the plugin's hooks.json through Cursor's Third-Party Imports, or
+# scripts/setup_cursor_hooks.py; Cursor sends every write and edit as tool_name
+# Write with an absolute tool_input.file_path, read below as is).
+# Inspects the written file and warns if it does not follow the AI-first rule
+# defined in references/ai-first-rules.md.
 #
 # This is the write-time enforcement primitive: the vault stays AI-first
 # because every write is checked, not because future agent remembers all
