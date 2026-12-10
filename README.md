@@ -1088,7 +1088,7 @@ cd ~/.claude/skills/obsidian-second-brain && git pull
 On Linux/macOS: nothing else to run - slash commands are symlinked so they pick up the new files automatically. On Windows: also run `bash update.sh` to refresh the copied command files. Restart Claude Code after either path. See [CHANGELOG.md](CHANGELOG.md) for what's in each release.
 
 ### Where do I file issues or feature requests?
-Command reference: https://eugeniughelbur.github.io/obsidian-second-brain/ - every command, with the plain-language phrases that trigger it in English, German, Spanish, Portuguese and Simplified Chinese.
+Command reference: https://eugeniughelbur.github.io/obsidian-second-brain/ - every command, with the plain-language phrases that trigger it in English, German, Spanish, Portuguese, Russian and Simplified Chinese.
 
 Retrieval benchmark: [scripts/eval/BENCHMARK.md](scripts/eval/BENCHMARK.md) - a reproducible 300-note synthetic corpus and four query sets, so the search numbers are something you can run yourself rather than something this README claims. It also scores OSB on LongMemEval, a public benchmark of long-term chat memory, with `uv run python scripts/eval/longmemeval_bench.py`. That run needs no API keys and costs nothing. To test search on your own real queries, set `OSB_SEARCH_LOG=1`: it logs each query to a local file outside the vault, never note content, and `scripts/eval/search_log_to_cases.py` turns the log into draft test cases.
 

@@ -5,6 +5,7 @@ triggers_en: ["map this workflow", "write down how I do this", "document my proc
 triggers_de: ["diesen Ablauf festhalten", "schreib auf, wie ich das mache", "meinen Prozess dokumentieren", "diesen Workflow speichern"]
 triggers_es: ["documenta este flujo de trabajo", "apunta cómo hago esto", "documenta mi proceso", "guarda este flujo de trabajo"]
 triggers_pt: ["mapeie este fluxo de trabalho", "anote como eu faço isso", "documente meu processo", "salve este fluxo de trabalho"]
+triggers_ru: ["опиши этот процесс", "опиши по шагам как я это делаю", "задокументируй мой процесс", "запиши этот рабочий процесс", "разложи эту работу по шагам"]
 triggers_zh: ["把这个流程记下来", "记录我是怎么做这件事的", "整理我的工作流程", "保存这个工作流"]
 ---
 

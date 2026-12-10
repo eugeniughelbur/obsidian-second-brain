@@ -5,6 +5,7 @@ triggers_en: ["document this codebase", "architect this project", "map this code
 triggers_de: ["diese Codebasis dokumentieren", "dieses Projekt architektonisch erfassen", "diesen Code in meinem Vault abbilden", "Architekturnotizen erstellen", "Architekturdokumentation aktualisieren"]
 triggers_es: ["documenta este código", "analiza la arquitectura de este proyecto", "lleva este código a mi vault", "genera notas de arquitectura", "actualiza la documentación de arquitectura", "pon la arquitectura en el vault"]
 triggers_pt: ["documente este código", "arquitete este projeto", "mapeie este código no vault", "gere notas de arquitetura", "atualize a documentação de arquitetura"]
+triggers_ru: ["опиши архитектуру этого кода", "разложи этот проект по заметкам", "задокументируй кодовую базу", "сделай заметки по архитектуре", "обнови архитектурные заметки"]
 triggers_zh: ["给这个代码库写架构文档", "分析这个项目的架构", "把代码结构整理进知识库", "生成架构笔记", "更新架构文档"]
 ---
 

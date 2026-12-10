@@ -5,6 +5,7 @@ triggers_en: ["create command", "new command", "add a command", "scaffold a comm
 triggers_de: ["erstelle einen Befehl", "neuer Befehl", "Befehl hinzufügen", "Befehl-Gerüst erstellen"]
 triggers_es: ["crea un comando", "nuevo comando", "añade un comando", "hazme un comando nuevo", "arma un comando"]
 triggers_pt: ["crie um comando", "novo comando", "adicione um comando", "gere um comando"]
+triggers_ru: ["создай новую команду", "добавь команду", "хочу свою команду", "сделай заготовку команды"]
 triggers_zh: ["创建一个新命令", "新增 Obsidian 命令", "帮我写个命令", "生成命令模板"]
 ---
 

@@ -6,6 +6,7 @@ triggers_en: ["vault check-in", "check my old notes", "which notes are out of da
 triggers_de: ["Vault-Check-in", "prüf meine alten Notizen", "welche Notizen sind veraltet", "frag mich nach veralteten Notizen"]
 triggers_es: ["revisión de la bóveda", "revisa mis notas viejas", "qué notas están desactualizadas", "pregúntame por notas viejas"]
 triggers_pt: ["check-in do cofre", "revise minhas notas antigas", "quais notas estão desatualizadas", "me pergunte sobre notas antigas"]
+triggers_ru: ["актуальны ли мои старые заметки", "проверь мои старые заметки", "какие заметки устарели", "спроси меня про старые заметки"]
 triggers_zh: ["知识库核对", "检查我的旧笔记", "哪些笔记过时了", "问我旧笔记有没有更新"]
 ---
 

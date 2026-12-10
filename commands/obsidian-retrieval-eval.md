@@ -5,6 +5,7 @@ triggers_en: ["evaluate retrieval", "how good is my vault search", "retrieval ev
 triggers_de: ["Abrufqualität bewerten", "wie gut ist meine Vault-Suche", "Retrieval-Evaluierung", "Qualität der Vault-Suche testen", "Suchqualität messen"]
 triggers_es: ["evalúa la búsqueda", "qué tal funciona la búsqueda de mi vault", "evaluación de recuperación", "prueba la calidad de la búsqueda", "comprueba si encuentra bien mis notas"]
 triggers_pt: ["avalie a recuperação", "quão boa é a busca do meu vault", "avaliação de recuperação", "teste a qualidade da busca do vault", "meça a qualidade da busca"]
+triggers_ru: ["оцени качество поиска", "насколько хорошо ищет хранилище", "находит ли поиск нужное", "замерь качество поиска", "тест поиска по заметкам"]
 triggers_zh: ["测试知识库搜索效果", "评估检索质量", "看看我的笔记好不好找", "测量语义搜索召回率", "检查搜索能不能找到正确笔记"]
 ---
 

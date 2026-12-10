@@ -5,6 +5,7 @@ triggers_en: ["notebooklm", "research grounded", "ground research in vault", "as
 triggers_de: ["NotebookLM", "quellenbasierte Recherche", "Recherche mit meinem Vault", "frag mein Notebook", "Recherche auf Basis meiner Quellen"]
 triggers_es: ["notebooklm", "investigación fundamentada en mis notas", "basa esto en mi vault", "pregúntale a mis notas", "investigación con fuentes propias", "investiga en mis notas"]
 triggers_pt: ["notebooklm", "pesquisa ancorada", "ancore a pesquisa no vault", "pergunte ao meu notebook", "pesquisa ancorada em fontes"]
+triggers_ru: ["notebooklm", "ответь по моим источникам", "поищи в моих источниках", "ответь только по моим документам", "ответь по моим материалам"]
 triggers_zh: ["用我的资料做研究", "基于知识库回答", "问问我的笔记", "做有来源依据的研究", "用 NotebookLM 研究"]
 ---
 
