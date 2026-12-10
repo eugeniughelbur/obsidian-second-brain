@@ -37,6 +37,9 @@ WORD = re.compile(r"[0-9a-zа-яё-]+", re.I)
 # Product names and one acronym that a Russian speaker says as-is.
 LATIN_ONLY_OK = {"notebooklm", "adr"}
 MIN_SUBSTRING = 7  # same threshold as test_trigger_precedence.py
+# Em and en dash, guillemets, curly quotes, ellipsis, no-break space. Written as
+# code points because the repo bans the characters themselves from its files.
+NOBODY_TYPES = "".join(map(chr, (0x2014, 0x2013, 0xAB, 0xBB, 0x201C, 0x201D, 0x201E, 0x2026, 0xA0)))
 
 
 def _frontmatter_line(path: Path, key: str) -> str | None:
@@ -121,7 +124,7 @@ def test_russian_phrases_are_russian_and_split_safely():
             if any(ch in p for ch in ',"[]'):
                 problems.append(f"{name}: {p!r} has a character that breaks the comma split")
             # Nobody types these: a phrase carrying one can never match a request.
-            if any(ch in p for ch in "—–«»“”„… "):
+            if any(ch in p for ch in NOBODY_TYPES):
                 problems.append(f"{name}: {p!r} has a dash, quote or space nobody types")
             # A Latin "o" or "c" inside a Russian word looks right and never matches input.
             for w in WORD.findall(p):
