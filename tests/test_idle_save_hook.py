@@ -527,6 +527,22 @@ def test_notification_text_is_an_argument_not_script(monkeypatch):
     assert mod._notifier(message) is None, "no notifier means no notification, not an error"
 
 
+def test_windows_spawn_has_no_window_and_no_detached_flag(monkeypatch):
+    """DETACHED_PROCESS leaves no console, so the claude.exe the save starts opens a visible one."""
+    import types
+    mod = _load_module()
+    seen = {}
+    monkeypatch.setattr(mod.subprocess, "Popen", lambda cmd, **kw: seen.update(kw))
+    # Only the module's `os` is faked: pathlib must keep seeing the real one.
+    monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="nt"))
+    mod._spawn_detached(["--fire"])
+    flags = seen["creationflags"]
+    assert flags & 0x08000000, "CREATE_NO_WINDOW: the fire process gets a hidden console"
+    assert flags & 0x200, "CREATE_NEW_PROCESS_GROUP: it outlives the hook"
+    assert not flags & 0x8, "DETACHED_PROCESS would give claude.exe a visible console"
+    assert "start_new_session" not in seen
+
+
 def test_notes_summary_reads_well_at_every_count():
     mod = _load_module()
     assert mod.notes_summary([]) == "Nothing new was worth a note."
