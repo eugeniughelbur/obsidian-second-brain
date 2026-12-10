@@ -18,7 +18,9 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DOCS = ["SKILL.md", "README.md"]
+# references/ is embedded into every built SKILL.md, so a stale name there ships in all of them (#457).
+REFERENCES = sorted(p.relative_to(REPO_ROOT).as_posix() for p in (REPO_ROOT / "references").glob("*.md"))
+DOCS = ["SKILL.md", "README.md", *REFERENCES]
 
 COMMAND_RE = re.compile(r"`(/[a-z][a-z0-9-]*)`")
 
@@ -48,6 +50,10 @@ CONSOLIDATED = {
 
 EXEMPT = NOT_OURS | SCHEDULED_AGENTS | CONSOLIDATED
 
+# Only these docs tell the consolidation story. In references/ (embedded in every built
+# skill) a consolidated name is a stale instruction, not history (#457).
+HISTORY_DOCS = {"SKILL.md", "README.md"}
+
 
 def existing_commands() -> set[str]:
     return {f"/{p.stem}" for p in (REPO_ROOT / "commands").glob("*.md")}
@@ -62,7 +68,9 @@ def test_every_command_named_in_the_docs_exists() -> None:
         text = (REPO_ROOT / doc).read_text(encoding="utf-8")
         for lineno, line in enumerate(text.splitlines(), start=1):
             for name in COMMAND_RE.findall(line):
-                if name in commands or name in EXEMPT:
+                if name in commands or name in NOT_OURS | SCHEDULED_AGENTS:
+                    continue
+                if name in CONSOLIDATED and doc in HISTORY_DOCS:
                     continue
                 missing.append(f"{doc}:{lineno}: `{name}` has no commands/{name[1:]}.md")
 
