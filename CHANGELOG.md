@@ -58,6 +58,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The idle save no longer opens a terminal window on Windows (#454).** `_spawn_detached` started the `--fire` process with `DETACHED_PROCESS`, which has no console, so the `claude.exe` it ran got a new, visible one that took focus for the 20 to 40 seconds a save takes. It now uses `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`: the fire process gets a hidden console that `claude.exe` inherits, and it still outlives the hook. One new test in `tests/test_idle_save_hook.py` checks the flags and fails on the old ones.
+
 - **The Grok Bot build lists the MCP tools by their real names.** Its preamble named `obsidian_replace_note_section`, which does not exist, and gave old argument names for `obsidian_save_note`, `obsidian_move_note` and `obsidian_capture`. A Grok Bot agent that followed it got errors. The list now matches the server and includes the three new tools.
 
 - **`/notebooklm` passes an explicit `text/markdown` MIME type on upload, fixing Python 3.10 and 3.11.** `pyproject.toml` declares `requires-python = ">=3.10"`, and Python's standard `mimetypes` table did not add `.md` until 3.12, so `upload_to_file_search_store` raised `ValueError: Unknown mime type` when uploading temporary `.md` copies on Python 3.10 and 3.11. `upload_and_wait` now sets `"mime_type": "text/markdown"` in the upload config.
