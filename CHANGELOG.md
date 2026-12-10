@@ -58,6 +58,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The `_CLAUDE.md` template no longer promises a write check on hosts that have none (#456).** `references/claude-md-template.md` said every write runs `hooks/validate-ai-first.sh`. Only Claude Code with the hooks installed does that. On Codex, Antigravity, OpenCode, Gemini CLI, Hermes, Pi and Grok Bot nothing runs on write, so a generated `_CLAUDE.md` told the agent a check was happening when none was. The template now splits the two cases and tells hook-less hosts to run `scripts/check_notes.py` after writing. A new test in `tests/test_setup_and_manual_drift.py` keeps the claim from coming back.
+
 - **`scripts/migrate_log.py` keeps entries written on the header line.** The `log.md` format is `## [YYYY-MM-DD] action | Description`, but the split dropped everything after the date. An entry with no lines below it vanished, along with its day's file, and `log.md` was then replaced by the pointer with exit code 0. The header line is now copied unchanged into `Logs/YYYY-MM-DD.md`. It is not rewritten to `**HH:MM**`, because `log.md` recorded no time. A header with only a date is still left out. Two new tests in `tests/test_migrate_log.py`.
 
 - **The Grok Bot build lists the MCP tools by their real names.** Its preamble named `obsidian_replace_note_section`, which does not exist, and gave old argument names for `obsidian_save_note`, `obsidian_move_note` and `obsidian_capture`. A Grok Bot agent that followed it got errors. The list now matches the server and includes the three new tools.
