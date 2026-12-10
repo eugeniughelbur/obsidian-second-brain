@@ -450,3 +450,135 @@ def test_installer_keeps_other_pre_tool_use_hooks():
     settings, _ = sh.register_nudge({"hooks": {"PreToolUse": [other]}})
     assert settings["hooks"]["PreToolUse"][0] == other
     assert len(settings["hooks"]["PreToolUse"]) == 2
+
+
+# -- Bash writes: the write reminder --------------------------------------------
+#
+# validate-ai-first.sh runs only after Write, Edit and the other file tools, so
+# a note written through the shell is never checked. The write reminder fires
+# when a Bash call writes a markdown note the validator would check, and stays
+# quiet where the validator skips (raw/, Logs/, boards, index.md ...).
+
+def text_of(out: str) -> str:
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out.strip() else ""
+
+
+def wrote(out: str) -> bool:
+    return nudged(out) and "write-time check" in text_of(out)
+
+
+def test_write_heredoc_into_a_note_folder_nudges(box):
+    cmd = (f'cat > "{box.vault}/Tools/Hermes.md" <<\'EOF\'\n---\ntype: tool\n---\n'
+           "# Hermes\nEOF")
+    assert wrote(box.bash(cmd))
+
+
+def test_write_through_a_shell_variable_and_a_loop_nudges(box):
+    assert wrote(box.bash(f'V="{box.vault}"; cat > "$V/Tools/Codex.md" <<EOF\nx\nEOF',
+                          session="var"))
+    assert wrote(box.bash(f'for t in A B; do printf x > "{box.vault}/Tools/$t.md"; done',
+                          session="loop"))
+    assert wrote(box.bash(f'export V="{box.vault}" && echo x >> "$V/note.md"',
+                          session="export"))
+
+
+def test_write_by_a_shell_function_with_tmp_and_rename_nudges(box):
+    # The shape an agent really used on 2026-12-10 to write four tool stubs:
+    # a function that writes "$f.tmp" and renames it to "$f" = "$1.md".
+    tools = box.vault / "Tools"
+    tools.mkdir()
+    cmd = (f'cd "{tools}"\n'
+           'mk(){ f="$1.md"; [ -e "$f" ] && { echo "exists: $f"; return; }; '
+           'cat > "$f.tmp" <<EOF\n---\ntype: tool\n---\n# $1\nEOF\n'
+           'mv "$f.tmp" "$f"; echo "wrote $f"; }\n'
+           'mk "Claude Code" "AI coding agent"\n')
+    assert wrote(box.bash(cmd))
+
+
+def test_write_append_tee_touch_and_relative_paths_nudge(box):
+    assert wrote(box.bash(f'echo "- line" >> "{box.vault}/notes/idea.md"', session="a"))
+    assert wrote(box.bash(f'printf x | tee -a "{box.vault}/note.md" >/dev/null', session="b"))
+    assert wrote(box.bash(f'touch "{box.vault}/notes/new.md"', session="c"))
+    assert wrote(box.bash("echo hi > notes/new.md", cwd=box.vault, session="d"))
+    assert wrote(box.bash(f'cd "{box.vault}" && echo hi 2>&1 > notes/new.md', session="e"))
+
+
+def test_write_copy_move_and_in_place_edits_nudge(box):
+    src = box.outside / "draft.md"
+    src.write_text("draft\n", encoding="utf-8")
+    assert wrote(box.bash(f'cp "{src}" "{box.vault}/notes/"', session="cp"))
+    assert wrote(box.bash(f'mv "{src}" "{box.vault}/notes/final.md"', session="mv"))
+    assert wrote(box.bash(f'cp -t "{box.vault}/notes" "{src}"', session="cpt"))
+    assert wrote(box.bash(f"sed -i '' 's/a/b/' \"{box.vault}/note.md\"", session="sed"))
+    assert wrote(box.bash(f'perl -pi -e "s/a/b/" "{box.vault}/note.md"', session="perl"))
+
+
+def test_write_to_paths_the_validator_skips_is_silent(box):
+    raw = box.vault / "raw" / "articles"
+    raw.mkdir(parents=True)
+    # The /obsidian-ingest raw capture: write a .tmp sibling, then rename it.
+    assert not nudged(box.bash(f'cat > "{raw}/a.md.tmp" <<EOF\nx\nEOF'))
+    assert not nudged(box.bash(f'mv "{raw}/a.md.tmp" "{raw}/a.md"'))
+    for rel in ("Logs/2026-12-10.md", "Boards/Board.md", "index.md", "Home.md",
+                "_CLAUDE.md", "log.md", ".claude/commands/x.md", "templates/T.md",
+                "_export/old.md", ".trash/old.md"):
+        assert not nudged(box.bash(f'echo x >> "{box.vault}/{rel}"')), rel
+
+
+def test_write_outside_the_vault_or_to_non_notes_is_silent(box):
+    assert not nudged(box.bash(f'echo x > "{box.outside}/a.md"', cwd=box.vault))
+    assert not nudged(box.bash("echo x > /dev/null 2>&1", cwd=box.vault))
+    assert not nudged(box.bash(f'echo "{{}}" > "{box.vault}/.obsidian-semantic-index.json"'))
+    assert not nudged(box.bash("echo x > notes/out.txt", cwd=box.vault))
+    assert not nudged(box.bash(f'echo x > "{box.home}/My Vault backup/a.md"'))
+
+
+def test_write_reads_and_scripts_are_silent(box):
+    assert not nudged(box.bash(f"sed 's/a/b/' \"{box.vault}/note.md\""))
+    assert not nudged(box.bash(f'cp "{box.vault}/note.md" "{box.outside}/copy.md"'))
+    assert not nudged(box.bash(
+        f'uv run --directory /x python scripts/check_notes.py --path "{box.vault}" --changed --fix'))
+    assert not nudged(box.bash(f'echo "cat > {box.vault}/notes/x.md"'))
+
+
+def test_write_heredoc_body_is_data_not_a_redirect(box):
+    cmd = (f'cat > "{box.outside}/a.md" <<\'EOF\'\nsee > notes/x.md and >> note.md\nEOF\n'
+           "echo done")
+    assert not nudged(box.bash(cmd, cwd=box.vault))
+
+
+def test_write_reminder_names_the_fix_and_is_plain_ascii(box):
+    out = box.bash(f'echo x > "{box.vault}/notes/a.md"', CLAUDE_PLUGIN_ROOT="/opt/osb")
+    text = text_of(out)
+    text.encode("ascii")
+    for needle in ("Write or Edit", "validate-ai-first", "check_notes.py",
+                   '--directory "/opt/osb"', str(box.vault)):
+        assert needle in text, needle
+    assert "_export/" not in text  # the search reminder is not added to a plain write
+
+
+def test_write_and_search_in_one_command_give_both_reminders(box):
+    text = text_of(box.bash(f'grep -r foo "{box.vault}" > "{box.vault}/notes/hits.md"'))
+    assert "write-time check" in text and "_export/" in text
+
+
+def test_write_reminder_has_its_own_cap(box):
+    for _ in range(3):
+        assert nudged(box.call("Grep", {"pattern": "x", "path": str(box.vault)}))
+    results = [wrote(box.bash(f'echo x > "{box.vault}/notes/a.md"')) for _ in range(5)]
+    assert results == [True, True, True, False, False]
+
+
+def test_write_off_switches(box):
+    cmd = f'echo x > "{box.vault}/notes/a.md"'
+    assert not nudged(box.bash(cmd, OSB_VAULT_NUDGE="0"))
+    assert not nudged(box.bash(cmd, OSB_VAULT_WRITE_NUDGE="0"))
+    # The write switch leaves the search reminder on.
+    assert nudged(box.bash(f'grep -r foo "{box.vault}"', OSB_VAULT_WRITE_NUDGE="0"))
+
+
+def test_write_tools_themselves_are_never_nudged(box):
+    for tool in ("Write", "Edit", "MultiEdit"):
+        out = box.call(tool, {"file_path": str(box.vault / "notes" / "a.md"), "content": "x"},
+                       cwd=box.vault)
+        assert not nudged(out), tool

@@ -7,9 +7,11 @@
 # vault-first-nudge.sh - PreToolUse hook entry point (Grep|Glob|Bash)
 # =============================================================================
 # Reminds the agent to search the vault with OSB search, which skips _export/,
-# .trash/ and backup copies, instead of plain grep/rg/find/Glob. Never blocks:
-# it exits 0 on every path and prints at most one JSON line. Off switch:
-# OSB_VAULT_NUDGE=0. The logic lives in vault_first_nudge.py beside this file.
+# .trash/ and backup copies, instead of plain grep/rg/find/Glob; and, when a
+# Bash call writes a note through the shell, to use Write or Edit so the
+# write-time check runs. Never blocks: it exits 0 on every path and prints at
+# most one JSON line. Off switch: OSB_VAULT_NUDGE=0 (write reminder only:
+# OSB_VAULT_WRITE_NUDGE=0). The logic lives in vault_first_nudge.py beside this file.
 #
 # stdin (the PreToolUse payload) is handed to the Python half.
 # =============================================================================

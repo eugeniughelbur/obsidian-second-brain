@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
-"""PreToolUse hook: remind the agent that OSB search beats grep inside the vault.
+"""PreToolUse hook: remind the agent that OSB search beats grep inside the vault,
+and that notes are written with Write or Edit, not through the shell.
 
 Plain grep, rg, find and Glob over a vault also match stale copies under
 `_export/`, `.trash/` and backup folders, and an agent then quotes those as
@@ -12,13 +13,22 @@ fact. OSB search (MCP `obsidian_search` / `obsidian_read_note`, or
 `additionalContext` next to the tool call, when a Grep, Glob or Bash call
 searches the vault broadly.
 
+The write-time check, `validate-ai-first.sh`, runs only after the file tools
+(Write, Edit, MultiEdit, NotebookEdit and create_file in `hooks.json`). A note
+written through Bash (a heredoc, `>`, `>>`, `tee`, `cp`, `sed -i`) never reaches
+it. So when a Bash call writes a markdown note the validator would check, this
+hook adds a second reminder: use Write or Edit, or run `check_notes.py` on it.
+Paths the validator skips (`raw/`, `Logs/`, boards, `index.md` ...) stay silent,
+so the `/obsidian-ingest` raw capture and its `.tmp` rename never trigger it.
+
 Contract:
 - It never blocks. It emits no permission decision and always exits 0.
 - It fails open. Bad stdin, a missing field, an unreadable config or an
   unwritable state folder all end in silence.
-- It speaks at most MAX_PER_SESSION times per session, tracked with one
-  O_EXCL marker file per reminder so parallel tool calls cannot overshoot.
-- OSB_VAULT_NUDGE=0 turns it off (environment or the toolkit config file).
+- Each reminder speaks at most MAX_PER_SESSION times per session, tracked with
+  one O_EXCL marker file per reminder so parallel tool calls cannot overshoot.
+- OSB_VAULT_NUDGE=0 turns both off (environment or the toolkit config file).
+  OSB_VAULT_WRITE_NUDGE=0 turns off only the write reminder.
 
 Why PreToolUse and not PostToolUse: a grep with no match exits 1, which Claude
 Code reports as a tool failure and routes to PostToolUseFailure, so a
@@ -29,6 +39,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -270,6 +281,203 @@ def _bash_hits_vault(command: str, cwd: str, vault: str) -> bool:
     return False
 
 
+# -- Bash write analysis ------------------------------------------------------
+
+# What the write-time validator skips (hooks/validate-ai-first.sh, "Skip
+# non-first-class paths"). A shell write there loses no check, so it stays
+# silent: that keeps the /obsidian-ingest raw/ capture and its .tmp rename quiet.
+SKIP_DIRS = {"raw", "templates", "_export", ".obsidian", ".git", ".trash", ".claude",
+             ".claude-memory", "boards", "Boards", "Logs"}
+SKIP_FILES = {"_CLAUDE.md", "Home.md", "index.md", "log.md", "catchup.md"}
+
+# Commands that write to a file named in their arguments, with the short options
+# that take a separate value (so that value is not read as a path).
+TOUCH_NAMES = {"touch": "dtrA", "truncate": "sr", "tee": ""}
+COPY_NAMES = {"cp": "tS", "gcp": "tS", "mv": "tS", "gmv": "tS", "ln": "tS",
+              "install": "mogtS", "ginstall": "mogtS"}
+INPLACE_NAMES = {"sed": "efl", "gsed": "efl", "perl": "eEIMmx"}
+COPY_LONG_VALUE = {"--target-directory", "--suffix", "--mode", "--owner", "--group"}
+
+# Words that open or close a compound command: `{ f="$1.md"; ...` inside a shell
+# function, `do printf ...` inside a loop. They are skipped to reach the command.
+SHELL_KEYWORDS = {"{", "}", "then", "do", "done", "else", "elif", "if", "fi",
+                  "while", "until", "!", "function"}
+
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+
+
+def _strip_heredocs(command: str) -> str:
+    """Drop here-document bodies: they are data, not commands or redirects."""
+    out: list[str] = []
+    pending: list[tuple[str, bool]] = []
+    for line in command.split("\n"):
+        if pending:
+            delim, dash = pending[0]
+            if (line.lstrip("\t") if dash else line) == delim:
+                pending.pop(0)
+            continue
+        out.append(line)
+        pending.extend((m.group(3), m.group(1) == "-") for m in HEREDOC.finditer(line))
+    return "\n".join(out)
+
+
+def _write_segments(tokens: list[str]) -> list[tuple[list[str], list[str]]]:
+    """Split tokens into simple commands, each with its output-redirect targets."""
+    out: list[tuple[list[str], list[str]]] = []
+    words: list[str] = []
+    targets: list[str] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        i += 1
+        if tok and set(tok) <= OPERATOR_CHARS:
+            if ">" in tok or "<" in tok:
+                if words and words[-1].isdigit():
+                    words.pop()  # the "2" of 2>file
+                if i < len(tokens):
+                    target = tokens[i]
+                    i += 1
+                    dup = tok.endswith(">&") and (target.isdigit() or target == "-")
+                    if ">" in tok and not dup:
+                        targets.append(target)
+                continue
+            if words or targets:
+                out.append((words, targets))
+            words, targets = [], []
+            continue
+        words.append(tok)
+    if words or targets:
+        out.append((words, targets))
+    return out
+
+
+def _expand(token: str, local: dict[str, str]) -> str:
+    """Expand $NAME and ${NAME} set earlier in the same command; leave the rest."""
+    return VARIABLE.sub(lambda m: local.get(m.group(1) or m.group(2), m.group(0)), token)
+
+
+def _parse(args: list[str], value_letters: str,
+           long_value: set[str] = frozenset()) -> tuple[list[str], dict[str, str], set[str]]:
+    """Positional arguments, option values and the option letters seen."""
+    positional: list[str] = []
+    values: dict[str, str] = {}
+    flags: set[str] = set()
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        i += 1
+        if tok == "--":
+            positional.extend(args[i:])
+            break
+        if tok.startswith("--"):
+            name, eq, val = tok.partition("=")
+            flags.add(name)
+            if eq:
+                values[name] = val
+            elif name in long_value and i < len(args):
+                values[name] = args[i]
+                i += 1
+            continue
+        if tok.startswith("-") and len(tok) > 1:
+            letters = tok[1:]
+            for pos, letter in enumerate(letters):
+                flags.add(letter)
+                if letter in value_letters:
+                    if letters[pos + 1:]:
+                        values[letter] = letters[pos + 1:]
+                    elif i < len(args):
+                        values[letter] = args[i]
+                        i += 1
+                    break
+            continue
+        positional.append(tok)
+    return positional, values, flags
+
+
+def _command_targets(name: str, args: list[str], cwd: str) -> list[str]:
+    """Files a simple command writes, as absolute paths."""
+    if name in TOUCH_NAMES:
+        positional, _, _ = _parse(args, TOUCH_NAMES[name])
+        return [_resolve(p, cwd) for p in positional if p]
+    if name == "dd":
+        return [_resolve(a[3:], cwd) for a in args if a.startswith("of=") and a[3:]]
+    if name in COPY_NAMES:
+        positional, values, flags = _parse(args, COPY_NAMES[name], COPY_LONG_VALUE)
+        if name.endswith("install") and "d" in flags:
+            return []  # install -d makes folders
+        target_dir = values.get("t") or values.get("--target-directory")
+        if target_dir:
+            pairs = [(target_dir, src) for src in positional]
+        elif len(positional) >= 2:
+            pairs = [(positional[-1], src) for src in positional[:-1]]
+        else:
+            return []
+        out = []
+        for dest, src in pairs:
+            path = _resolve(dest, cwd)
+            if Path(path).is_dir() or dest.endswith(("/", os.sep)):
+                path = str(Path(path) / os.path.normcase(Path(src).name))
+            out.append(path)
+        return out
+    if name in INPLACE_NAMES:
+        positional, values, flags = _parse(args, INPLACE_NAMES[name], {"--expression", "--file"})
+        if "i" not in flags and "--in-place" not in flags:
+            return []
+        files = [p for p in positional if p]
+        script_given = bool({"e", "E", "f", "--expression", "--file"} & set(values))
+        if not script_given and files:
+            files = files[1:]  # the first positional is the script
+        return [_resolve(p, cwd) for p in files]
+    return []
+
+
+def _skip_key(part: str) -> str:
+    return part.lower() if os.name == "nt" else part
+
+
+def _is_checked_note(path: str, vault: str) -> bool:
+    """True for a markdown file inside the vault that the validator would check."""
+    if path == vault or not _inside(path, vault):
+        return False
+    parts = Path(path[len(vault.rstrip(os.sep)) + 1:]).parts
+    if not parts[-1].lower().endswith(".md"):
+        return False
+    if _skip_key(parts[-1]) in {_skip_key(f) for f in SKIP_FILES}:
+        return False
+    skip_dirs = {_skip_key(d) for d in SKIP_DIRS}
+    return not any(_skip_key(p) in skip_dirs for p in parts[:-1])
+
+
+def _bash_writes_vault(command: str, cwd: str, vault: str) -> bool:
+    local: dict[str, str] = {}
+    for words, redirects in _write_segments(_tokenize(_strip_heredocs(command))):
+        while words and words[0] in SHELL_KEYWORDS:
+            words = words[1:]
+        words = [_expand(w, local) for w in words]
+        paths = [_resolve(_expand(t, local), cwd) for t in redirects]
+        if words and all(ASSIGNMENT.match(w) for w in words):
+            for w in words:
+                key, _, value = w.partition("=")
+                local[key] = value
+            words = []
+        name, args, _ = _unwrap(words, False) if words else ("", [], False)
+        if name in ("export", "declare", "typeset", "local", "readonly"):
+            for a in args:
+                if ASSIGNMENT.match(a):
+                    key, _, value = a.partition("=")
+                    local[key] = value
+        elif name == "cd":
+            target = next((a for a in args if not a.startswith("-")), "~")
+            cwd = _resolve(target, cwd)
+        elif name:
+            paths.extend(_command_targets(name, args, cwd))
+        if any(_is_checked_note(p, vault) for p in paths):
+            return True
+    return False
+
+
 # -- decision -----------------------------------------------------------------
 
 def should_nudge(payload: dict, vault: str) -> bool:
@@ -303,6 +511,19 @@ def should_nudge(payload: dict, vault: str) -> bool:
     return _inside(_resolve(".", cwd), vault)
 
 
+def should_write_nudge(payload: dict, vault: str) -> bool:
+    """True when a Bash call writes a note the write-time validator would check."""
+    ti = payload.get("tool_input")
+    if payload.get("tool_name") != "Bash" or not isinstance(ti, dict):
+        return False
+    command = ti.get("command")
+    cwd = payload.get("cwd") or str(Path.cwd())
+    if not isinstance(command, str) or not isinstance(cwd, str):
+        return False
+    vault = os.path.normcase(str(Path(vault).expanduser().resolve()))
+    return _bash_writes_vault(command, cwd, vault)
+
+
 # -- state and output ---------------------------------------------------------
 
 def _state_dir() -> Path:
@@ -326,15 +547,19 @@ def _prune(folder: Path) -> None:
             pass
 
 
-def claim_slot(session_id: str) -> bool:
-    """Take one of the session's reminder slots. False when all are used."""
+def claim_slot(session_id: str, kind: str = "") -> bool:
+    """Take one of the session's reminder slots. False when all are used.
+
+    Each reminder kind has its own slots ("" for search, "w" for write), so a
+    session that has heard three search reminders still hears a write one.
+    """
     sid = _sanitize(session_id)
     if not sid:
         return False
     folder = _state_dir()
     for n in range(1, MAX_PER_SESSION + 1):
         try:
-            fd = os.open(folder / f"{sid}.{n}", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            fd = os.open(folder / f"{sid}.{kind}{n}", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             continue
         os.close(fd)
@@ -355,6 +580,16 @@ def reminder() -> str:
     )
 
 
+def write_reminder(vault: str) -> str:
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
+    return (
+        "This command writes a vault note through the shell, so the write-time check "
+        "(validate-ai-first) will not run on it. Write notes with the Write or Edit "
+        "tool, or check the note afterwards with "
+        f'`uv run --directory "{root}" python scripts/check_notes.py --path "{vault}" <note>`.'
+    )
+
+
 def main() -> int:
     try:
         if osb_env.env_value("OSB_VAULT_NUDGE").lower() in OFF_VALUES:
@@ -363,14 +598,20 @@ def main() -> int:
         if not isinstance(payload, dict) or payload.get("tool_name") not in SEARCH_TOOLS:
             return 0
         vault = osb_env.vault_path()
-        if not vault or not should_nudge(payload, vault):
-            return 0
         session_id = payload.get("session_id")
-        if not isinstance(session_id, str) or not claim_slot(session_id):
+        if not vault or not isinstance(session_id, str):
+            return 0
+        texts = []
+        if (osb_env.env_value("OSB_VAULT_WRITE_NUDGE").lower() not in OFF_VALUES
+                and should_write_nudge(payload, vault) and claim_slot(session_id, "w")):
+            texts.append(write_reminder(vault))
+        if should_nudge(payload, vault) and claim_slot(session_id):
+            texts.append(reminder())
+        if not texts:
             return 0
         sys.stdout.write(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "additionalContext": reminder(),
+            "additionalContext": " ".join(texts),
         }}))
     except Exception:  # noqa: BLE001 - fail open: a nudge must never break a tool call
         return 0
