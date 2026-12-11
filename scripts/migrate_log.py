@@ -5,11 +5,12 @@
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Migrate a monolithic vault log.md into per-day files under Logs/.
 
-Splits the original log.md by `## [YYYY-MM-DD]` headers (brackets optional,
-trailing text on the header line is ignored) into individual files named
-`Logs/YYYY-MM-DD.md`, each with proper AI-first frontmatter. Replaces the
-root log.md with a thin pointer file that documents the new structure and
-ships the entry template.
+Splits the original log.md by `## [YYYY-MM-DD]` headers (brackets optional)
+into individual files named `Logs/YYYY-MM-DD.md`, each with proper AI-first
+frontmatter. A header line that carries an entry (`## [YYYY-MM-DD] action |
+Description`) is copied verbatim, not rewritten to the per-day `**HH:MM**` format,
+because log.md recorded no time. Replaces the root log.md with a thin pointer
+file that documents the new structure and ships the entry template.
 
 Idempotent: skips dates whose target file already exists. Prints a summary.
 
@@ -32,7 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from note_io import write_exact  # noqa: E402
 
-DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?[^\n]*", re.MULTILINE)
+DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?([^\n]*)", re.MULTILINE)
 TEMPLATE_HEADER = re.compile(r"^##\s+Template\s*$", re.MULTILINE)
 
 PER_DAY_FRONTMATTER = """---
@@ -102,7 +103,8 @@ def split_log(text: str) -> dict[str, str]:
     """Return {date: body} for each `## [YYYY-MM-DD]` section in text.
 
     Handles both bare `## YYYY-MM-DD` and bracketed `## [YYYY-MM-DD] ...`
-    formats; trailing content on the header line is excluded from the body.
+    formats. A header with text after the date is an entry in itself, so the
+    line is kept with its body; a header with only a date is dropped.
     Stops a section at the next date header or at `## Template` (template
     section is dropped - it moves to the new root pointer file).
     """
@@ -117,7 +119,8 @@ def split_log(text: str) -> dict[str, str]:
         # Section ends at next date header or at the template marker
         next_header_pos = headers[i + 1].start() if i + 1 < len(headers) else len(text)
         body_end = min(next_header_pos, template_pos) if body_start < template_pos else next_header_pos
-        body = text[body_start:body_end].strip()
+        entry_start = m.start() if m.group(2).strip() else body_start
+        body = text[entry_start:body_end].strip()
         if body:
             sections.setdefault(date, []).append(body)
 
