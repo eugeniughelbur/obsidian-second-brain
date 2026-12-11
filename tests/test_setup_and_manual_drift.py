@@ -197,6 +197,22 @@ def test_template_minimum_frontmatter_is_what_the_validator_requires():
         )
 
 
+def test_template_does_not_promise_a_write_check_on_hookless_hosts():
+    """#456: the template said every write is validated. On the Agent Skills,
+    Codex, Gemini and OpenCode builds no hook runs, so a `_CLAUDE.md` built from
+    it told the agent a check was happening when none was, and gave it no
+    reason to run one. The manual check has to be named for those hosts."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    assert "warns on every write" not in text, (
+        "the template claims a write-time check unconditionally; hook-less builds never run it"
+    )
+    at = text.index("Every note must have at minimum:")
+    section = text[at:text.index("Note types:", at)]
+    assert "scripts/check_notes.py" in section, (
+        "the template must tell hook-less hosts to run scripts/check_notes.py themselves"
+    )
+
+
 def test_template_note_types_are_types_the_project_actually_writes():
     """The enum drifted the other way too: `index` and `log-pointer` were
     listed as note types and nothing in the project has ever written either."""
