@@ -11,7 +11,8 @@ Gemini File Search API (generally available, $0.15/M tokens indexed, storage fre
 Flow:
   1. Scan the vault for notes related to the topic (Research/NotebookLM/ excluded).
   2. Upload the top 12 most relevant notes to an ephemeral Gemini File Search store.
-  3. Ask Gemini (default gemini-2.5-pro) for a synthesis grounded against that store.
+  3. Ask Gemini (default gemini-2.5-flash, then down the shared model ladder) for a
+     synthesis grounded against that store.
   4. Write the AI-first synthesis to Research/NotebookLM/YYYY-MM-DD - <slug>.md.
   5. Delete the File Search store.
   6. Emit a propagation payload for /obsidian-save.

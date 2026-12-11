@@ -1,12 +1,17 @@
 name: validate-ai-first
 description: >
-  PostToolUse hook on Write/Edit and create_file. Warns when a markdown file
-  inside OBSIDIAN_VAULT_PATH fails the AI-first vault rule (missing required
-  frontmatter fields, missing 'For future agent' preamble, broken YAML).
-  Non-blocking: the file write still succeeds; warning is returned as hook
-  JSON (systemMessage / additionalContext) so the host can surface it.
+  PostToolUse hook on Write/Edit and create_file (Claude Code) and apply_patch
+  (Codex, wired by scripts/setup_codex_hooks.py; the patch text arrives in
+  tool_input.command and every added, updated or moved-to file is checked) and
+  Write (Cursor, which runs the plugin's hook through Third-Party Imports, or
+  scripts/setup_cursor_hooks.py without the plugin).
+  Warns when a markdown file inside OBSIDIAN_VAULT_PATH fails the AI-first
+  vault rule (missing required frontmatter fields, missing 'For future agent'
+  preamble, broken YAML). Non-blocking: the file write still succeeds; warning
+  is returned as hook JSON (systemMessage / additionalContext) so the host can
+  surface it.
 script: validate-ai-first.sh
 triggers:
   - event: after-tool-use
-    match-tool: [write, edit, create_file]
+    match-tool: [write, edit, create_file, apply_patch]
 exclude: []

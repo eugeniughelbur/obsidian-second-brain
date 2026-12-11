@@ -190,15 +190,14 @@ If you keep your vault outside git and want to work from subfolders, run
 `git init` in the vault root once. Reported by @Palo-Alto-AI-Research-Lab on
 codex-cli 0.144.4 (issue #171).
 
-## Write-time validation hook (not wired automatically)
+## Write-time validation hook
 
-This build does not register a Claude Code post-write hook (`hooks.json` is not
-included). The write-time AI-first validator (`.codex/hooks/validate-ai-first.sh`)
-is shipped solely as the runtime dependency invoked by `.codex/scripts/check_notes.py`.
-If your host exposes a post-write hook, wire it yourself from the source repo:
-`hooks/validate-ai-first.hook.yaml` is the platform-neutral spec and
-`hooks/validate-ai-first.sh` the implementation. Without host hook wiring, the
-AI-first rule is enforced by the skill instructions and `check_notes.py`.
+This build does not register hooks itself. Codex runs the write-time AI-first
+validator after `apply_patch`, and the vault-first reminder before shell
+commands, once they are in `~/.codex/hooks.json`: from the source repo, run
+`python3 scripts/setup_codex_hooks.py`, then `/hooks` in Codex to trust them.
+Without that wiring, the AI-first rule is enforced by the skill instructions and
+`check_notes.py`.
 
 Skills run in your current session - no `codex exec` wrapper, no per-command
 startup, and writes honor your session's approval/sandbox mode.

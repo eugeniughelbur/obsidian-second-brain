@@ -656,7 +656,11 @@ Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault up
 
 **Save reminders:** Claude nudges you to `/obsidian-save` after 10+ exchanges or when you say "done" or "thanks". No lost conversations.
 
-**Vault-first reminder:** when Claude greps the vault, a hook reminds it to use OSB search instead. OSB search skips the stale copies in `_export/`, `.trash/` and backup folders. The hook never blocks, speaks at most 3 times per session, and turns off with `OSB_VAULT_NUDGE=0`.
+**Vault-first reminder:** when Claude greps the vault, a hook reminds it to use OSB search instead. OSB search skips the stale copies in `_export/`, `.trash/` and backup folders. When Claude writes a note through the shell instead of `Write` or `Edit`, the same hook reminds it that the write-time check did not run. The hook never blocks, speaks at most 3 times per session for each reminder, and turns off with `OSB_VAULT_NUDGE=0` (only the write reminder: `OSB_VAULT_WRITE_NUDGE=0`).
+
+**Codex hooks:** Codex can run the same write-time check (after `apply_patch`) and the same vault-first reminder (before shell commands). Run `python3 ~/.agents/skills/obsidian-core/scripts/setup_codex_hooks.py` once, then `/hooks` in Codex to trust the two new hooks.
+
+**Cursor hooks:** Cursor runs both too (after `Write`, and before shell commands). With the Claude Code plugin installed there is nothing to do: Cursor runs the plugin's hooks while Settings -> Agents -> Third-Party Imports is on, the default. Without the plugin, run `python3 ~/.agents/skills/obsidian-core/scripts/setup_cursor_hooks.py` once. It adds two entries to `~/.cursor/hooks.json` and touches no other hook.
 
 **New version notice:** when a newer release is out, session start shows one line with the update command. It checks GitHub at most once a day in the background, sends no data, and turns off with `OSB_UPDATE_CHECK=0`.
 

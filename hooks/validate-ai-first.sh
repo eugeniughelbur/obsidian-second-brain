@@ -7,8 +7,13 @@
 # validate-ai-first.sh - Enforce the AI-first vault rule on Write/Edit
 # =============================================================================
 # Fires as a Claude Code PostToolUse hook after Write/Edit (terminal) or
-# create_file (VS Code extension). Inspects the written file and warns if it
-# does not follow the AI-first rule defined in references/ai-first-rules.md.
+# create_file (VS Code extension), as a Codex PostToolUse hook after
+# apply_patch (scripts/setup_codex_hooks.py), and as a Cursor postToolUse hook
+# after Write (the plugin's hooks.json through Cursor's Third-Party Imports, or
+# scripts/setup_cursor_hooks.py; Cursor sends every write and edit as tool_name
+# Write with an absolute tool_input.file_path, read below as is).
+# Inspects the written file and warns if it does not follow the AI-first rule
+# defined in references/ai-first-rules.md.
 #
 # This is the write-time enforcement primitive: the vault stays AI-first
 # because every write is checked, not because future agent remembers all
@@ -31,6 +36,11 @@
 #      struck through with no error anywhere, so an agent never learns it
 #      wrote one (#221). Rules: letters, digits, `_`, `-`, `/` only; no
 #      spaces or dots; at least one character that is not a digit.
+#   8. Opt-in (AI_FIRST_ENABLE_CHECKS=8): `status:` matches the documented
+#      enum on core status-bearing types (`project`, `task`, `tool`, `idea`,
+#      `adr`, `conflict`), so synonyms like `status: paused` do not silently
+#      drop notes from Bases views. Off by default: real vaults carry custom
+#      statuses.
 #
 # Scope:
 #   - Only inspects files inside OBSIDIAN_VAULT_PATH (env var)
@@ -43,6 +53,8 @@
 #   - Skips any file not ending in .md
 #   - AI_FIRST_SKIP_CHECKS (env or the toolkit .env) turns individual checks
 #     off for a vault, comma-separated: AI_FIRST_SKIP_CHECKS=5
+#   - AI_FIRST_ENABLE_CHECKS (env or the toolkit .env) turns opt-in checks
+#     on for a vault, comma-separated: AI_FIRST_ENABLE_CHECKS=8
 #
 # Exit codes:
 #   0 = pass (silent), or warn via JSON on stdout (write is NOT reverted)
@@ -87,6 +99,15 @@ emit_ai_first_warning() {
 # are configured in one place.
 check_enabled() {
   [[ "$SKIP_CHECKS" != *",$1,"* ]]
+}
+
+# ── Per-vault opt-in ─────────────────────────────────────────────────────────
+# AI_FIRST_ENABLE_CHECKS is the mirror image: a comma-separated list of checks
+# that stay off until a vault asks for them, e.g. AI_FIRST_ENABLE_CHECKS=8.
+# A check that assumes one vault's conventions would fire on every other
+# vault's ordinary notes, so it ships off. Read from the same two places.
+check_opted_in() {
+  [[ "$ENABLE_CHECKS" == *",$1,"* ]]
 }
 
 # ── osb_python ───────────────────────────────────────────────────────────────
@@ -189,6 +210,73 @@ FILE=$(printf '%s' "$INPUT" | jq -r '
   // ""
 ' 2>/dev/null)
 
+# Codex apply_patch: no path key; the edit arrives as patch text in
+# tool_input.command ("*** Begin Patch" ... "*** End Patch"), with paths
+# relative to the payload's cwd. Codex sends the same shape to PreToolUse and
+# PostToolUse (checked against codex-cli 0.171.0 hook payloads). Each file the
+# patch adds or updates, or moves an update to, is checked by running this hook
+# again on a Write-shaped payload, and the warnings are reported together.
+# Deleted files are not checked.
+if [[ -z "$FILE" ]]; then
+  PATCH=$(printf '%s' "$INPUT" | jq -r '
+    .tool_input.command
+    | if type == "string" and startswith("*** Begin Patch") then . else "" end
+  ' 2>/dev/null)
+  if [[ -n "$PATCH" ]]; then
+    PATCH_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // ""' 2>/dev/null)
+    [[ -z "$PATCH_CWD" ]] && PATCH_CWD="$PWD"
+    PATCH_TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // "apply_patch"' 2>/dev/null)
+    PATCH_MSGS=()
+    while IFS= read -r rel; do
+      [[ -z "$rel" ]] && continue
+      # Absolute: POSIX (/...) or a Windows drive path (C:\... or C:/...),
+      # which Codex on Windows writes into patches as is.
+      case "$rel" in
+        /* | [A-Za-z]:[\\/]*) abs="$rel" ;;
+        *) abs="${PATCH_CWD%/}/$rel" ;;
+      esac
+      out=$(jq -n --arg tool "$PATCH_TOOL" --arg path "$abs" \
+        '{tool_name: $tool, tool_input: {file_path: $path}}' \
+        | bash "${BASH_SOURCE[0]}" 2>/dev/null)
+      [[ -z "$out" ]] && continue
+      msg=$(printf '%s' "$out" | jq -r '.systemMessage // empty' 2>/dev/null)
+      [[ -n "$msg" ]] && PATCH_MSGS+=("$msg")
+    done < <(printf '%s\n' "$PATCH" | awk '
+      /^\*\*\* (Add|Update) File: / {
+        if (pending != "") print pending
+        sub(/^\*\*\* (Add|Update) File: /, ""); pending = $0; next
+      }
+      /^\*\*\* Move to: / { sub(/^\*\*\* Move to: /, ""); pending = $0; next }
+      /^\*\*\* (Delete File: |End Patch)/ {
+        if (pending != "") print pending
+        pending = ""; next
+      }
+      END { if (pending != "") print pending }
+    ' | awk '!seen[$0]++')
+    if [[ ${#PATCH_MSGS[@]} -gt 0 ]]; then
+      COMBINED=""
+      for m in "${PATCH_MSGS[@]}"; do
+        [[ -n "$COMBINED" ]] && COMBINED+=$'\n\n'
+        COMBINED+="$m"
+      done
+      # No `decision: "block"` here. On a Codex PostToolUse, block replaces the
+      # tool result with the reason, so the agent was told apply_patch had
+      # failed when the file was written (live codex-cli 0.171.0 run); it may
+      # then write the note a second time. additionalContext reaches the agent
+      # without that, and systemMessage shows the warning to the user.
+      printf '%s\n' "$COMBINED" >&2
+      jq -n --arg msg "$COMBINED" '{
+        systemMessage: $msg,
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: $msg
+        }
+      }' || strict_abort "jq failed to encode warning JSON."
+    fi
+    exit 0
+  fi
+fi
+
 # Unparseable input, or input that names no tool, is not a write this hook was
 # asked about: bail silently. A payload that names a tool but carries no path
 # key this hook knows is host drift (a new editor, a renamed field): the matcher
@@ -255,6 +343,9 @@ VAULT="${OBSIDIAN_VAULT_PATH:-}"
 SKIP_RAW="${AI_FIRST_SKIP_CHECKS:-}"
 [[ -z "$SKIP_RAW" ]] && SKIP_RAW=$(env_value AI_FIRST_SKIP_CHECKS)
 SKIP_CHECKS=",$(printf '%s' "$SKIP_RAW" | tr -d '[:space:]'),"
+ENABLE_RAW="${AI_FIRST_ENABLE_CHECKS:-}"
+[[ -z "$ENABLE_RAW" ]] && ENABLE_RAW=$(env_value AI_FIRST_ENABLE_CHECKS)
+ENABLE_CHECKS=",$(printf '%s' "$ENABLE_RAW" | tr -d '[:space:]'),"
 VAULT=$(normalize_path "$VAULT")
 VAULT="${VAULT%/}"
 VAULT_KEY=$(path_key "$VAULT")
@@ -551,6 +642,59 @@ PYEOF
     while IFS= read -r hit; do
       [[ -n "$hit" ]] && WARNINGS+=("$hit")
     done <<< "$TAG_HITS"
+  fi
+fi
+
+# ── Check 8 (opt-in): valid status enum for core status-bearing types ────────
+# Bases views (Projects.base, Tasks.base), /obsidian-projects, and
+# /obsidian-health filter on exact status tokens. A synonym such as
+# `status: paused` on `type: project` drops the note from the filtered views.
+# Runs only when a vault lists it in AI_FIRST_ENABLE_CHECKS: vaults with their
+# own statuses would otherwise be warned on every write.
+if check_opted_in 8 && check_enabled 8; then
+  STATUS_HIT=$(printf '%s\n' "$FRONTMATTER" | awk '
+    function clean_scalar(raw,    s, q, i) {
+      sub(/^[[:space:]]+/, "", raw)
+      if (raw == "") return ""
+      q = substr(raw, 1, 1)
+      if (q == "\"" || q == "\047") {
+        s = substr(raw, 2)
+        i = index(s, q)
+        if (i > 0) return substr(s, 1, i - 1)
+        return s
+      }
+      sub(/[[:space:]]+#.*$/, "", raw)
+      sub(/[[:space:]]+$/, "", raw)
+      return raw
+    }
+    /^type:[[:space:]]*/ && note_type == "" {
+      sub(/^type:[[:space:]]*/, "")
+      note_type = tolower(clean_scalar($0))
+    }
+    /^status:[[:space:]]*/ && !seen_status {
+      seen_status = 1
+      sub(/^status:[[:space:]]*/, "")
+      note_status = clean_scalar($0)
+    }
+    END {
+      if (note_type == "" || note_status == "" || index(note_status, "<%") > 0) exit 0
+      allowed = ""
+      if (note_type == "project") allowed = "active, planning, on-hold, blocked, stalled, idle, completed, archived"
+      else if (note_type == "task") allowed = "in-progress, open, waiting, done, completed, cancelled"
+      else if (note_type == "tool") allowed = "active, evaluating, retired"
+      else if (note_type == "idea") allowed = "captured, exploring, graduated, shelved"
+      else if (note_type == "adr") allowed = "proposed, accepted, superseded"
+      else if (note_type == "conflict") allowed = "open, resolved"
+      if (allowed == "") exit 0
+      n = split(allowed, items, ", ")
+      for (j = 1; j <= n; j++) {
+        if (note_status == items[j]) exit 0
+      }
+      printf "invalid status \047%s\047 for type \047%s\047 (expected one of: %s).", note_status, note_type, allowed
+    }
+  ')
+  if [[ -n "$STATUS_HIT" ]]; then
+    WARNINGS+=("$BASENAME has $STATUS_HIT")
   fi
 fi
 

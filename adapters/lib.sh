@@ -381,6 +381,23 @@ copy_validate_hook() {
   cp "$src" "$dst/validate-ai-first.sh"
 }
 
+# copy_codex_hooks <src-root> <dst-core-dir>
+# Ships the vault-first reminder beside the validator, so
+# scripts/setup_codex_hooks.py can wire both into Codex from the installed
+# skill tree. The reminder sources ../scripts/python-interpreter.sh and imports
+# ../scripts/osb_env.py, which the core tree already carries.
+copy_codex_hooks() {
+  local dst="$2/hooks" f
+  mkdir -p "$dst"
+  for f in vault-first-nudge.sh vault_first_nudge.py; do
+    if [[ ! -f "$1/hooks/$f" ]]; then
+      echo "error: required hook file missing at $1/hooks/$f" >&2
+      return 1
+    fi
+    cp "$1/hooks/$f" "$dst/$f"
+  done
+}
+
 # copy_references_rewritten <src-refs-dir> <dst-refs-dir> <platform_dir>
 # Copies the shared specs and applies the same rewrites everywhere. Pass an
 # empty platform_dir for builds that ship references/ at their tree root.

@@ -47,7 +47,8 @@ HOOK_CMD = hook_command(HOOK_PATH)
 
 # The vault-first nudge: a PreToolUse reminder, on Grep, Glob and Bash calls that
 # search the vault, to use OSB search instead (it skips _export/, .trash/ and
-# backup copies). Never blocks; OSB_VAULT_NUDGE=0 turns it off.
+# backup copies), and on Bash calls that write a note, to use Write or Edit so the
+# write-time check runs. Never blocks; OSB_VAULT_NUDGE=0 turns it off.
 NUDGE_PATH = Path.home() / ".claude" / "skills" / "obsidian-second-brain" / "hooks" / "vault-first-nudge.sh"
 NUDGE_CMD = hook_command(NUDGE_PATH)
 NUDGE_MATCHER = "Grep|Glob|Bash"

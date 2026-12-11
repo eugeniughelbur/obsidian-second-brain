@@ -300,6 +300,23 @@ def test_check_notes_ships_validator_without_claude_hook_registrations(built, pl
                 )
 
 
+def test_agent_skills_core_ships_what_codex_hook_setup_wires(built):
+    """scripts/setup_codex_hooks.py defaults to the hooks/ folder beside its own
+    scripts/ folder, so the installed obsidian-core must carry both hooks and
+    what the reminder loads at run time."""
+    core = built / "agent-skills" / "skills" / "obsidian-core"
+    for rel in (
+        "scripts/setup_codex_hooks.py",
+        "scripts/setup_cursor_hooks.py",
+        "hooks/validate-ai-first.sh",
+        "hooks/vault-first-nudge.sh",
+        "hooks/vault_first_nudge.py",
+        "scripts/python-interpreter.sh",
+        "scripts/osb_env.py",
+    ):
+        assert (core / rel).is_file(), f"agent-skills obsidian-core is missing {rel}"
+
+
 @pytest.mark.skipif(BASH == "bash", reason="needs bash on PATH for the hook")
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_check_notes_flags_bad_note_from_built_tree(built, platform, tmp_path):
@@ -422,3 +439,220 @@ def test_skill_title_is_not_the_shared_rules_heading(built: Path, platform: str)
 
     if platform in {"agent-skills", "grok-bot"}:
         assert shared, f"{platform} no longer embeds the AI-first spec in any skill"
+
+
+# --- the manual check the vault manual prints must run as printed (#456) ---
+
+TEMPLATE_NAME = "claude-md-template.md"
+VALIDATOR = "validate-ai-first.sh"
+# The one line of the manual an agent copies, placeholders and all.
+MANUAL_CHECK = 'uv run --directory "<skill>" scripts/check_notes.py --path "<vault>" "<note>"'
+# Files a host reads to learn its hooks. Shell helpers and markdown also name the
+# validator, and so does the platform-neutral spec, but none of those registers it.
+HOOK_CONFIG_SUFFIXES = {".json", ".toml", ".yaml", ".yml", ".js", ".mjs", ".ts"}
+HOOK_SPEC = "validate-ai-first.hook.yaml"
+
+GOOD_NOTE = (
+    "---\ndate: 2026-01-01\ntype: log\ntags:\n  - log\nai-first: true\n---\n\n"
+    "## For future Claude\n\nA complete note used by the build conformance test.\n"
+)
+BARE_NOTE = "# Bare\n\nNo frontmatter.\n"
+# Frontmatter present, two of the four required fields missing.
+PARTIAL_NOTE = (
+    "---\ndate: 2026-01-01\ntype: log\n---\n\n"
+    "## For future Claude\n\nA note with no tags and no ai-first flag.\n"
+)
+
+
+def _registers_the_write_hook(tree: Path) -> list[str]:
+    """Config files in the build that wire the validator into the host.
+
+    The validator script ships in every build, as the dependency check_notes.py
+    shells out to. Only a config file naming it makes the host run it on write."""
+    return sorted(
+        p.relative_to(tree).as_posix()
+        for p in tree.rglob("*")
+        if p.is_file()
+        and p.suffix in HOOK_CONFIG_SUFFIXES
+        and p.name != HOOK_SPEC
+        and VALIDATOR in p.read_text(encoding="utf-8", errors="ignore")
+    )
+
+
+def _write_check_section(template_text: str) -> str:
+    """The same slice tests/test_setup_and_manual_drift.py reads for #456."""
+    at = template_text.index("Every note must have at minimum:")
+    return template_text[at : template_text.index("Note types:", at)]
+
+
+def _printed_command(section: str) -> str:
+    """The command exactly as the manual prints it: the one code span that runs the check."""
+    spans = [s for s in re.findall(r"`([^`\n]+)`", section) if "check_notes.py" in s]
+    assert len(spans) == 1, f"expected one check_notes.py command in the manual, found {spans}"
+    return spans[0]
+
+
+def _check_env(tmp_path: Path) -> dict[str, str]:
+    import os
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"AI_FIRST_SKIP_CHECKS", "OBSIDIAN_VAULT_PATH"}
+    }
+    env["OBSIDIAN_ENV_FILE"] = str(tmp_path / "missing.env")
+    return env
+
+
+def _vault(tmp_path: Path, name: str = "vault") -> Path:
+    vault = tmp_path / name
+    vault.mkdir()
+    (vault / "bare.md").write_text(BARE_NOTE, encoding="utf-8")
+    (vault / "good.md").write_text(GOOD_NOTE, encoding="utf-8")
+    (vault / "partial.md").write_text(PARTIAL_NOTE, encoding="utf-8")
+    return vault
+
+
+def test_the_manual_prints_one_exact_check_command():
+    """A trailing `...`, a renamed placeholder or a second variant of the command
+    makes it fail when an agent runs it as printed. `...` is taken as a note
+    named `...` and the script exits 2."""
+    section = _write_check_section(
+        (REPO_ROOT / "references" / TEMPLATE_NAME).read_text(encoding="utf-8")
+    )
+    assert _printed_command(section) == MANUAL_CHECK
+    assert "SKILL_ROOT" not in section, (
+        "references/ is not rewritten by the adapters, so a SKILL_ROOT here ships "
+        "unresolved to every non-Claude build"
+    )
+
+
+@pytest.mark.skipif(BASH == "bash", reason="needs bash on PATH for the hook")
+def test_the_printed_manual_check_command_runs_as_printed(tmp_path):
+    """Run the template's own line, split the way a shell splits it, through uv.
+
+    Only the three placeholders are replaced. The vault path has a space in it,
+    because the template quotes the placeholder and a real vault often has one."""
+    import json
+    import shlex
+    import shutil
+
+    if shutil.which("uv") is None:
+        pytest.skip("uv is not on PATH")
+
+    section = _write_check_section(
+        (REPO_ROOT / "references" / TEMPLATE_NAME).read_text(encoding="utf-8")
+    )
+    printed = _printed_command(section)
+    vault = _vault(tmp_path, "my vault")
+
+    def run(note: str) -> subprocess.CompletedProcess:
+        argv = [
+            {"<skill>": str(REPO_ROOT), "<vault>": str(vault), "<note>": note}.get(a, a)
+            for a in shlex.split(printed)
+        ]
+        assert not any("<" in a for a in argv), f"a placeholder was left unfilled: {argv}"
+        return subprocess.run(
+            argv, cwd=tmp_path, env=_check_env(tmp_path),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=120,
+        )
+
+    bare = run("bare.md")  # a path inside the vault
+    assert bare.returncode == 1, bare.stdout + bare.stderr
+    assert json.loads(bare.stdout)["failed"][0]["path"] == "bare.md"
+
+    partial = run("partial.md")
+    assert partial.returncode == 1, partial.stdout + partial.stderr
+    issues = " ".join(json.loads(partial.stdout)["failed"][0]["issues"])
+    assert "tags" in issues and "ai-first" in issues, issues
+
+    good = run(str(vault / "good.md"))  # an absolute path
+    assert good.returncode == 0, good.stdout + good.stderr
+    assert json.loads(good.stdout)["failed"] == []
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_only_claude_code_registers_the_write_hook(built: Path, platform: str):
+    """The template names Claude Code as the one host that checks writes itself.
+    That is true only while no other build wires the validator into its host. The
+    day one does, this fails and the template paragraph gets its new name."""
+    configs = _registers_the_write_hook(built / platform)
+    if platform == "claude-code":
+        assert configs == ["hooks/hooks.json"], (
+            f"claude-code registers the write hook in {configs}, not hooks/hooks.json; "
+            "the template says the plugin install registers it"
+        )
+        import json
+
+        hooks = json.loads((built / platform / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        matchers = [
+            entry.get("matcher", "")
+            for entry in hooks["hooks"].get("PostToolUse", [])
+            if VALIDATOR in json.dumps(entry.get("hooks", []))
+        ]
+        assert matchers, "the validator is no longer a PostToolUse hook"
+        for tool in ("Write", "Edit"):
+            assert any(tool in m.split("|") for m in matchers), (
+                f"the write hook no longer fires on {tool}, which the template names"
+            )
+        return
+    assert not configs, (
+        f"{platform} now wires the write hook in {configs}, but "
+        "references/claude-md-template.md says nothing runs on write outside Claude Code. "
+        "Update that paragraph and this test together."
+    )
+
+
+@pytest.mark.skipif(BASH == "bash", reason="needs bash on PATH for the hook")
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_template_manual_check_resolves_in_the_built_tree(built, platform, tmp_path):
+    """In every build the manual's `<skill>` must be a real uv project that
+    holds the script, and that script must fail a bare note and pass a complete
+    one. The run through uv itself is covered once, on the source tree, above:
+    eight more environment syncs would only test uv."""
+    import json
+    import sys
+
+    templates = list((built / platform).rglob(TEMPLATE_NAME))
+    assert templates, f"{platform} did not ship {TEMPLATE_NAME}"
+    vault = _vault(tmp_path)
+
+    for template in templates:
+        section = _write_check_section(template.read_text(encoding="utf-8"))
+        assert _printed_command(section) == MANUAL_CHECK, f"{platform}: the built command differs"
+
+        # No .resolve(): a symlinked references/ must not borrow the repo's scripts/.
+        skill_root = template.parent.parent
+        where = skill_root.relative_to(built).as_posix()
+        script = skill_root / "scripts" / "check_notes.py"
+        assert script.is_file(), f"{platform}: no scripts/check_notes.py under {where}"
+        assert (skill_root / "pyproject.toml").is_file(), (
+            f"{platform}: {where} is not a uv project, so `uv run --directory` there "
+            "falls back to whatever project sits above it"
+        )
+        import tomllib
+
+        project = tomllib.loads(
+            (skill_root / "pyproject.toml").read_text(encoding="utf-8")
+        ).get("project", {})
+        assert project.get("name") and project.get("requires-python"), (
+            f"{platform}: {where}/pyproject.toml names no project or no Python floor, "
+            "so uv cannot pick the interpreter the manual promises"
+        )
+
+        def run(note: str) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, str(script), "--path", str(vault), note],
+                cwd=tmp_path, env=_check_env(tmp_path),
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                check=False, timeout=15,
+            )
+
+        bare = run("bare.md")
+        assert bare.returncode == 1, bare.stdout + bare.stderr
+        assert json.loads(bare.stdout)["failed"][0]["path"] == "bare.md"
+
+        good = run("good.md")
+        assert good.returncode == 0, good.stdout + good.stderr
+        assert json.loads(good.stdout)["failed"] == []
