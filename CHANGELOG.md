@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-11 - The Undo
+
 ### Added
 
 - **Russian (`ru`) trigger phrases for all commands (#163, by @tonydzi).** Each of the 53 commands now recognizes natural Russian requests ("сохрани это", "что у меня на доске", "на доске бардак") alongside English, German, Spanish, Portuguese and Simplified Chinese. The phrases were drafted in Russian by an AI agent as requests, not translated from the English lists, then attacked by four other models; a native speaker's read is still welcome. The command reference site lists them under "Русский". `tests/test_triggers_ru.py` keeps the set complete and checks that no Russian phrase is shared by, or hidden inside a phrase of, another command, so a short request cannot quietly route to the wrong one.
