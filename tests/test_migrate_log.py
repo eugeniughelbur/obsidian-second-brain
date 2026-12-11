@@ -10,9 +10,13 @@ A second way to lose the only copy was the header line. SKILL.md's log.md format
 `## [YYYY-MM-DD] action | Description`, puts the entry on that line, and the split
 dropped everything after the date.
 
+A third was the preamble: text above the first dated header belongs to no day,
+and the split never read it. Old /obsidian-init started every log.md with one.
+
 Guards: the pointer write is gated on a fully clean migration, the pointer
 carries today's date rather than the newest legacy date, every write goes
-through note_io.write_exact, and an entry on a header line reaches its day's file.
+through note_io.write_exact, an entry on a header line reaches its day's file,
+and a preamble is kept in the pointer.
 """
 
 from __future__ import annotations
@@ -49,7 +53,7 @@ def _run(vault: Path, *args: str) -> subprocess.CompletedProcess:
 
 def _vault(tmp_path: Path) -> Path:
     vault = tmp_path / "vault"
-    vault.mkdir()
+    vault.mkdir(parents=True)
     (vault / "log.md").write_text(TWO_DAY_LOG, encoding="utf-8")
     return vault
 
@@ -158,3 +162,126 @@ def test_a_header_with_only_a_date_is_not_copied(tmp_path: Path) -> None:
     assert _entries(vault, "2026-01-01") == "- created the vault\n"
     assert not (vault / "Logs" / "2026-01-02.md").exists()
     assert _entries(vault, "2026-01-03") == "- saved\n"
+
+
+PRESERVED = (
+    "## Preserved from the old log.md\n\n"
+    "> Kept verbatim from log.md before the split. The instructions above replace any it gives.\n\n"
+)
+
+
+def test_text_above_the_first_dated_header_is_kept_in_the_pointer(tmp_path: Path) -> None:
+    """The issue's reproduction: the undated note was in neither output file."""
+    plain = _vault(tmp_path / "plain")
+    assert _run(plain).returncode == 0
+    vault = _vault(tmp_path)
+    (vault / "log.md").write_text(
+        "---\ntype: log\n---\n# Log\n\nUndated note: moved backups to the NAS.\n\n"
+        "## [2026-01-05] save | Saved one note\n",
+        encoding="utf-8",
+    )
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    # Old frontmatter and title are dropped; only the note is appended.
+    assert (vault / "log.md").read_text(encoding="utf-8") == (
+        (plain / "log.md").read_text(encoding="utf-8")
+        + f"\n{PRESERVED}Undated note: moved backups to the NAS.\n"
+    )
+    assert "Preserved from the old log.md" in result.stdout
+    assert "moved backups" not in (vault / "Logs" / "2026-01-05.md").read_text(encoding="utf-8")
+
+
+def test_frontmatter_and_title_alone_add_nothing_to_the_pointer(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert "Preserved" not in (vault / "log.md").read_text(encoding="utf-8")
+    assert "Preserved" not in result.stdout
+
+
+def test_an_old_init_header_is_carried_not_refused(tmp_path: Path) -> None:
+    """Pre-v0.9 /obsidian-init wrote a format header and a `## For future Claude` block."""
+    vault = _vault(tmp_path)
+    preamble = (
+        "Chronological record of vault operations.\n"
+        "Format: `## [YYYY-MM-DD] action | Description`\n"
+        "\n"
+        "## For future Claude\n"
+        "\n"
+        "Append one entry per ingest, save or health check. Never rewrite old entries.\n"
+    )
+    (vault / "log.md").write_text(
+        "---\ntype: log\nai-first: true\n---\n\n# Vault Log\n\n"
+        + preamble
+        + "\n## [2026-01-01] init | Vault initialized with _CLAUDE.md, index.md, log.md\n",
+        encoding="utf-8",
+    )
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    pointer = (vault / "log.md").read_text(encoding="utf-8")
+    assert pointer.endswith(f"\n{PRESERVED}{preamble}")
+    assert _entries(vault, "2026-01-01").startswith("## [2026-01-01] init |")
+
+
+def test_a_fenced_block_not_on_line_one_is_user_text(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "log.md").write_text(
+        "\n---\nMoved backups to the NAS.\n---\n\n## [2026-01-05] save | one\n", encoding="utf-8"
+    )
+
+    assert _run(vault).returncode == 0
+    pointer = (vault / "log.md").read_text(encoding="utf-8")
+    assert pointer.endswith(f"{PRESERVED}---\nMoved backups to the NAS.\n---\n")
+
+
+def test_dry_run_with_a_preamble_writes_nothing(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    log = "Undated note.\n\n## [2026-01-05] save | one\n"
+    (vault / "log.md").write_text(log, encoding="utf-8")
+
+    result = _run(vault, "--dry-run")
+
+    assert result.returncode == 0, result.stderr
+    assert "would keep" in result.stdout
+    assert (vault / "log.md").read_text(encoding="utf-8") == log
+    assert not (vault / "Logs").exists()
+
+
+def test_a_second_run_leaves_the_preserved_text_alone(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "log.md").write_text(
+        "Undated note: moved backups to the NAS.\n\n## [2026-01-05] save | one\n",
+        encoding="utf-8",
+    )
+    assert _run(vault).returncode == 0
+    pointer = (vault / "log.md").read_text(encoding="utf-8")
+    day = (vault / "Logs" / "2026-01-05.md").read_text(encoding="utf-8")
+
+    result = _run(vault)
+
+    assert result.returncode == 1
+    assert "nothing to migrate" in result.stderr
+    assert (vault / "log.md").read_text(encoding="utf-8") == pointer
+    assert (vault / "Logs" / "2026-01-05.md").read_text(encoding="utf-8") == day
+
+
+def test_a_rerun_after_new_entries_does_not_nest_the_pointer(tmp_path: Path) -> None:
+    """SKILL.md still tells agents to append dated entries to log.md, below the pointer."""
+    for preamble in ("Undated note: moved backups to the NAS.\n\n", ""):
+        vault = _vault(tmp_path / str(len(preamble)))
+        (vault / "log.md").write_text(preamble + "## [2026-01-05] save | one\n", encoding="utf-8")
+        assert _run(vault).returncode == 0
+        pointer = (vault / "log.md").read_text(encoding="utf-8")
+        (vault / "log.md").write_text(pointer + "\n## [2026-02-01] save | two\n", encoding="utf-8")
+
+        result = _run(vault)
+
+        assert result.returncode == 0, result.stderr
+        assert (vault / "log.md").read_text(encoding="utf-8") == pointer
+        assert _entries(vault, "2026-02-01") == "## [2026-02-01] save | two\n"

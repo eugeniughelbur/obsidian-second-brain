@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **`scripts/migrate_log.py` keeps text above the first dated header (#468).** The split only read from each `## [YYYY-MM-DD]` header onward, so anything above the first one was in neither `Logs/` nor the new pointer, and the run still exited 0. Old `/obsidian-init` started every `log.md` with a header explaining the format, so most legacy logs had some. That text now goes at the end of the pointer under `## Preserved from the old log.md`, and the run prints a line saying so. Frontmatter and a lone `# ` title are still dropped, since the pointer has its own. Frontmatter counts only on line 1. A re-run on a pointer that agents have since appended dated entries to carries only the preserved section again, not a second copy of the pointer. Seven new tests in `tests/test_migrate_log.py`.
+
 ## [0.22.0] - 2026-12-11 - The Undo
 
 ### Added
