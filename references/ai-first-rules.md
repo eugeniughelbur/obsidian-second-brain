@@ -463,7 +463,7 @@ ai-first: true
 ```
 
 ### `type: agenda-snapshot`
-Written by `/obsidian-agenda`. A re-derivable point-in-time view of the calendar - Google Calendar is the source of truth, not this note. `fetched-at` is the recency anchor.
+Written by `/obsidian-calendar agenda`. A re-derivable point-in-time view of the calendar - Google Calendar is the source of truth, not this note. `fetched-at` is the recency anchor.
 ```yaml
 date: YYYY-MM-DD              # date the snapshot was generated
 type: agenda-snapshot
@@ -479,7 +479,7 @@ ai-first: true
 ```
 
 ### `type: meeting`
-Written by `/obsidian-meeting` from a calendar event. Notes / Decisions / Action items sections start empty - never fabricate them (see the anti-fabrication hard rule).
+Written by `/obsidian-calendar meeting` from a calendar event. Notes / Decisions / Action items sections start empty - never fabricate them (see the anti-fabrication hard rule).
 ```yaml
 date: YYYY-MM-DD
 type: meeting
