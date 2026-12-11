@@ -137,6 +137,35 @@ def test_content_without_frontmatter_is_written_as_before(vault):
     )
 
 
+@pytest.mark.parametrize(
+    "opening, kept",
+    [
+        # The review's input: a horizontal rule around prose.
+        ("---\n\nThe team picked option B over A.\n\n---", "The team picked option B over A."),
+        # Bullets and indented lines are YAML-shaped, but frontmatter is a
+        # mapping, so its first line has to be a key.
+        ("---\n- Option B ships this week\n- Option A needs a migration\n---", "- Option B ships this week"),
+        ("---\n    pip install foo\n---", "    pip install foo"),
+    ],
+    ids=["prose", "bullets", "indented"],
+)
+def test_a_leading_horizontal_rule_stays_in_the_body(vault, opening, kept):
+    root, ops = vault
+    content = opening + "\n\n## Detail\n\nMore text."
+    result = ops.save_note(
+        "Rule edge", content, note_type="decision", path="Knowledge/Rule edge.md", summary="Picked B."
+    )
+    text = (root / result["saved"]).read_text(encoding="utf-8")
+    today = datetime.now().strftime("%Y-%m-%d")
+    head = (
+        f"---\ntype: decision\ndate: {today}\ntags:\n  - decision\nai-first: true\nsource: mcp\n---\n\n"
+        "## For future agent\nPicked B.\n\n"
+    )
+    assert text.startswith(head), text
+    assert text[len(head):].startswith(opening + "\n"), text
+    assert kept in text[len(head):], text
+
+
 # What the old save_note wrote for the reproduction with a summary: its own
 # block, its preamble, then the caller's whole note. Line 14 opens block two.
 DOUBLED = (

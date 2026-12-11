@@ -1169,6 +1169,12 @@ def _leading_frontmatter(content: str):
     own block in front of it, so the note had two blocks; only the first is
     parsed as frontmatter, which lost the caller's fields. The block is found
     the way validate_note finds it, so both agree on what counts as one.
+
+    Content can also open with a horizontal rule. So a block is merged only
+    when every non-blank line in it is YAML-shaped and the first is a key:
+    frontmatter is a mapping, so a rule around prose, bullets or an indented
+    line stays in the body. A rule around one `Key: value` line still merges;
+    without a YAML parser the two cannot be told apart.
     """
     if content.split("\n", 1)[0].rstrip() != "---":
         return None, content
@@ -1180,6 +1186,10 @@ def _leading_frontmatter(content: str):
         lines.pop(0)
     while lines and not lines[-1].strip():
         lines.pop()
+    inner = [x for x in lines if x.strip()]
+    if not (inner and _FM_KEY_START_RE.match(inner[0])
+            and all(_YAML_LINE_RE.match(x) for x in inner)):
+        return None, content
     return lines, rest.strip()
 
 
