@@ -62,3 +62,28 @@ def test_every_entity_kind_has_a_schema():
                 if f"### `type: {k}`" not in rules:
                     missing.append(f"{md.name}: entity kind `{k}` has no schema in ai-first-rules.md")
     assert missing == [], "\n".join(missing)
+
+
+def test_every_bootstrap_template_type_has_a_schema():
+    """Templates written by scripts/bootstrap_vault.py (e.g. `type: literature` in
+    the researcher preset, `type: architecture` in builder) must also appear in
+    references/ai-first-rules.md so agents reading the spec do not invent ad-hoc
+    replacements like `type: reference`."""
+    rules = (REPO_ROOT / "references" / "ai-first-rules.md").read_text(encoding="utf-8")
+    bootstrap = (REPO_ROOT / "scripts" / "bootstrap_vault.py").read_text(encoding="utf-8")
+    template_types = set(re.findall(r"^type:\s*([a-z][a-z0-9-]*)\s*$", bootstrap, re.M))
+    assert template_types, "no `type:` lines found in scripts/bootstrap_vault.py"
+    missing = [
+        f"scripts/bootstrap_vault.py: `type: {t}` has no schema in ai-first-rules.md"
+        for t in sorted(template_types)
+        if f"type: {t}" not in rules
+    ]
+    assert missing == [], "\n".join(missing)
+
+
+def test_concept_schema_is_documented():
+    """`/obsidian-ingest` Step 6 (Concepts agent) and `references/vault-schema.md`
+    define `type: concept` notes, so `references/ai-first-rules.md` must carry
+    `### type: concept` explicitly."""
+    rules = (REPO_ROOT / "references" / "ai-first-rules.md").read_text(encoding="utf-8")
+    assert "### `type: concept`" in rules
