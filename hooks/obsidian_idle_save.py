@@ -303,7 +303,10 @@ def _spawn_detached(args: list[str]) -> None:
     kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                     "stderr": subprocess.DEVNULL, "close_fds": True}
     if os.name == "nt":
-        kwargs["creationflags"] = (getattr(subprocess, "DETACHED_PROCESS", 0x8)
+        # CREATE_NO_WINDOW, not DETACHED_PROCESS: a detached process has no console,
+        # so the claude.exe it starts would open a visible one. This one inherits
+        # a hidden console instead.
+        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
                                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200))
     else:
         # Its own session: the timer outlives the hook, and Claude Code closing

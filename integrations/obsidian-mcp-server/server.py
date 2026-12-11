@@ -106,6 +106,13 @@ def obsidian_save_note(
     content already begins with a legacy or generic future-agent heading, the
     server normalizes it and never duplicates it.
 
+    If content begins with its own YAML frontmatter block (`---` lines), the
+    server merges it into the note's one block rather than writing a second:
+    every key in it is kept as written, and only missing `type`, `date`,
+    `tags`, `ai-first` and `source` are filled in from the arguments, so a
+    `type:` or `tags:` in the block wins over `type` and `tags`. Use this to
+    set fields the arguments do not cover, such as `status` or `sources`.
+
     The result reports the write and its bookkeeping separately: `saved`,
     `validation` (ok, issues), `index` (what happened in index.md), `log` (the
     operation-log file written), and `post_write` when OBSIDIAN_POST_WRITE_CMD
