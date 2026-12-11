@@ -5,6 +5,7 @@ triggers_en: ["what should I work on next", "idea discovery", "surface next dire
 triggers_de: ["woran sollte ich als Nächstes arbeiten", "Ideen finden", "zeige mir mögliche nächste Schritte", "was lohnt sich weiterzuverfolgen"]
 triggers_es: ["descubre ideas para seguir", "qué rumbos tomar", "qué vale la pena perseguir", "en qué me enfoco ahora", "dame ideas para seguir"]
 triggers_pt: ["em que devo trabalhar agora", "descoberta de ideias", "mostre próximos caminhos", "o que vale a pena perseguir"]
+triggers_ru: ["чем мне заняться дальше", "что делать дальше", "какие идеи стоит развивать", "найди мне следующее направление"]
 triggers_zh: ["我接下来该做什么", "帮我找下一个方向", "有哪些想法值得继续", "从笔记里发现新方向"]
 ---
 

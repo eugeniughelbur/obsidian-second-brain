@@ -5,6 +5,7 @@ triggers_en: ["find patterns", "what is emerging", "surface themes", "unnamed pa
 triggers_de: ["Muster finden", "was zeichnet sich ab", "Themen sichtbar machen", "unbenannte Muster"]
 triggers_es: ["busca patrones", "qué está emergiendo", "patrones que no he nombrado", "qué patrones ves aquí", "qué se repite en mis notas"]
 triggers_pt: ["encontre padrões", "o que está emergindo", "mostre temas", "padrões sem nome"]
+triggers_ru: ["какие закономерности в моих заметках", "что вырисовывается в заметках", "какие темы повторяются", "чего я не замечаю в своих заметках"]
 triggers_zh: ["从最近的笔记里找规律", "最近有什么趋势正在浮现", "找出我还没说清的模式", "看看反复出现的主题"]
 ---
 

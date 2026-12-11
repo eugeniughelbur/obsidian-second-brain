@@ -5,6 +5,7 @@ triggers_en: ["show board", "kanban", "what is on my board", "update board"]
 triggers_de: ["zeige mein Board", "Kanban", "was ist auf meinem Board", "Board aktualisieren"]
 triggers_es: ["muestra el tablero", "kanban", "qué hay en mi tablero", "actualiza el tablero", "cómo va mi tablero"]
 triggers_pt: ["mostre o board", "kanban", "o que está no meu board", "atualize o board"]
+triggers_ru: ["покажи доску", "открой канбан", "что у меня на доске", "обнови доску"]
 triggers_zh: ["打开我的看板", "看看看板上有什么", "更新看板", "查看任务看板"]
 ---
 

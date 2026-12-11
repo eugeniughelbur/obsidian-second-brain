@@ -5,6 +5,7 @@ triggers_en: ["synthesize", "auto-synthesis", "make synthesis notes", "find unna
 triggers_de: ["synthetisieren", "automatische Synthese", "Synthesenotizen erstellen", "unbenannte Muster finden"]
 triggers_es: ["sintetiza", "síntesis automática", "crea notas de síntesis", "busca patrones nuevos", "saca conclusiones de mis notas"]
 triggers_pt: ["sintetize", "auto-síntese", "crie notas de síntese", "encontre padrões sem nome"]
+triggers_ru: ["сделай обобщающие заметки", "запиши выводы которые я не сформулировал", "напиши синтез по хранилищу", "собери обобщения из заметок"]
 triggers_zh: ["自动综合我的知识库", "生成综合笔记", "把未命名的模式写成总结", "扫描知识库并形成综合结论"]
 ---
 

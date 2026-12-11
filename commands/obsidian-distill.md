@@ -5,6 +5,7 @@ triggers_en: ["distill this", "condense this note", "summarize with sources", "d
 triggers_de: ["das verdichten", "diese Notiz kürzen", "mit Quellen zusammenfassen", "diese Quelle auswerten", "mit Herkunftsnachweisen zusammenfassen"]
 triggers_es: ["destila esto", "condensa esta nota", "resúmelo con fuentes", "destila esta fuente", "resume esto sin perder el contexto", "sácame lo importante de esto con las fuentes"]
 triggers_pt: ["destile isto", "condense esta nota", "resuma com fontes", "destile esta fonte", "reduza isto com proveniência"]
+triggers_ru: ["выжми суть", "сократи эту заметку", "сожми с указанием источников", "выдели главные тезисы", "перескажи кратко со ссылками на источник"]
 triggers_zh: ["提炼这篇笔记", "把这个内容压缩成关键结论", "总结这份材料并标明出处", "精简内容但保留来源", "从这个来源提炼要点"]
 ---
 

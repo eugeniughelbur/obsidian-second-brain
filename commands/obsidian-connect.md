@@ -5,6 +5,7 @@ triggers_en: ["connect domains", "cross-pollinate", "bridge ideas", "find an une
 triggers_de: ["Themen verbinden", "Ideen kreuzen", "eine Brücke zwischen Ideen schlagen", "eine unerwartete Verbindung finden"]
 triggers_es: ["conecta estos dos temas", "cruza ideas de distintos mundos", "busca una conexión inesperada", "conecta esto con algo que no tenga que ver"]
 triggers_pt: ["conecte domínios", "cruze ideias", "crie pontes entre ideias", "encontre uma ligação inesperada"]
+triggers_ru: ["свяжи две темы", "найди неожиданную связь", "соедини две идеи", "что общего между этими областями"]
 triggers_zh: ["把这两个领域联系起来", "帮我找跨领域连接", "看看这些想法有什么意外联系", "用我的笔记做跨界联想"]
 ---
 

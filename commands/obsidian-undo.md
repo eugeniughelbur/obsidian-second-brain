@@ -5,6 +5,7 @@ triggers_en: ["undo that", "undo the last run", "roll back the vault", "restore 
 triggers_de: ["das rückgängig machen", "den letzten Lauf rückgängig machen", "Vault zurücksetzen", "Vault wiederherstellen"]
 triggers_es: ["deshaz eso", "deshaz la última ejecución", "revierte el vault", "restaura el vault"]
 triggers_pt: ["desfaça isso", "desfaça a última execução", "reverta o vault", "restaure o vault"]
+triggers_ru: ["отмени последнее изменение заметок", "отмени последний запуск", "откати хранилище", "восстанови хранилище", "отмени сохранение"]
 triggers_zh: ["撤销刚才的操作", "撤销上一次运行", "回滚知识库", "恢复知识库"]
 ---
 

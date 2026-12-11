@@ -5,6 +5,7 @@ triggers_en: ["research this", "look up", "find information about", "perplexity 
 triggers_de: ["recherchiere das", "schlag das nach", "finde Informationen über", "Perplexity-Recherche"]
 triggers_es: ["investiga esto", "búscalo", "busca información sobre", "investigación con perplexity"]
 triggers_pt: ["pesquise isto", "procure", "encontre informações sobre", "pesquisa perplexity"]
+triggers_ru: ["исследуй это", "поищи информацию о", "найди информацию про", "погугли про"]
 triggers_zh: ["研究一下这个问题", "帮我查资料", "搜索关于这个主题的信息", "做一份带引用的网络研究"]
 ---
 

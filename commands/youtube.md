@@ -5,6 +5,7 @@ triggers_en: ["summarize youtube", "youtube transcript", "extract video", "youtu
 triggers_de: ["YouTube zusammenfassen", "YouTube-Transkript", "Video auswerten", "YouTube in den Vault", "dieses Video ansehen", "was ist in diesem Video auf dem Bildschirm"]
 triggers_es: ["resume este vídeo de youtube", "transcripción de youtube", "extrae este vídeo", "youtube al vault", "mira este vídeo", "qué se ve en este vídeo"]
 triggers_pt: ["resuma este vídeo do youtube", "transcrição do youtube", "extraia este vídeo", "youtube para o vault", "assista a este vídeo", "o que aparece neste vídeo"]
+triggers_ru: ["перескажи это видео", "расшифровка видео с ютуба", "вытащи субтитры", "положи это видео в заметки", "посмотри это видео", "что на экране в этом видео"]
 triggers_zh: ["总结这个 YouTube 视频", "提取视频字幕", "把这个视频整理进知识库", "这个视频讲了什么", "看看视频画面里有什么"]
 ---
 

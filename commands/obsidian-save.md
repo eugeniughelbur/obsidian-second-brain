@@ -6,6 +6,7 @@ triggers_en: ["save this", "save the conversation", "save to vault", "obsidian s
 triggers_de: ["speichere das", "speichere die Unterhaltung", "in meinem Vault speichern", "Obsidian speichern"]
 triggers_es: ["guarda esto", "guarda la conversación", "guarda al vault", "guarda todo esto"]
 triggers_pt: ["salve isto", "salve a conversa", "salve no vault", "obsidian save"]
+triggers_ru: ["сохрани это", "сохрани разговор", "сохрани в хранилище", "сохрани в обсидиан"]
 triggers_zh: ["保存这段对话", "把值得保留的内容存进知识库", "把刚才聊的整理进笔记", "保存到我的知识库"]
 ---
 

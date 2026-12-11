@@ -5,6 +5,7 @@ triggers_en: ["promote idea", "graduate this to project", "make a project from t
 triggers_de: ["Idee weiterentwickeln", "das zu einem Projekt machen", "aus dieser Idee ein Projekt machen", "Idee zum Projekt ausbauen"]
 triggers_es: ["promociona esta idea", "convierte esto en proyecto", "haz un proyecto de esto", "eleva esta idea"]
 triggers_pt: ["promova esta ideia", "transforme isto em projeto", "crie um projeto a partir disto", "eleve esta ideia"]
+triggers_ru: ["преврати идею в проект", "сделай из этого проект", "идея созрела для проекта", "оформи идею как проект"]
 triggers_zh: ["把这个想法变成项目", "将这条灵感升级为项目", "为这个想法建立完整项目", "把它拆成项目和任务"]
 ---
 

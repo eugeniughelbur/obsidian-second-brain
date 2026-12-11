@@ -108,6 +108,7 @@ LANGS = [
     ("de", "Deutsch"),
     ("es", "Espanol"),
     ("pt", "Portugues"),
+    ("ru", "Русский"),
     ("zh", "简体中文"),
 ]
 
@@ -234,7 +235,7 @@ def render_index(cmds: list[dict]) -> str:
         f'<p class="lede">Your AI agent starts every session knowing nothing about '
         f"you. These {len(cmds)} commands give Claude, Grok Bot, and other agents long-term memory across "
         "sessions, kept as plain markdown in your Obsidian vault. Every one works "
-        "by plain language, in English, German, Spanish, Portuguese or Simplified Chinese.</p>",
+        "by plain language, in English, German, Spanish, Portuguese, Russian or Simplified Chinese.</p>",
         '<input type="search" id="q" placeholder="Filter commands..." '
         'aria-label="Filter commands">',
     ]

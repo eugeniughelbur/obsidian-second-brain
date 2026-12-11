@@ -5,6 +5,7 @@ triggers_en: ["load context", "what is going on", "where am I", "load my world"]
 triggers_de: ["Kontext laden", "was ist gerade los", "wo stehe ich", "meine Welt laden"]
 triggers_es: ["carga el contexto", "qué está pasando", "dónde estoy", "ponme al tanto de todo", "dame el resumen de mi vida"]
 triggers_pt: ["carregue contexto", "o que está acontecendo", "onde estou", "carregue meu mundo"]
+triggers_ru: ["загрузи контекст", "введи меня в курс дела", "напомни мой контекст", "напомни кто я и чем занят"]
 triggers_zh: ["加载我的完整背景", "告诉我现在的整体状况", "读取我的身份和当前重点", "先了解一下我的情况"]
 ---
 

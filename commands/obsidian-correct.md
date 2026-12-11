@@ -5,6 +5,7 @@ triggers_en: ["log this wrong answer", "you got that fact wrong", "correct the v
 triggers_de: ["diese falsche Antwort festhalten", "das hast du falsch, merk dir die richtige Antwort", "korrigiere das im Vault", "ins Korrekturprotokoll aufnehmen"]
 triggers_es: ["registra esta respuesta incorrecta", "te equivocaste en ese dato", "corrige esto en el vault", "añádelo al registro de correcciones"]
 triggers_pt: ["registre esta resposta errada", "você errou esse dado", "corrija isso no vault", "adicione ao registro de correções"]
+triggers_ru: ["запиши неверный ответ", "ты ошибся в факте", "исправь ошибку в заметке", "добавь в журнал исправлений", "проверь старые исправления"]
 triggers_zh: ["记录这个错误回答", "你说错了，记住正确答案", "在知识库里改正这个", "加到纠错记录里"]
 ---
 
