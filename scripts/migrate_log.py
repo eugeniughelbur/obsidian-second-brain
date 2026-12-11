@@ -19,6 +19,13 @@ carried over. If any date was skipped because its target already existed, that
 section still lives only in log.md, so overwriting it would destroy the sole
 copy. In that case the original is left untouched and the run exits non-zero.
 
+Text above the first dated header belongs to no day. Old `/obsidian-init` told
+agents to start log.md with a header explaining the format, so most legacy logs
+have some. Frontmatter and a lone `# ...` title are replaced by the pointer's
+own; anything else is kept at the end of the pointer under
+`## Preserved from the old log.md`. Re-run on an earlier pointer that has new
+dated entries below it, only that preserved section is carried again.
+
 Usage:
     python scripts/migrate_log.py --vault /path/to/vault [--dry-run]
 """
@@ -128,6 +135,36 @@ def split_log(text: str) -> dict[str, str]:
     return {date: "\n\n".join(parts) for date, parts in sections.items()}
 
 
+PRESERVED_HEADING = "## Preserved from the old log.md"
+PRESERVED_BLOCK = (
+    f"{PRESERVED_HEADING}\n\n"
+    "> Kept verbatim from log.md before the split. The instructions above replace any it gives.\n\n"
+)
+# A pointer from an earlier run, matched for any date. Agents still told to append
+# to log.md can add dated entries below it, and a re-run must not nest it.
+PREVIOUS_POINTER = re.compile(
+    re.escape(ROOT_POINTER).replace(re.escape("{today}"), r"\d{4}-\d{2}-\d{2}")
+)
+
+
+def preamble_leftover(text: str) -> str:
+    """Return user text above the first dated header, minus frontmatter and a lone `# ` title."""
+    first = DATE_HEADER.search(text)
+    pre = text[: first.start()] if first else ""
+    previous = PREVIOUS_POINTER.match(pre)
+    if previous:
+        rest = pre[previous.end():].lstrip("\n")
+        return rest.removeprefix(PRESERVED_BLOCK).rstrip()
+    # Frontmatter only counts on line 1, as in Obsidian.
+    pre = re.sub(r"\A---\n(?:.*?\n)?---[ \t]*(?:\n|\Z)", "", pre, count=1, flags=re.DOTALL)
+    # Drop blank lines at either end but keep the first line's indentation.
+    pre = re.sub(r"\A(?:[ \t]*\n)+", "", pre).rstrip()
+    title, _, rest = pre.partition("\n")
+    if re.match(r"#\s", title):
+        pre = re.sub(r"\A(?:[ \t]*\n)+", "", rest)
+    return pre
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     # --path is the convention across every other script; accept both so a
@@ -190,6 +227,11 @@ def main() -> int:
         return 1
 
     pointer = ROOT_POINTER.format(today=today)
+    leftover = preamble_leftover(text)
+    if leftover:
+        pointer += f"\n{PRESERVED_BLOCK}{leftover}\n"
+        verb = "would keep" if args.dry_run else "kept"
+        print(f"  {verb} text above the first dated header under '{PRESERVED_HEADING}'")
     if args.dry_run:
         print(f"  would replace log.md with pointer ({len(pointer)} chars)")
     else:
