@@ -14,7 +14,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-export $ARGUMENTS`:
 The optional argument is the format: `json` (default), `markdown`, or `okf`.
 
 1. Read `_CLAUDE.md` first if it exists in the vault root
-2. Read `index.md` for the full vault catalog
+2. Read `index.md` for the full vault catalog (when it is over about 20 KB, search first and read only the sections this step needs)
 
 3. Build a structured export by scanning the vault:
 

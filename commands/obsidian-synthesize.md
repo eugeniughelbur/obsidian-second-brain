@@ -14,7 +14,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-synthesize`:
 This command can run manually or as a scheduled agent. It thinks for you.
 
 1. Read `_CLAUDE.md` first if it exists in the vault root
-2. Read `index.md` to understand all existing pages
+2. Read `index.md` to understand all existing pages (when it is over about 20 KB, search first and read only the sections this step needs)
 3. Read recent operation log: if `Logs/` exists, read the last 2-3 `Logs/YYYY-MM-DD.md` files; otherwise read `log.md` (last 20 entries)
 
 3b. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-synthesize`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.

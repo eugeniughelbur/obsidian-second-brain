@@ -9,7 +9,7 @@ Optimized for vaults where Claude does most or all of the writing. The primary r
 ```
 Your Vault/
 ├── _CLAUDE.md                  ← Claude's operating manual
-├── index.md                    ← Catalog of all pages (Claude reads this FIRST)
+├── index.md                    ← Catalog of all pages (Claude reads this FIRST while it is small)
 ├── log.md                      ← Chronological log of every vault operation
 ├── SOUL.md                     ← Identity, values, communication style
 ├── CRITICAL_FACTS.md           ← ~120 tokens, always loaded: timezone, manager, location, company
@@ -38,7 +38,7 @@ Your Vault/
 ### Key principles:
 - **raw/ is immutable** - original sources go here. Claude reads them but never modifies them. If a wiki page gets corrupted, re-derive from raw.
 - **wiki/ is Claude's workspace** - Claude is the sole writer. Every entity, concept, and project lives here.
-- **index.md is the front door** - Claude reads this first to navigate. Cheaper and faster than searching.
+- **index.md is the front door** - while it is small (under about 20 KB), Claude reads this first to navigate. Cheaper and faster than searching. Once it is larger, search first and read only the section needed.
 - **Flat folders over nested** - `wiki/entities/` is a flat list. Harder for humans to browse, perfect for Claude to grep and index.
 
 ---
