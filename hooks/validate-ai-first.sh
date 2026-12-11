@@ -213,8 +213,10 @@ if [[ -z "$FILE" ]]; then
     PATCH_MSGS=()
     while IFS= read -r rel; do
       [[ -z "$rel" ]] && continue
+      # Absolute: POSIX (/...) or a Windows drive path (C:\... or C:/...),
+      # which Codex on Windows writes into patches as is.
       case "$rel" in
-        /*) abs="$rel" ;;
+        /* | [A-Za-z]:[\\/]*) abs="$rel" ;;
         *) abs="${PATCH_CWD%/}/$rel" ;;
       esac
       out=$(jq -n --arg tool "$PATCH_TOOL" --arg path "$abs" \

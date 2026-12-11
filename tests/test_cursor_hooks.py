@@ -154,9 +154,12 @@ def test_under_cursor_the_reminder_names_its_own_folder(vault, tmp_path):
 
 
 def test_outside_cursor_the_plugin_root_still_wins(vault, tmp_path):
+    # A real folder, not "/opt/osb": Git Bash on Windows rewrites a POSIX-looking
+    # environment value into C:/Program Files/Git/... before Python reads it.
+    root = str(tmp_path / "osb")
     out = run(NUDGE, shell_payload("printf x > Ideas/A.md", vault),
-              base_env(tmp_path, vault, CLAUDE_PLUGIN_ROOT="/opt/osb"))
-    assert '--directory "/opt/osb"' in context(out)
+              base_env(tmp_path, vault, CLAUDE_PLUGIN_ROOT=root))
+    assert f'--directory "{root}"' in context(out)
 
 
 # -- scripts/setup_cursor_hooks.py ---------------------------------------------
