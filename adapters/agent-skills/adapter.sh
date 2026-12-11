@@ -156,6 +156,7 @@ _ask_emit_core() {
     cp -R "$src/scripts/." "$dst/scripts/"
     copy_vault_ops "$src" "$dst"      # see adapters/lib.sh (#332)
     copy_validate_hook "$src" "$dst"  # see adapters/lib.sh (#421)
+    copy_codex_hooks "$src" "$dst"    # see adapters/lib.sh
   fi
   [[ -f "$src/pyproject.toml" ]] && cp "$src/pyproject.toml" "$dst/pyproject.toml"
 
@@ -298,6 +299,32 @@ and the scheduled maintenance agents remain Claude Code / Hermes extras. The
 skills are made self-sufficient (vault-root resolution + the embedded write
 spec) to compensate. For the optional always-on vault-routing rule, see
 \`global-rule-snippet.md\`.
+
+**Codex hooks.** Codex runs the same two write-time hooks Claude Code does,
+once they are registered in \`~/.codex/hooks.json\`. After installing the
+skills, run once:
+
+\`\`\`bash
+python3 ~/.agents/skills/obsidian-core/scripts/setup_codex_hooks.py
+\`\`\`
+
+It adds the AI-first validator after \`apply_patch\` and the vault-first
+reminder before shell commands, both warn-only, and touches no other hook.
+Then run \`/hooks\` in Codex and trust the two new hooks: Codex skips a hook
+until it is trusted.
+
+**Cursor hooks.** With the Claude Code plugin installed, Cursor already runs
+both hooks from it (Settings -> Agents -> Third-Party Imports, on by default).
+Without the plugin, run once:
+
+\`\`\`bash
+python3 ~/.agents/skills/obsidian-core/scripts/setup_cursor_hooks.py
+\`\`\`
+
+It adds the validator after \`Write\` and the reminder before \`Shell\`,
+both warn-only, in \`~/.cursor/hooks.json\`, and touches no other hook. It
+writes nothing when the Claude Code plugin is installed, as Cursor would then
+run both and show every warning twice.
 EOF
 }
 

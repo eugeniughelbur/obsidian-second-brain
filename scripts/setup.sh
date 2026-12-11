@@ -234,7 +234,7 @@ else
       }]
     }]
   ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
-  green "   PreToolUse nudge wired (vault-first search reminder; off: OSB_VAULT_NUDGE=0)"
+  green "   PreToolUse nudge wired (vault-first search and shell-write reminders; off: OSB_VAULT_NUDGE=0)"
 fi
 
 # ── register slash commands ──────────────────────────────────────────────────

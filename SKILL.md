@@ -1373,10 +1373,14 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 Plain grep, rg, find and Glob over the vault also match stale copies under `_export/`, `.trash/` and backup folders, and an agent may quote those as fact. OSB search skips them. This hook adds one short reminder to the agent's context when a `Grep`, `Glob` or `Bash` call searches the vault broadly. The reminder points to `obsidian_search` / `obsidian_read_note`, or to `scripts/vault_search.py`.
 
+The same hook also watches for notes written through the shell. The write-time validator runs only after `Write`, `Edit` and the other file tools, so a note written by a `Bash` heredoc, `>`, `>>`, `tee`, `cp`, `mv`, `touch` or `sed -i` is never checked. When a `Bash` call writes a markdown note the validator would check, the hook adds a second reminder: write notes with `Write` or `Edit`, or run `scripts/check_notes.py` on the note. Paths the validator skips (`raw/`, `Logs/`, boards, `templates/`, `_export/`, `index.md`, `_CLAUDE.md` and the other root files) stay silent, so the `/obsidian-ingest` raw capture and its `.tmp` rename never trigger it, and neither do the bundled `uv run` scripts.
+
 - It never blocks a call and always exits 0. Any error ends in silence.
-- It speaks at most 3 times per session. A search pinned to one note file stays silent, and so does every `Read`.
-- It is on by default when a vault is configured. Turn it off with `OSB_VAULT_NUDGE=0`, in the environment or the toolkit config file.
-- Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`. Claude Code only for now.
+- Each reminder speaks at most 3 times per session. A search pinned to one note file stays silent, and so does every `Read`.
+- It is on by default when a vault is configured. Turn both reminders off with `OSB_VAULT_NUDGE=0`, or only the write reminder with `OSB_VAULT_WRITE_NUDGE=0`, in the environment or the toolkit config file.
+- Plugin installs register it from `hooks/hooks.json`. For skill installs, `install.sh` and `scripts/setup.sh` add it to `~/.claude/settings.json`.
+- Codex: `scripts/setup_codex_hooks.py` registers this reminder before `Bash` and the write-time validator after `apply_patch` in `~/.codex/hooks.json`; then trust both with `/hooks` in Codex. In Codex the write reminder points to `apply_patch`.
+- Cursor: with the Claude Code plugin installed, Cursor runs this reminder and the write-time validator from the plugin's `hooks/hooks.json` (Settings -> Agents -> Third-Party Imports, on by default), with `Bash` mapped to `Shell`. Without the plugin, `scripts/setup_cursor_hooks.py` registers both in `~/.cursor/hooks.json`; it writes nothing when the plugin is installed. Cursor sends an empty `cwd`, so the reminder reads the first workspace root instead.
 
 ## Write-Time AI-First Validator (PostToolUse Hook)
 
