@@ -176,7 +176,9 @@ ai-first: true
 These four are exactly what the AI-first validator checks (`hooks/validate-ai-first.sh`): `date`, `type`, `tags`, `ai-first: true`. Whether it runs on its own depends on the host:
 
 - Claude Code with the skill's hooks installed: the validator runs after every write and warns on a note missing any of them.
-- Every other host (Codex, Antigravity, OpenCode, Gemini CLI, Hermes, Pi, Grok Bot, cron agents, scripts): nothing runs on write. After writing notes, run the same check yourself and fix what it reports: `python3 <skill>/scripts/check_notes.py --path <vault> <note> ...` (or `--changed` for every note git sees as modified). It exits 1 while any note still fails.
+- Codex after `scripts/setup_codex_hooks.py` has added the hooks and you have trusted them with `/hooks`: the validator runs after every `apply_patch` the same way.
+- Cursor with Settings -> Agents -> Third-Party Imports on (the default), which runs the Claude Code plugin's hooks, or after `scripts/setup_cursor_hooks.py` on an install without that plugin: the validator runs after every `Write` the same way.
+- Every other host (Codex or Cursor without the hooks above, Antigravity, OpenCode, Gemini CLI, Hermes, Pi, Grok Bot, cron agents, scripts): nothing runs on write. After writing notes, run the same check yourself and fix what it reports: `python3 <skill>/scripts/check_notes.py --path <vault> <note> ...` (or `--changed` for every note git sees as modified). It exits 1 while any note still fails.
 
 Note types: `daily` | `project` | `task` | `person` | `devlog` | `log` | `deal` | `goal` | `mention` | `content`
 
