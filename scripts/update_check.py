@@ -125,9 +125,13 @@ def spawn_refresh() -> None:
 
 
 def update_command(root: Path) -> str:
-    plugins = Path.home() / ".claude" / "plugins"
+    plugin_dirs = [Path.home() / ".claude" / "plugins"]
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    if config_dir:
+        plugin_dirs.append(Path(config_dir).expanduser() / "plugins")
     try:
-        under_plugins = plugins in root.resolve().parents
+        parents = root.resolve().parents
+        under_plugins = any(d.resolve() in parents for d in plugin_dirs)
     except OSError:
         under_plugins = False
     if os.environ.get("CLAUDE_PLUGIN_ROOT") or under_plugins:

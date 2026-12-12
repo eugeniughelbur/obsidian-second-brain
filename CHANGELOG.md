@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **`/obsidian-upgrade` and the update notice find a plugin install under `CLAUDE_CONFIG_DIR`.** Claude Code keeps plugins in `$CLAUDE_CONFIG_DIR/plugins` when that variable is set, but `scripts/upgrade_check.py` and `scripts/update_check.py` only looked under `~/.claude/plugins`. With a custom config dir and no `CLAUDE_PLUGIN_ROOT` in the environment, `upgrade_check.py` reported the install as `unknown` and `/obsidian-upgrade` stopped, and the update notice offered `bash update.sh` instead of `/plugin update obsidian-second-brain`. Both now check `$CLAUDE_CONFIG_DIR/plugins` as well.
+
 ## [0.22.0] - 2026-12-11 - The Undo
 
 ### Added
