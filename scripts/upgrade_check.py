@@ -68,9 +68,19 @@ def _is_under(path: Path, parent: Path) -> bool:
     return True
 
 
+def _plugin_dirs(home: Path, env: dict) -> list[Path]:
+    """Where Claude Code keeps plugins: ~/.claude/plugins, or under CLAUDE_CONFIG_DIR."""
+    dirs = [home / ".claude" / "plugins"]
+    config_dir = env.get("CLAUDE_CONFIG_DIR", "").strip()
+    if config_dir:
+        dirs.append(Path(config_dir).expanduser() / "plugins")
+    return dirs
+
+
 def detect_install_type(root: Path, vault: Path | None, home: Path, env: dict) -> str:
     """plugin, clone, copied_dist or unknown."""
-    if env.get("CLAUDE_PLUGIN_ROOT", "").strip() or _is_under(root, home / ".claude" / "plugins"):
+    if env.get("CLAUDE_PLUGIN_ROOT", "").strip() or any(
+            _is_under(root, d) for d in _plugin_dirs(home, env)):
         return "plugin"
     if (root / ".git").exists():
         return "clone"
