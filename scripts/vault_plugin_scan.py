@@ -18,10 +18,12 @@ precedence; nobody's settings are edited, disabled or unregistered.
 
 Two places register a SessionStart command hook:
 
-1. Settings files - `~/.claude/settings.json`, and a project's `.claude/settings.json`
+1. Settings files - the user's `settings.json` in Claude Code's config folder
+   (`$CLAUDE_CONFIG_DIR` when set, else `~/.claude`), and a project's `.claude/settings.json`
    and `.claude/settings.local.json`. Entries live under `hooks.SessionStart[].hooks[]`.
 2. Plugins - each installed plugin's own `hooks/hooks.json`, in the same shape.
-   `~/.claude/plugins/installed_plugins.json` maps a plugin name to its `installPath`.
+   `plugins/installed_plugins.json` in the same config folder maps a plugin name to its
+   `installPath`.
    Only installs that load in this session count (#355): a `project` or `local`
    install applies to its `projectPath` and the folders under it, and a plugin set
    to false in `enabledPlugins` (user, then project, then local settings, the
@@ -34,7 +36,9 @@ or a plugin directory that moved yields no detections rather than a traceback.
 from __future__ import annotations
 
 import json
+import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 # A hook is ours when its command names the entry point, under any install mode
@@ -99,15 +103,26 @@ def _is_other_vault_tool(command: str) -> bool:
     return any(marker in lowered for marker in VAULT_MARKERS)
 
 
-def _settings_files(home: Path, project_dir: Path | None) -> list[Path]:
-    files = [home / ".claude" / "settings.json"]
+def _config_dir(home: Path, env: Mapping[str, str]) -> Path:
+    """Claude Code's config folder: `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+
+    Claude Code reads user settings and plugins from that one folder, so a session
+    started with `CLAUDE_CONFIG_DIR` loads nothing from `~/.claude`. Reading both would
+    report plugins this session never runs, and a wrong note is worse than none.
+    """
+    configured = env.get("CLAUDE_CONFIG_DIR", "").strip()
+    return Path(configured).expanduser() if configured else home / ".claude"
+
+
+def _settings_files(home: Path, project_dir: Path | None, env: Mapping[str, str]) -> list[Path]:
+    files = [_config_dir(home, env) / "settings.json"]
     if project_dir is not None:
         files.append(project_dir / ".claude" / "settings.json")
         files.append(project_dir / ".claude" / "settings.local.json")
     return files
 
 
-def _disabled_plugins(home: Path, project_dir: Path | None) -> set[str]:
+def _disabled_plugins(home: Path, project_dir: Path | None, env: Mapping[str, str]) -> set[str]:
     """Plugin names set to false in `enabledPlugins` for this session.
 
     Later settings files override earlier ones, as in Claude Code, so a project can
@@ -115,7 +130,7 @@ def _disabled_plugins(home: Path, project_dir: Path | None) -> set[str]:
     install with no entry is left enabled, which is how a user-scope install looks.
     """
     enabled: dict[str, object] = {}
-    for path in _settings_files(home, project_dir):
+    for path in _settings_files(home, project_dir, env):
         entries = _load_json(path).get("enabledPlugins")
         if isinstance(entries, dict):
             enabled.update(entries)
@@ -142,13 +157,15 @@ def _applies_here(install: dict, project_dir: Path | None) -> bool:
     return here == there or there in here.parents
 
 
-def _plugin_manifests(home: Path, project_dir: Path | None) -> list[tuple[str, Path]]:
+def _plugin_manifests(
+    home: Path, project_dir: Path | None, env: Mapping[str, str]
+) -> list[tuple[str, Path]]:
     """(plugin name, its hooks.json) for every plugin this session loads that ships one."""
-    registry = _load_json(home / ".claude" / "plugins" / "installed_plugins.json")
+    registry = _load_json(_config_dir(home, env) / "plugins" / "installed_plugins.json")
     plugins = registry.get("plugins")
     if not isinstance(plugins, dict):
         return []
-    disabled = _disabled_plugins(home, project_dir)
+    disabled = _disabled_plugins(home, project_dir, env)
     manifests: list[tuple[str, Path]] = []
     for name, installs in plugins.items():
         if not isinstance(installs, list) or str(name) in disabled:
@@ -165,13 +182,19 @@ def _plugin_manifests(home: Path, project_dir: Path | None) -> list[tuple[str, P
     return manifests
 
 
-def scan(home: Path | None = None, project_dir: Path | None = None) -> list[dict]:
+def scan(
+    home: Path | None = None,
+    project_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> list[dict]:
     """Other vault tooling holding a SessionStart hook, as {source, command} dicts.
 
-    `home` defaults to the user's home directory and `project_dir` to the working
-    directory, both injectable so the tests never read the developer's own install.
+    `home` defaults to the user's home directory, `project_dir` to the working
+    directory and `env` to the process environment (for `CLAUDE_CONFIG_DIR`), all
+    injectable so the tests never read the developer's own install.
     """
     home = Path.home() if home is None else home
+    env = os.environ if env is None else env
     if project_dir is None:
         try:
             project_dir = Path.cwd()
@@ -189,12 +212,12 @@ def scan(home: Path | None = None, project_dir: Path | None = None) -> list[dict
         seen.add(command)
         found.append({"source": source, "command": command})
 
-    for path in _settings_files(home, project_dir):
+    for path in _settings_files(home, project_dir, env):
         for command in _commands(_load_json(path)):
             if _is_other_vault_tool(command):
                 record(str(path), command)
 
-    for name, manifest in _plugin_manifests(home, project_dir):
+    for name, manifest in _plugin_manifests(home, project_dir, env):
         for command in _commands(_load_json(manifest)):
             if _is_other_vault_tool(command):
                 record(f"plugin: {name}", command)
