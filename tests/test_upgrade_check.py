@@ -45,6 +45,18 @@ def test_detects_plugin_by_env_and_by_path(tmp_path):
     assert report["update_path"] == "/plugin update obsidian-second-brain"
 
 
+def test_detects_plugin_under_claude_config_dir(tmp_path):
+    home = tmp_path / "home"
+    config = tmp_path / "claude-config"
+    cached = config / "plugins" / "cache" / "osb"
+    cached.mkdir(parents=True)
+    assert uc.detect_install_type(cached, None, home, {}) == "unknown"
+    env = {"CLAUDE_CONFIG_DIR": str(config)}
+    assert uc.detect_install_type(cached, None, home, env) == "plugin"
+    report = uc.install_report(cached, None, False, home, env)
+    assert report["update_path"] == "/plugin update obsidian-second-brain"
+
+
 def test_detects_clone_and_reports_commit(tmp_path):
     _, clone = make_origin_and_clone(tmp_path)
     report = uc.install_report(clone, None, False, tmp_path / "home", {})

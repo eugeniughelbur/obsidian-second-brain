@@ -50,12 +50,22 @@ def write_json(path: Path, data: dict) -> Path:
 
 
 def install_plugin(
-    home: Path, name: str, hooks: dict, scope: str = "user", project_path: Path | None = None
+    home: Path,
+    name: str,
+    hooks: dict,
+    scope: str = "user",
+    project_path: Path | None = None,
+    config_dir: Path | None = None,
 ) -> Path:
-    """Register a plugin in installed_plugins.json and give it a hooks manifest."""
-    install_path = home / ".claude" / "plugins" / "cache" / name / "1.0.0"
+    """Register a plugin in installed_plugins.json and give it a hooks manifest.
+
+    `config_dir` is Claude Code's config folder, `~/.claude` unless a test sets
+    `CLAUDE_CONFIG_DIR` somewhere else.
+    """
+    config_dir = home / ".claude" if config_dir is None else config_dir
+    install_path = config_dir / "plugins" / "cache" / name / "1.0.0"
     write_json(install_path / "hooks" / "hooks.json", hooks)
-    registry_path = home / ".claude" / "plugins" / "installed_plugins.json"
+    registry_path = config_dir / "plugins" / "installed_plugins.json"
     registry = json.loads(registry_path.read_text()) if registry_path.is_file() else {
         "version": 2, "plugins": {}
     }
@@ -65,6 +75,12 @@ def install_plugin(
     registry["plugins"][name] = [install]
     write_json(registry_path, registry)
     return install_path
+
+
+@pytest.fixture(autouse=True)
+def no_config_dir_override(monkeypatch):
+    """The runner's own CLAUDE_CONFIG_DIR would point the scan at a real install."""
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
 @pytest.fixture()
@@ -197,7 +213,7 @@ def test_a_project_scoped_plugin_is_skipped_without_a_project(home):
     Nothing then says the install applies, so it is not reported."""
     install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS, scope="project",
                    project_path=home / "somewhere")
-    assert vault_plugin_scan._plugin_manifests(home, None) == []
+    assert vault_plugin_scan._plugin_manifests(home, None, {}) == []
 
 
 @pytest.mark.parametrize("settings_file", ["settings.json", "settings.local.json"])
@@ -205,6 +221,54 @@ def test_a_plugin_disabled_for_this_project_is_not_reported(home, project, setti
     install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS)
     write_json(project / ".claude" / settings_file, {"enabledPlugins": {"claude-obsidian": False}})
     assert vault_plugin_scan.scan(home=home, project_dir=project) == []
+
+
+# ── CLAUDE_CONFIG_DIR ────────────────────────────────────────────────────────
+
+def test_a_plugin_under_claude_config_dir_is_found(tmp_path, home, project):
+    """Claude Code keeps plugins in $CLAUDE_CONFIG_DIR/plugins when the variable is set."""
+    config = tmp_path / "claude-config"
+    install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS, config_dir=config)
+    env = {"CLAUDE_CONFIG_DIR": str(config)}
+    detected = vault_plugin_scan.scan(home=home, project_dir=project, env=env)
+    assert [d["source"] for d in detected] == ["plugin: claude-obsidian"]
+
+
+def test_a_hook_in_claude_config_dir_settings_is_found(tmp_path, home, project):
+    config = tmp_path / "claude-config"
+    write_json(config / "settings.json", {
+        "hooks": {"SessionStart": [{"matcher": "", "hooks": [
+            {"type": "command", "command": "/opt/obsidian-tool/session.sh"}
+        ]}]}
+    })
+    env = {"CLAUDE_CONFIG_DIR": str(config)}
+    detected = vault_plugin_scan.scan(home=home, project_dir=project, env=env)
+    assert [d["source"] for d in detected] == [str(config / "settings.json")]
+
+
+def test_a_plugin_disabled_in_claude_config_dir_settings_is_not_reported(tmp_path, home, project):
+    config = tmp_path / "claude-config"
+    install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS, config_dir=config)
+    write_json(config / "settings.json", {"enabledPlugins": {"claude-obsidian": False}})
+    env = {"CLAUDE_CONFIG_DIR": str(config)}
+    assert vault_plugin_scan.scan(home=home, project_dir=project, env=env) == []
+
+
+def test_home_claude_is_not_read_when_claude_config_dir_is_set(tmp_path, home, project):
+    """A session started with CLAUDE_CONFIG_DIR loads nothing from ~/.claude, so a
+    plugin installed there is not in competition with this one."""
+    install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS)
+    env = {"CLAUDE_CONFIG_DIR": str(tmp_path / "claude-config")}
+    assert vault_plugin_scan.scan(home=home, project_dir=project, env=env) == []
+
+
+def test_the_hook_reads_claude_config_dir_from_its_environment(
+    tmp_path, vault, home, project, monkeypatch
+):
+    config = tmp_path / "claude-config"
+    install_plugin(home, "claude-obsidian", OTHER_PLUGIN_HOOKS, config_dir=config)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert "Other vault tooling is active" in run_hook(vault, home, project)
 
 
 def test_a_plugin_disabled_for_the_user_is_not_reported(home, project):

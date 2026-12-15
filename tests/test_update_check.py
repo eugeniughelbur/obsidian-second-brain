@@ -28,6 +28,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "none.env"))
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
     monkeypatch.delenv("OBSIDIAN_IDLE_SAVE_CHILD", raising=False)
     spawned = []
@@ -55,6 +56,14 @@ def test_newer_tag_shows_plugin_command(env, monkeypatch):
     monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
     write_cache("0.22.0")
     assert "/plugin update obsidian-second-brain" in update_check.notice(root)
+
+
+def test_plugin_command_under_claude_config_dir(env, tmp_path, monkeypatch):
+    config = tmp_path / "claude-config"
+    cached = config / "plugins" / "cache" / "osb"
+    cached.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert update_check.update_command(cached) == "/plugin update obsidian-second-brain"
 
 
 @pytest.mark.parametrize("tag", ["v0.21.0", "v0.20.9", "v0.22.0-rc1", "garbage", "", None, 7])
