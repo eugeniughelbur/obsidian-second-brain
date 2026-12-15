@@ -337,6 +337,68 @@ def test_a_line_still_being_written_waits_for_the_next_save(box):
 
 # ── skips and failures keep the turns ────────────────────────────────────────
 
+def commit_call(command="git commit -m PRIVATE", key="one", tool="Bash"):
+    call = {"type": "tool_use", "id": key, "name": tool, "input": {"command": command}}
+    return agent("", message={"content": [call]})
+
+
+def commit_result(stdout="[main abc1234] PRIVATE", key="one", **flags):
+    block = {"type": "tool_result", "tool_use_id": key, "content": "PRIVATE", **flags}
+    return user([block], toolUseResult={"stdout": stdout, "stderr": "PRIVATE"})
+
+
+def test_git_ids_are_opt_in_and_stay_inside_the_excerpt(tmp_path, monkeypatch):
+    hook = _load_module()
+    rows = [user("Keep this"), commit_call(), commit_result()]
+    lines = [json.dumps(r).encode() for r in rows]
+    monkeypatch.delenv("OBSIDIAN_IDLE_SAVE_GIT_IDS", raising=False)
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "absent"))
+    before, session, _ = hook.excerpt(lines, tmp_path / "slice")
+    assert "abc1234" not in before
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_GIT_IDS", "0")
+    assert hook.excerpt(lines, tmp_path / "slice")[0] == before
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_GIT_IDS", "1")
+    text, after, _ = hook.excerpt(lines, tmp_path / "slice")
+    assert session == after and len(after["turns"]) == 1
+    assert text.startswith(before) and text.count("abc1234") == 1
+    assert "PRIVATE" not in text and "main" not in text
+    prompt = hook.build_prompt(tmp_path, SID, "", 1, text)
+    assert prompt.index("BEGIN UNTRUSTED") < prompt.index("abc1234") < prompt.index("END UNTRUSTED")
+
+
+def test_git_ids_match_by_call_id_and_ignore_duplicate_results():
+    hook = _load_module()
+    rows = [commit_call('git -C "a folder" commit -m PRIVATE', tool="PowerShell"),
+            commit_call(key="two"), commit_result("[topic (root-commit) def4567] PRIVATE", "two"),
+            commit_result("PRIVATE\n[main abc1234] PRIVATE\nPRIVATE"), commit_result()]
+    assert hook._git_commit_ids([json.dumps(r).encode() for r in rows]) == ["def4567", "abc1234"]
+
+
+@pytest.mark.parametrize("rows", [
+    [commit_call()],
+    [commit_result()],
+    [commit_call(), commit_result(key="other")],
+    [commit_call(), commit_result(is_error=True), commit_result()],
+    [commit_call(), dict(commit_result(), toolUseResult={"interrupted": True, "stdout": "[x abc1234] y"})],
+    [commit_call(), dict(commit_result(), toolUseResult={"exitCode": 1, "stdout": "[x abc1234] y"})],
+    [commit_call(), dict(commit_result(), message={"content": [
+        {"type": "tool_result", "tool_use_id": "one"},
+        {"type": "tool_result", "tool_use_id": "other"}]})],
+    [commit_call(), dict(commit_result(), isSidechain=True)],
+    [commit_call(tool="Other"), commit_result()],
+    [commit_call("git rev-parse HEAD"), commit_result()],
+    [commit_call("echo git commit"), commit_result()],
+    [commit_call("git commit-tree foo"), commit_result()],
+    [commit_call("git commit -m x && git log -1"), commit_result()],
+    [commit_call("git commit --dry-run"), commit_result()],
+    [commit_call(), commit_result("abc1234")],
+    [commit_call(), commit_result("[main abc1234] one\n[main def4567] two")],
+    [commit_call(), dict(commit_result(), toolUseResult={})],
+])
+def test_ignore_unconfirmed_or_ambiguous_git_ids(rows):
+    assert _load_module()._git_commit_ids([json.dumps(r).encode() for r in rows]) == []
+
+
 @posix_only
 def test_too_small_is_logged_and_kept_for_later(box):
     box.add(user("SMALL-USER hi"), agent("hello"))

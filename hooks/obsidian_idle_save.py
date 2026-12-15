@@ -27,8 +27,9 @@ after it, so the same turns are never sent twice. If the chat ran
 /obsidian-save by hand, the excerpt starts after that run. A save that fails
 gives its turns back, so the next one retries them.
 
-What reaches the model. Only what the user and the agent said: the chat reader
-from scripts/session_archive.py drops tool calls, tool output, thinking and
+What reaches the model. The chat reader keeps what the user and the agent said.
+If enabled, idle save adds only the IDs reported by successful Git commits.
+The reader in scripts/session_archive.py drops tool calls, tool output, thinking and
 injected context, and its redact() masks secret-shaped strings before anything
 leaves this process. The excerpt is fenced as untrusted data, the same contract
 as obsidian-bg-agent.sh, because a chat can quote a web page.
@@ -60,6 +61,7 @@ Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip excerpts shorter than this. Default 1500. Not
                                 applied when a chat that was saved before closes.
   OBSIDIAN_IDLE_SAVE_MAX_CHARS  cut the middle of longer excerpts. Default 120000.
+  OBSIDIAN_IDLE_SAVE_GIT_IDS    1 includes confirmed Git commit IDs. Off by default.
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
@@ -80,6 +82,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -407,6 +410,75 @@ def after_last_manual_save(lines: list[bytes]) -> list[bytes]:
     return lines[last + 1:]
 
 
+_COMMIT_SUMMARY = re.compile(
+    r"^\[(?:detached HEAD|[^\s\[\]]+)(?: \(root-commit\))? ([0-9a-f]{7,64})\](?: |$)"
+)
+
+
+def _is_git_commit(command: object) -> bool:
+    """Accept a single git [-C directory] commit. Never run the transcript."""
+    if not isinstance(command, str) or re.search(r"[\r\n;&|<>\x60$()]", command):
+        return False
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    if words[:2] == ["git", "-C"]:
+        words = words[:1] + words[3:]
+    return words[:2] == ["git", "commit"] and "--dry-run" not in words
+
+
+def _commit_id(output: object) -> str | None:
+    if not isinstance(output, dict) or output.get("interrupted") or output.get("isError"):
+        return None
+    stdout = output.get("stdout")
+    if not isinstance(stdout, str) or output.get("exitCode", 0) != 0:
+        return None
+    matches = [m[1] for line in stdout.splitlines() if (m := _COMMIT_SUMMARY.match(line))]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _git_commit_ids(lines: list[bytes]) -> list[str]:
+    """Match a successful shell result to its call. Never copy the command or output."""
+    pending: set[str] = set()
+    ids = []
+    for raw in lines:
+        try:
+            entry = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or any(
+            entry.get(k) for k in ("isMeta", "isCompactSummary", "isSidechain")
+        ):
+            continue
+        message = entry.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(blocks, list):
+            continue
+        if entry.get("type") == "assistant":
+            for b in blocks:
+                if not isinstance(b, dict) or b.get("type") != "tool_use":
+                    continue
+                key, data = b.get("id"), b.get("input")
+                if (isinstance(key, str) and key and b.get("name") in ("Bash", "PowerShell")
+                        and isinstance(data, dict) and _is_git_commit(data.get("command"))):
+                    pending.add(key)
+        elif entry.get("type") == "user":
+            results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
+            for result in results:
+                key = result.get("tool_use_id")
+                if not isinstance(key, str) or key not in pending:
+                    continue
+                pending.remove(key)
+                # stdout belongs to the entire row. Multiple results make it ambiguous.
+                if len(results) != 1 or result.get("is_error"):
+                    continue
+                commit = _commit_id(entry.get("toolUseResult"))
+                if commit:
+                    ids.append(commit)
+    return ids
+
+
 # A "relay" turn is a message another agent sent into the chat, not the user (#475).
 EXCERPT_LABELS = {"user": "USER", "agent": "AGENT", "relay": "OTHER AGENT"}
 
@@ -428,6 +500,10 @@ def excerpt(lines: list[bytes], scratch: Path) -> tuple[str, dict, int]:
         when = _local(raw)
         stamp = when.strftime("%Y-%m-%d %H:%M") if when else raw[:16].replace("T", " ")
         blocks.append(f"[{who} {stamp}]\n{turn['text']}".rstrip())
+    if osb_env.env_value("OBSIDIAN_IDLE_SAVE_GIT_IDS") == "1":
+        ids = _git_commit_ids(lines)
+        if ids:
+            blocks.append("[Git commit IDs reported in this excerpt] " + ", ".join(ids))
     text, redactions = redact("\n\n".join(blocks))
     return text, session, redactions
 

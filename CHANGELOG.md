@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Optional Git commit IDs in idle saves (#475).** Set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1` to include the ID from a successful `git commit` summary. Command text, subjects and raw output stay out. The session archive is unchanged.
+
 ### Changed
 
 - **"Read `index.md` first" now has a size limit (#469).** Before, the skill and seven commands told an agent to read the whole catalog before anything else, and `/obsidian-world` budgeted that at 1-2K tokens. The catalog gains a line per note and, since #256, a line per MCP capture, so in a vault of a few thousand notes it ran to tens of thousands of tokens per session, and at 650 KB it no longer fitted in one read. Now the rule in `SKILL.md` and `references/vault-schema.md` keeps index-first while the file is under about 20 KB and says to search first and read only the section needed once it is larger. `/obsidian-world`, `/obsidian-ingest`, `/obsidian-export`, `/obsidian-learn`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-init` say the same in their own steps. Wording only: nothing changes for a vault under the size, and the steps that update or rebuild the index are untouched.
