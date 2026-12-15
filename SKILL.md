@@ -1359,6 +1359,8 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **What it sends:** only what the user and the agent said since the last save, read with the `scripts/session_archive.py` chat reader. Tool calls, tool output and injected context are dropped, and secret-shaped strings are masked. A hand-run `/obsidian-save` moves the start past what it saved. A failed save gives its turns back for the next one.
 
+In T3 Code a reply may arrive through `send_to_user` alone. Idle save and the optional session archive keep the message text once the matching tool result confirms delivery. The message is attributed to the agent and goes through the same redaction as a regular reply.
+
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
 
 **Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500), `OBSIDIAN_IDLE_SAVE_NOTIFY` (`1` shows a "Second brain auto-save" desktop notification naming the project and the chat once a save ends, with the notes it changed, or fails; a save that starts or is skipped stays quiet; off by default). Each save is one extra Claude run.

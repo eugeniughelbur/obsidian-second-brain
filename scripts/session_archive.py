@@ -14,6 +14,7 @@ path back to the raw history and search it next to the notes. This script is
 that path back.
 
 What it keeps: what the user and the agent said, in order, with timestamps.
+That includes the message text of a confirmed T3 Code send_to_user call.
 What it drops: tool calls, tool output, thinking, injected context
 (system reminders, hook output) and subagent side chains. Tool output is where
 the bulk and the secrets live: across one maintainer's 248 Claude Code
@@ -140,9 +141,49 @@ def _queued_text(entry: dict) -> str:
     return prompt
 
 
+_T3_SEND = ("mcp__t3-code__send_to_user", "mcp__t3_code__send_to_user")
+
+
+def _t3_messages(kind: str, blocks: list, pending: dict[str, str], result: object) -> list[str]:
+    """A T3 reply can exist only in a tool input. Wait for its matching receipt."""
+    messages = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        if kind == "assistant" and block.get("type") == "tool_use":
+            call_id = block.get("id")
+            data = block.get("input")
+            if not isinstance(call_id, str) or not call_id or not isinstance(data, dict):
+                continue
+            text = data.get("message")
+            if block.get("name") in _T3_SEND and isinstance(text, str) and text.strip():
+                pending[call_id] = text.strip()
+        elif kind == "user" and block.get("type") == "tool_result":
+            call_id = block.get("tool_use_id")
+            if not isinstance(call_id, str):
+                continue
+            # Consume failures too. A duplicate result must never release a failed send.
+            text = pending.pop(call_id, None)
+            if not text or block.get("is_error"):
+                continue
+            if isinstance(result, dict) and (result.get("isError") or result.get("interrupted")):
+                continue
+            messages.append(text)
+    return messages
+
+
+def _append_turn(turns: list[dict], role: str, text: str, stamp: str) -> None:
+    # Merge only within one minute. Keep a later message's own time (#470).
+    if turns and turns[-1]["role"] == role and turns[-1]["time"][:16] == stamp[:16]:
+        turns[-1]["text"] += "\n\n" + text
+    else:
+        turns.append({"role": role, "time": stamp, "text": text})
+
+
 def read_claude_code(path: Path) -> dict:
     """Turns, title and metadata from one Claude Code session JSONL."""
     turns: list[dict] = []
+    pending_sends: dict[str, str] = {}
     seen: set[str] = set()
     title = ""
     session_id = path.stem
@@ -172,6 +213,12 @@ def read_claude_code(path: Path) -> dict:
             cwd = cwd or entry.get("cwd") or ""
             content = (entry.get("message") or {}).get("content")
             answered = entry.get("toolUseResult")
+            stamp = entry.get("timestamp", "")
+            if isinstance(content, list):
+                # The receipt is a user row, but its message was written by the agent.
+                # Keep real user text or question answers on that same row separately.
+                for message in _t3_messages(kind, content, pending_sends, answered):
+                    _append_turn(turns, "agent", message, stamp)
             if queued:
                 parts = [queued]
             elif kind == "user" and isinstance(answered, dict) and answered.get("answers"):
@@ -181,7 +228,8 @@ def read_claude_code(path: Path) -> dict:
             elif isinstance(content, str):
                 parts = [content]
             elif isinstance(content, list):
-                parts = [b.get("text", "") for b in content if b.get("type") == "text"]
+                parts = [b.get("text", "") for b in content
+                         if isinstance(b, dict) and b.get("type") == "text"]
             else:
                 parts = []
             text = "\n\n".join(p for p in parts if p)
@@ -198,15 +246,7 @@ def read_claude_code(path: Path) -> dict:
             text = text.strip()
             if not text:
                 continue
-            stamp = entry.get("timestamp", "")
-            # Merge a speaker's messages only within one minute, so each block keeps
-            # its own time: a question asked after /compact, or a report written
-            # minutes after a progress line, is not dated by the earlier message (#470).
-            if (turns and turns[-1]["role"] == role
-                    and turns[-1]["time"][:16] == stamp[:16]):
-                turns[-1]["text"] += "\n\n" + text
-            else:
-                turns.append({"role": role, "time": stamp, "text": text})
+            _append_turn(turns, role, text, stamp)
     return {"agent": "claude-code", "session_id": session_id, "title": title,
             "cwd": cwd, "turns": turns}
 

@@ -639,6 +639,8 @@ PostCompact -> obsidian-bg-agent.sh -> claude -p (headless) -> vault updated
 
 **Idle save:** forgot to run `/obsidian-save`? Turn on `OBSIDIAN_IDLE_SAVE_ENABLED=1` and a chat that goes quiet for 5 minutes saves itself. A chat you close saves at once. Only new turns are sent, without tool output, with secrets masked.
 
+In T3 Code, idle save and the optional session archive also keep replies delivered through `send_to_user`. Only the message text from a confirmed send is included.
+
 ```
 Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault updated
 ```

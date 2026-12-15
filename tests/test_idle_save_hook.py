@@ -297,6 +297,21 @@ def test_a_manual_save_moves_the_start(box, marker):
     assert "BEFORE-USER" not in body, "what /obsidian-save already saved must not be sent again"
 
 
+def test_t3_message_is_redacted_inside_the_untrusted_excerpt(tmp_path):
+    hook = _load_module()
+    secret = "sk-ant-" + "x" * 32
+    send = {"type": "tool_use", "name": "mcp__t3-code__send_to_user", "id": "one",
+            "input": {"message": "Finished " + secret, "extra": "PRIVATE"}}
+    result = {"type": "tool_result", "tool_use_id": "one", "content": "PRIVATE"}
+    rows = [agent("", message={"content": [send]}), user([result])]
+    text, session, count = hook.excerpt([json.dumps(r).encode() for r in rows], tmp_path / "slice")
+    assert [t["role"] for t in session["turns"]] == ["agent"]
+    assert count == 1 and "Finished [REDACTED:api-key]" in text
+    assert "PRIVATE" not in text and secret not in text
+    prompt = hook.build_prompt(tmp_path, SID, "", 1, text)
+    assert prompt.index("BEGIN UNTRUSTED") < prompt.index(text) < prompt.index("END UNTRUSTED")
+
+
 @posix_only
 def test_tool_output_and_secrets_never_reach_the_model(box):
     key = "sk-ant-" + "a1B2c3D4e5" * 4
