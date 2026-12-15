@@ -22,7 +22,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-world`:
    - `CORE_VALUES.md` or `Values.md` - decision-making principles and non-negotiables
 
    **L1 - Navigation (~1-2K tokens)**
-   - Read `index.md` - the catalog of all vault pages. This tells Claude what exists without loading everything.
+   - Read `index.md` - the catalog of all vault pages. This tells Claude what exists without loading everything. When the file is too large for this budget, read only its section headings and stats block, and search for anything specific.
    - Read recent operation log (last 10 entries): if `Logs/` exists, read today's and yesterday's `Logs/YYYY-MM-DD.md`; otherwise read `log.md`
 
    **L2 - Current State (~2-5K tokens)**

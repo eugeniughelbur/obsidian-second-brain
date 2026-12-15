@@ -14,7 +14,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-reconcile $ARGUMENTS`:
 The optional argument is a topic or entity to focus on. If not provided, scan the whole vault.
 
 1. Read `_CLAUDE.md` first if it exists in the vault root
-2. Read `index.md` to understand the full vault landscape
+2. Read `index.md` to understand the full vault landscape (when it is over about 20 KB, search first and read only the sections this step needs)
 
 2b. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-reconcile`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
 
