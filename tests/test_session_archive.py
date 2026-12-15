@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -68,8 +70,9 @@ def test_reader_keeps_only_what_was_said(tmp_path):
     for dropped in ("injected rules", "private reasoning", "leaked", "subagent chatter",
                     "skill body", '"command"'):
         assert dropped not in text
-    # Consecutive agent blocks merge into one turn; the tool result between them is dropped.
-    assert [t["role"] for t in session["turns"]] == ["user", "agent", "user"]
+    # The tool result between the two agent blocks is dropped. They are two minutes
+    # apart, so each keeps its own turn and time (#470).
+    assert [t["role"] for t in session["turns"]] == ["user", "agent", "agent", "user"]
     assert session["title"] == "Demo chat"
 
 
@@ -178,3 +181,72 @@ def test_flag_off_writes_nothing(tmp_path):
         capture_output=True, text=True, env=env, check=True)
     assert json.loads(out.stdout)["status"] == "off"
     assert not (vault / "raw").exists()
+
+
+# ── #470 and #475: who said it, and when ────────────────────────────────────
+
+def queued(prompt, n, **att):
+    return {"type": "attachment", "uuid": f"q{n}", "timestamp": f"2026-10-28T10:{n:02d}:00Z",
+            "attachment": {"type": "queued_command", "commandMode": "prompt",
+                           "prompt": prompt, **att}}
+
+
+def test_a_message_typed_mid_turn_is_kept_as_the_users(tmp_path):
+    path = write_transcript(tmp_path / "q.jsonl", [
+        entry("user", "rename the parser", 1),
+        queued("also drop the second limit", 2),
+        queued([{"type": "text", "text": "and keep the old name as an alias"}], 3),
+        entry("assistant", [{"type": "text", "text": "Done."}], 4),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [t["role"] for t in turns] == ["user", "user", "user", "agent"]
+    assert turns[1]["text"] == sa.QUEUED_NOTE + "also drop the second limit"
+    assert turns[2]["text"] == sa.QUEUED_NOTE + "and keep the old name as an alias"
+
+
+@pytest.mark.parametrize("extra", [
+    {"origin": {"kind": "task-notification"}, "commandMode": "task-notification"},
+    {"origin": {"kind": "peer"}},
+    {"commandMode": "bash"},
+    {"prompt": "<task-notification><task-id>x</task-id></task-notification>"},
+    {"prompt": "<agent-message from='peer'>status</agent-message>"},
+])
+def test_queued_messages_not_typed_by_the_user_stay_out(tmp_path, extra):
+    extra = {"prompt": "NOT-THE-USER", **extra}
+    path = write_transcript(tmp_path / "q.jsonl", [
+        entry("user", "hello", 1), queued(extra.pop("prompt"), 2, **extra)])
+    text = "\n".join(t["text"] for t in sa.read_claude_code(path)["turns"])
+    assert "NOT-THE-USER" not in text and "task-id" not in text and "status" not in text
+
+
+def test_a_speakers_messages_merge_only_within_one_minute(tmp_path):
+    early = entry("user", "first, same minute", 6)
+    same = entry("user", "second, same minute", 6, uuid="u6b")
+    later = entry("user", "four minutes later", 10)
+    path = write_transcript(tmp_path / "m.jsonl", [early, same, later])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [t["text"] for t in turns] == ["first, same minute\n\nsecond, same minute",
+                                         "four minutes later"]
+    assert turns[1]["time"] == "2026-10-28T10:10:00Z"
+
+
+@pytest.mark.parametrize("marker", ["[Request interrupted by user]",
+                                    "[Request interrupted by user for tool use]"])
+def test_an_interruption_marker_is_not_the_users_words(tmp_path, marker):
+    path = write_transcript(tmp_path / "i.jsonl", [
+        entry("user", "run the tests", 1),
+        entry("user", marker, 1, uuid="u1b", rowSource="harness", interruptedByCancel=True),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [t["text"] for t in turns] == ["run the tests"]
+
+
+def test_a_relayed_agent_message_is_not_labelled_user(tmp_path):
+    brief = ('[T3 Code: the agent in T3 thread "abc" sent this message, not the user.]\n'
+             "Review the parser branch.")
+    path = write_transcript(tmp_path / "r.jsonl", [
+        entry("user", brief, 1), entry("user", "the human reply", 3)])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [t["role"] for t in turns] == ["relay", "user"]
+    blocks, _ = sa._blocks(turns)
+    assert blocks[0].startswith("**Other agent**") and blocks[1].startswith("**User**")

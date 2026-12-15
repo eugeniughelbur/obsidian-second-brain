@@ -351,6 +351,40 @@ def test_too_small_is_logged_and_kept_for_later(box):
 
 
 @posix_only
+def test_a_short_last_update_is_saved_when_a_saved_chat_closes(box):
+    box.add(*chat("LONG"))
+    box.fire()
+    box.add(user("SENT-USER Sent the draft."), agent("Recorded."))
+    box.fire(STUB_EXIT="1")  # SessionEnd, short excerpt, save fails
+    assert box.runs()[-1]["status"] == "failed"
+    box.fire()  # retried, since a failed save gives its turns back
+    bodies = box.call_bodies()
+    assert len(bodies) == 3 and "SENT-USER" in bodies[2]
+    box.fire()  # a second end event finds nothing new
+    assert len(box.call_bodies()) == 3
+    assert box.runs()[-1]["status"] == "too_small"
+
+
+@posix_only
+def test_excerpt_times_are_local_and_the_prompt_says_so(box):
+    box.add(*chat("TZ"))
+    box.fire(TZ="America/Chicago")
+    (body,) = box.call_bodies()
+    assert "[USER 2026-12-04 04:00]" in body, "10:00 UTC is 04:00 in Chicago"
+    assert "[USER 2026-12-04 10:00]" not in body
+    assert "TIMES: the times in the excerpt" in body
+
+
+@posix_only
+def test_a_relayed_message_is_labelled_as_another_agent(box):
+    brief = '[T3 Code: the agent in T3 thread "abc" sent this message, not the user.]\nDo X.'
+    box.add(user(brief, timestamp="2026-12-04T09:00:00Z"), *chat("RELAY"))
+    box.fire()
+    (body,) = box.call_bodies()
+    assert "[OTHER AGENT 2026-12-04" in body and "Do X." in body
+
+
+@posix_only
 def test_a_failed_save_gives_its_turns_back(box):
     box.add(*chat("RETRY"))
     box.fire(STUB_EXIT="1")

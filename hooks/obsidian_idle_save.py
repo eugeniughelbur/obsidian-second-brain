@@ -57,7 +57,8 @@ State folder: ~/.config/obsidian-second-brain/idle-save/
 
 Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_SECONDS    quiet time before a save. Default 300.
-  OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip excerpts shorter than this. Default 1500.
+  OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip excerpts shorter than this. Default 1500. Not
+                                applied when a chat that was saved before closes.
   OBSIDIAN_IDLE_SAVE_MAX_CHARS  cut the middle of longer excerpts. Default 120000.
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
@@ -406,9 +407,13 @@ def after_last_manual_save(lines: list[bytes]) -> list[bytes]:
     return lines[last + 1:]
 
 
+# A "relay" turn is a message another agent sent into the chat, not the user (#475).
+EXCERPT_LABELS = {"user": "USER", "agent": "AGENT", "relay": "OTHER AGENT"}
+
+
 def excerpt(lines: list[bytes], scratch: Path) -> tuple[str, dict, int]:
     """The said-aloud turns in `lines`, redacted: (text, session info, redactions)."""
-    from session_archive import read_claude_code, redact
+    from session_archive import _local, read_claude_code, redact
 
     scratch.write_bytes(b"\n".join(lines) + b"\n")
     try:
@@ -417,8 +422,11 @@ def excerpt(lines: list[bytes], scratch: Path) -> tuple[str, dict, int]:
         scratch.unlink(missing_ok=True)
     blocks = []
     for turn in session["turns"]:
-        who = "USER" if turn["role"] == "user" else "AGENT"
-        stamp = turn.get("time", "")[:16].replace("T", " ")
+        who = EXCERPT_LABELS.get(turn["role"], "AGENT")
+        raw = turn.get("time", "")
+        # Transcripts stamp UTC; the prompt's TODAY is local, so show local time (#470).
+        when = _local(raw)
+        stamp = when.strftime("%Y-%m-%d %H:%M") if when else raw[:16].replace("T", " ")
         blocks.append(f"[{who} {stamp}]\n{turn['text']}".rstrip())
     text, redactions = redact("\n\n".join(blocks))
     return text, session, redactions
@@ -435,14 +443,20 @@ def cut_middle(text: str, limit: int) -> tuple[str, int]:
 
 
 def build_prompt(vault: Path, session_id: str, cwd: str, turns: int, text: str) -> str:
-    today = datetime.now().strftime("%Y-%m-%d")
+    now = datetime.now().astimezone()
+    today = now.strftime("%Y-%m-%d")
+    clock = f"{now:%H:%M} {now.tzname() or 'local time'}"
     rules = (SKILL_ROOT / "references" / "ai-first-rules.md").as_posix()
     return f"""You are an autonomous Obsidian vault agent. A Claude Code session went quiet
 or ended. Save everything worth keeping from the new part of that conversation
 to the vault, the way /obsidian-save does. Run silently.
 
 VAULT: {vault.as_posix()}
-TODAY: {today}
+TODAY: {today} (local date; the local time now is {clock})
+TIMES: the times in the excerpt's [USER ...] and [AGENT ...] labels are local time.
+Date notes, file names and log lines by local time. A time the conversation itself
+gives in UTC stays labelled UTC; never write a UTC time or date as if it were local.
+[OTHER AGENT ...] turns were sent by another agent, not typed by the user.
 SESSION: {session_id}
 PROJECT FOLDER OF THE SESSION: {cwd or "unknown"}
 NEW TURNS IN THIS EXCERPT: {turns}
@@ -568,7 +582,11 @@ def fire(args: argparse.Namespace) -> None:
         text, info, redactions = excerpt(lines, state / f".{session}.slice.jsonl")
         users = sum(1 for turn in info["turns"] if turn["role"] == "user")
         min_chars = _int("OBSIDIAN_IDLE_SAVE_MIN_CHARS", 1500, minimum=0)
-        if users == 0 or len(text) < min_chars:
+        # A chat that closes right after a save may never get another turn, so its
+        # last short update ("sent the draft") would wait forever. When this session
+        # was saved before, SessionEnd sends it whatever its size (#475).
+        follow_up = not args.delay and saved > 0
+        if users == 0 or (len(text) < min_chars and not follow_up):
             # Not advanced: the turns stay and join the next excerpt. No
             # notification: the user only hears about a save once it ends.
             log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)

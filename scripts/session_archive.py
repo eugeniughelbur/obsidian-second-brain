@@ -109,6 +109,37 @@ def _clean_user_text(text: str) -> str:
     return _INJECTED.sub("", text).strip()
 
 
+# Claude Code writes this marker as a user row when a run stops, but an unattended
+# timeout writes the same words, so it names no person (#475). It is dropped.
+_INTERRUPTED = re.compile(r"\A\[Request interrupted by user(?: for tool use)?\]\Z")
+# T3 Code relays another agent's message as a user row with this first line (#475).
+_RELAYED = re.compile(
+    r"\A\[T3 Code: the agent in T3 thread .{0,200}? sent this message, not the user\.\]")
+QUEUED_NOTE = "(typed while the agent was working) "
+
+
+def _queued_text(entry: dict) -> str:
+    """Text the user typed while the agent was mid-turn, or "" for anything else (#470).
+
+    Claude Code stores such a message as an `attachment` of type `queued_command`,
+    not as a `user` row. Task notifications and messages from other agents arrive
+    the same way but carry an `origin`, or a mode other than `prompt`.
+    """
+    att = entry.get("attachment")
+    if not isinstance(att, dict) or att.get("type") != "queued_command":
+        return ""
+    if att.get("origin") is not None or att.get("commandMode", "prompt") != "prompt":
+        return ""
+    prompt = att.get("prompt")
+    if isinstance(prompt, list):
+        prompt = "\n\n".join(b.get("text", "") for b in prompt
+                             if isinstance(b, dict) and b.get("type", "text") == "text")
+    if not isinstance(prompt, str) or prompt.lstrip().startswith(
+            ("<task-notification", "<agent-message")):
+        return ""
+    return prompt
+
+
 def read_claude_code(path: Path) -> dict:
     """Turns, title and metadata from one Claude Code session JSONL."""
     turns: list[dict] = []
@@ -126,7 +157,8 @@ def read_claude_code(path: Path) -> dict:
             if kind == "ai-title" and entry.get("aiTitle"):
                 title = entry["aiTitle"]
                 continue
-            if kind not in ("user", "assistant"):
+            queued = _queued_text(entry) if kind == "attachment" else ""
+            if kind not in ("user", "assistant") and not queued:
                 continue
             if entry.get("isMeta") or entry.get("isCompactSummary") or entry.get("isSidechain"):
                 continue
@@ -140,7 +172,9 @@ def read_claude_code(path: Path) -> dict:
             cwd = cwd or entry.get("cwd") or ""
             content = (entry.get("message") or {}).get("content")
             answered = entry.get("toolUseResult")
-            if kind == "user" and isinstance(answered, dict) and answered.get("answers"):
+            if queued:
+                parts = [queued]
+            elif kind == "user" and isinstance(answered, dict) and answered.get("answers"):
                 # Answers to the agent's multiple-choice questions arrive as a tool
                 # result, but they are the user's own words: keep them.
                 parts = [f"> {q}\n\n{a}" for q, a in answered["answers"].items()]
@@ -151,14 +185,25 @@ def read_claude_code(path: Path) -> dict:
             else:
                 parts = []
             text = "\n\n".join(p for p in parts if p)
-            if kind == "user":
+            role = "agent"
+            if kind != "assistant":
                 text = _clean_user_text(text)
+                role = "user"
+                if not text or _INTERRUPTED.match(text):
+                    continue
+                if queued:
+                    text = QUEUED_NOTE + text
+                elif _RELAYED.match(text):
+                    role = "relay"
             text = text.strip()
             if not text:
                 continue
-            role = "user" if kind == "user" else "agent"
             stamp = entry.get("timestamp", "")
-            if turns and turns[-1]["role"] == role:
+            # Merge a speaker's messages only within one minute, so each block keeps
+            # its own time: a question asked after /compact, or a report written
+            # minutes after a progress line, is not dated by the earlier message (#470).
+            if (turns and turns[-1]["role"] == role
+                    and turns[-1]["time"][:16] == stamp[:16]):
                 turns[-1]["text"] += "\n\n" + text
             else:
                 turns.append({"role": role, "time": stamp, "text": text})
@@ -167,6 +212,9 @@ def read_claude_code(path: Path) -> dict:
 
 
 READERS = {"claude-code": read_claude_code}
+
+# "relay" is a message another agent sent into the chat, never the user's words.
+ROLE_LABELS = {"user": "User", "agent": "Agent", "relay": "Other agent"}
 
 
 def claude_projects_dir() -> Path:
@@ -201,7 +249,7 @@ def _blocks(turns: list[dict]) -> tuple[list[str], int]:
     redactions = 0
     for turn in turns:
         when = _local(turn["time"])
-        label = "User" if turn["role"] == "user" else "Agent"
+        label = ROLE_LABELS.get(turn["role"], "Agent")
         stamp = when.strftime("%Y-%m-%d %H:%M") if when else ""
         text, n = redact(turn["text"])
         redactions += n
