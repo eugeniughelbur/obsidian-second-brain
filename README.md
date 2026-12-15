@@ -685,7 +685,7 @@ Claude is the reader and writer. The vault is a database.
 ```
 vault/
 +-- _CLAUDE.md          # Operating manual
-+-- index.md            # Page catalog (Claude reads FIRST)
++-- index.md            # Page catalog (read FIRST while small)
 +-- log.md              # Activity timeline
 +-- SOUL.md             # Your identity
 +-- CRITICAL_FACTS.md   # ~120 tokens, always loaded (timezone, manager, location)

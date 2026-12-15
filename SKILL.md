@@ -178,7 +178,7 @@ In wiki-style vaults, the `raw/` folder contains original sources (articles, tra
 ### Maintain `index.md` and `log.md`
 Two structural files that keep the vault navigable and auditable:
 
-- **`index.md`** - A catalog of all vault pages organized by category. Claude reads this FIRST when navigating the vault instead of searching - faster and cheaper on tokens. Update it whenever a new note is created or deleted. Format: `- [[Note Name]] - brief description` grouped under folder headings.
+- **`index.md`** - A catalog of all vault pages organized by category. While it is small (under about 20 KB, roughly 5K tokens), Claude reads this FIRST when navigating the vault instead of searching - faster and cheaper on tokens. Once it is larger, reading it whole costs more than it saves: search first, then read only the `## Folder/` section a step needs, or grep the file for a name. Every step in this skill and its commands that says to read `index.md` follows this rule. Update it whenever a new note is created or deleted. Format: `- [[Note Name]] - brief description` grouped under folder headings.
 
 - **`log.md`** - An append-only chronological log of every vault operation. Every save, ingest, health check, and structural change gets a timestamped entry. Never delete or rewrite entries - only append. Format: `## [YYYY-MM-DD] action | Description`
 
@@ -674,7 +674,7 @@ Steps: run the check, show a short summary, ask once. Take a vault checkpoint (`
 **Finds and resolves contradictions across the vault.**
 
 Steps:
-1. Read `index.md` to understand the full vault landscape
+1. Read `index.md` to understand the full vault landscape (when it is over about 20 KB, search first and read only the sections this step needs)
 2. Spawn parallel subagents to find contradictions:
    - **Claims agent**: scan `wiki/concepts/` and `wiki/projects/` for conflicting factual claims
    - **Entity agent**: scan `wiki/entities/` for outdated roles, companies, or descriptions
@@ -711,7 +711,7 @@ Which date counts: `last-checked`, else `updated`, else `date`. Never touch `upd
 Can run manually or as a scheduled agent. Scans the vault for patterns nobody asked about.
 
 Steps:
-1. Read `index.md` and `log.md` (last 20 entries) for recent activity
+1. Read `index.md` (when it is over about 20 KB, search first and read only the sections this step needs) and `log.md` (last 20 entries) for recent activity
 2. Spawn parallel subagents:
    - **Cross-source agent**: find concepts appearing in 2+ unrelated sources from the last 7 days
    - **Entity convergence agent**: find people who appear together in multiple contexts but have no connection page
@@ -976,7 +976,7 @@ Uses token budgets to avoid loading the entire vault. Start light, go deeper onl
 
 Steps:
 1. **L0 - Identity (~200 tokens)**: read `SOUL.md`/`About Me.md` and `CORE_VALUES.md`/`Values.md`
-2. **L1 - Navigation (~1-2K tokens)**: read `index.md` (vault catalog) and `log.md` (last 10 entries)
+2. **L1 - Navigation (~1-2K tokens)**: read `index.md` (vault catalog; when it is too large for this budget, only its section headings and stats block) and `log.md` (last 10 entries)
 3. **L2 - Current State (~2-5K tokens)**: read `Home.md`/`Dashboard.md`, today's daily note, last 3 daily notes, active kanban boards, previous session digests
 4. **L3 - Deep Context (on demand, ~5-20K tokens)**: only load if needed - active project notes, full Knowledge/ articles, recently mentioned people
 

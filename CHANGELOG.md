@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **"Read `index.md` first" now has a size limit (#469).** Before, the skill and seven commands told an agent to read the whole catalog before anything else, and `/obsidian-world` budgeted that at 1-2K tokens. The catalog gains a line per note and, since #256, a line per MCP capture, so in a vault of a few thousand notes it ran to tens of thousands of tokens per session, and at 650 KB it no longer fitted in one read. Now the rule in `SKILL.md` and `references/vault-schema.md` keeps index-first while the file is under about 20 KB and says to search first and read only the section needed once it is larger. `/obsidian-world`, `/obsidian-ingest`, `/obsidian-export`, `/obsidian-learn`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-init` say the same in their own steps. Wording only: nothing changes for a vault under the size, and the steps that update or rebuild the index are untouched.
+
 ### Fixed
 
 - **`/obsidian-upgrade` and the update notice find a plugin install under `CLAUDE_CONFIG_DIR`.** Claude Code keeps plugins in `$CLAUDE_CONFIG_DIR/plugins` when that variable is set, but `scripts/upgrade_check.py` and `scripts/update_check.py` only looked under `~/.claude/plugins`. With a custom config dir and no `CLAUDE_PLUGIN_ROOT` in the environment, `upgrade_check.py` reported the install as `unknown` and `/obsidian-upgrade` stopped, and the update notice offered `bash update.sh` instead of `/plugin update obsidian-second-brain`. Both now check `$CLAUDE_CONFIG_DIR/plugins` as well.
