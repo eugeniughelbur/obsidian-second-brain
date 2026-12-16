@@ -1,6 +1,6 @@
 """Runtime tests for the idle save hook (hooks/obsidian-idle-save.sh + .py).
 
-The hook writes to the vault UNATTENDED with permissions skipped, and it runs
+The hook writes to the vault UNATTENDED with permissions skipped by default, and it runs
 after every reply of every session that has the plugin. So two things matter
 as much as the save itself: it must do nothing and cost nothing when it is off,
 and it must never send the same turns, tool output or a secret to the model.
@@ -19,6 +19,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from _bash import BASH
@@ -559,6 +560,105 @@ def test_notification_text_is_an_argument_not_script(monkeypatch):
                                              f"{where}\n{message}"]
     monkeypatch.setattr(mod.shutil, "which", lambda name: None)
     assert mod._notifier(message) is None, "no notifier means no notification, not an error"
+
+
+def test_protect_only_matching_inbox_captures_for_one_save(tmp_path, monkeypatch):
+    hook = _load_module()
+    inbox = tmp_path / "Inbox"
+    (inbox / "imported").mkdir(parents=True)
+    for name, tags in [
+        ("First", "[project, 'Codex']"), ("imported/Second", "\n  - work\n  - codex"),
+        ("Third", "other"), ("Unrelated", "codex-tools"), ("Normal", "[work]"),
+    ]:
+        (inbox / f"{name}.md").write_text(
+            f"---\ntags: {tags}\n---\nMention codex in the body", encoding="utf-8-sig")
+    (tmp_path / "Project.md").write_text("---\ntags: codex\n---\n")
+    (inbox / "Body.md").write_text("Notes\ntags: codex\n")
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS", "codex, OTHER")
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "none"))
+    monkeypatch.setattr(hook.shutil, "which", lambda _: "stub")
+    paths = []
+
+    def launch(cmd, **kwargs):
+        assert kwargs["cwd"] == tmp_path
+        assert "--dangerously-skip-permissions" not in cmd
+        assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
+        assert "--strict-mcp-config" in cmd
+        assert cmd[cmd.index("--tools") + 1] == "Read,Write,Edit,Glob,Grep"
+        path = Path(cmd[cmd.index("--settings") + 1])
+        paths.append(path)
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        assert settings["disableAllHooks"] is True
+        assert "Edit(./**)" in settings["permissions"]["allow"]
+        assert sorted(settings["permissions"]["deny"]) == [
+            "Edit(./Inbox/First.md)", "Edit(./Inbox/Third.md)", "Edit(./Inbox/imported/Second.md)",
+        ]
+        assert "link-only" in kwargs["input"] and "catalog" in kwargs["input"]
+        assert "First.md" not in kwargs["input"]
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(hook.subprocess, "run", launch)
+    prompt = hook.build_prompt(tmp_path, SID, "test", 1, "SAMPLE")
+    assert hook.run_claude(prompt, tmp_path, tmp_path / "log", 20) == 0
+    assert len(paths) == 1 and not paths[0].exists()
+
+
+def test_protect_uncertain_headers_and_escape_patterns(tmp_path):
+    hook = _load_module()
+    inbox = tmp_path / "Inbox"
+    assert hook._protected_settings(tmp_path, {"bot"})["permissions"]["deny"] == []
+    inbox.mkdir()
+    (inbox / "draft (1) [a].md").write_text("---\ntags: bot # origin\n---\n")
+    (inbox / "broken.md").write_text("---\ntags: [other]\n")
+    (inbox / "invalid.md").write_bytes(b"---\ntags: \xff\n---\n")
+    (inbox / "other.md").write_text("---\ntags:\n  - project\nsource: bot\n---\n")
+    (inbox / "data.txt").write_text("---\ntags: bot\n---\n")
+    deny = hook._protected_settings(tmp_path, {"bot"})["permissions"]["deny"]
+    assert deny == [
+        "Edit(./Inbox/broken.md)", r"Edit(./Inbox/draft \(1\) \[a\].md)", "Edit(./Inbox/invalid.md)",
+    ]
+
+
+def test_unset_protection_keeps_existing_launch(tmp_path, monkeypatch):
+    hook = _load_module()
+    monkeypatch.delenv("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS", raising=False)
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "none"))
+    monkeypatch.setattr(hook.shutil, "which", lambda _: "stub")
+    launch = Mock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(hook.subprocess, "run", launch)
+    assert hook.run_claude("unchanged", tmp_path, tmp_path / "log", 20) == 0
+    cmd = launch.call_args.args[0]
+    assert "--dangerously-skip-permissions" in cmd
+    assert json.loads(cmd[cmd.index("--settings") + 1]) == {"disableAllHooks": True}
+    assert launch.call_args.kwargs["input"] == "unchanged"
+
+
+def test_protection_failure_never_retries_without_rules(tmp_path, monkeypatch):
+    hook = _load_module()
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS", "codex")
+    monkeypatch.setattr(hook.shutil, "which", lambda _: "stub")
+    monkeypatch.setattr(hook, "_protected_settings", Mock(side_effect=OSError))
+    launch = Mock()
+    monkeypatch.setattr(hook.subprocess, "run", launch)
+    assert hook.run_claude("prompt", tmp_path, tmp_path / "log", 20) != 0
+    launch.assert_not_called()
+
+
+def test_invalid_protection_setting_keeps_the_turns(tmp_path, monkeypatch):
+    hook = _load_module()
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS", "work, *")
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "none"))
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_MIN_CHARS", "0")
+    monkeypatch.setattr(hook, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(hook, "notify", lambda *args: None)
+    monkeypatch.setattr(hook.shutil, "which", lambda _: "stub")
+    launch = Mock()
+    monkeypatch.setattr(hook.subprocess, "run", launch)
+    transcript = tmp_path / "chat.jsonl"
+    transcript.write_text(json.dumps(user("Keep these turns")) + "\n")
+    hook.fire(Mock(vault=str(tmp_path), transcript=str(transcript), session=SID, delay=0))
+    assert (tmp_path / f"{SID}.offset").read_text() == "0"
+    launch.assert_not_called()
 
 
 def test_windows_spawn_has_no_window_and_no_detached_flag(monkeypatch):

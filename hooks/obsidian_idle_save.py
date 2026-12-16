@@ -63,6 +63,9 @@ Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
+  OBSIDIAN_IDLE_SAVE_PROTECT_TAGS
+                                comma-separated tags of link-only Inbox notes.
+                                Unset by default. Applies only to idle saves.
   OBSIDIAN_IDLE_SAVE_NOTIFY     1 shows a desktop notification, titled "Second
                                 brain auto-save", once a save ends or fails.
                                 It names the project, the chat's title and
@@ -83,9 +86,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import uuid
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 
@@ -515,6 +520,70 @@ CONSTRAINTS:
 """
 
 
+def _protected_capture(path: Path, tags: set[str]) -> bool:
+    """Read only frontmatter. Leave unreadable notes and uncertain tags alone."""
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            if stream.readline().strip() != "---":
+                return False
+            in_list = False
+            for raw in stream:
+                line = raw.strip()
+                if raw.rstrip() in ("---", "..."):
+                    return False
+                if not line or line.startswith("#"):
+                    continue
+                if match := re.match(r"""^['"]?tags['"]?\s*:(.*)$""", raw, re.I):
+                    value = match[1].strip()
+                    in_list = not value or value.startswith("#")
+                    if in_list:
+                        continue
+                    value = value.partition(" #")[0].strip()
+                    if value.startswith("[") and value.endswith("]"):
+                        value = value[1:-1]
+                elif in_list and (raw[0].isspace() or line.startswith("-")):
+                    value = line.removeprefix("- ").partition(" #")[0].strip()
+                else:
+                    in_list = False
+                    continue
+                for item in value.split(","):
+                    tag = item.strip().strip("'\"").lstrip("#")
+                    if tag and (not re.fullmatch(r"[\w/-]+", tag) or tag.casefold() in tags):
+                        return True
+    except (OSError, UnicodeError):
+        return True
+    return True  # No closing fence.
+
+
+def _protected_settings(vault: Path, tags: set[str]) -> dict:
+    # Walk explicitly so an unreadable directory fails the save instead of
+    # silently leaving holes in the per-run list. Never follow links out.
+    deny = []
+    vault = vault.resolve()
+    inbox = vault / "Inbox"
+    try:
+        inbox.lstat()
+    except FileNotFoundError:
+        pending = []
+    else:
+        pending = [inbox]
+    while pending:
+        folder = pending.pop()
+        if folder.is_symlink() or folder.resolve() != folder:
+            raise OSError("Linked Inbox directory")
+        for path in folder.iterdir():
+            if path.is_dir():
+                pending.append(path)
+            elif path.suffix.lower() == ".md" and (path.is_symlink() or _protected_capture(path, tags)):
+                name = path.relative_to(vault).as_posix()
+                if "\\" in name or not name.isprintable():
+                    raise OSError("Cannot represent note path in an edit rule")
+                literal = re.sub(r"([*?\[\]()])", r"\\\1", name)
+                deny.append(f"Edit(./{literal})")
+    return {"disableAllHooks": True, "permissions": {
+        "allow": ["Read", "Glob", "Grep", "Edit(./**)"], "deny": sorted(deny)}}
+
+
 def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | str:
     claude = shutil.which("claude")
     if not claude:
@@ -522,8 +591,7 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
     # disableAllHooks: the save is a Claude run of its own, so without it every
     # hook the user has (sounds, loggers, reply checks that can block a Stop)
     # would fire on every save, and this hook would fire on itself.
-    cmd = [claude, "--dangerously-skip-permissions", "--strict-mcp-config",
-           "--no-session-persistence", "--settings", NO_HOOKS, "--tools", TOOLS]
+    cmd = [claude, "--strict-mcp-config", "--no-session-persistence", "--tools", TOOLS]
     model = osb_env.env_value("OBSIDIAN_IDLE_SAVE_MODEL", "sonnet")
     if model.lower() != "default":
         cmd += ["--model", model]
@@ -531,14 +599,38 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
     # The prompt goes on stdin, never as an argument: a long one passes the
     # Windows command-line limit and dies silently (see obsidian-bg-agent.sh).
     env = {**os.environ, CHILD_KEY: "1"}
-    fd = _private_append(log_path)
     try:
-        with os.fdopen(fd, "a", encoding="utf-8") as log:
+        with ExitStack() as stack:
+            raw = osb_env.env_value("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS")
+            if raw:
+                tags = {item.strip().lstrip("#").casefold() for item in raw.split(",")}
+                if not all(re.fullmatch(r"[\w/-]+", tag) for tag in tags):
+                    return "invalid_protected_tags"
+                # Use a file so a large Inbox cannot overflow the command line.
+                folder = stack.enter_context(tempfile.TemporaryDirectory())
+                settings = Path(folder) / "settings.json"
+                rules = json.dumps(_protected_settings(vault, tags))
+                if len(rules) > 2 * 1024 * 1024:
+                    return "settings_too_large"
+                settings.write_text(rules, encoding="utf-8")
+                cmd[1:1] = ["--permission-mode", "dontAsk", "--settings", str(settings)]
+                prompt += (
+                    "\nInbox notes with any of these frontmatter tags are link-only: "
+                    + ", ".join(sorted(tags))
+                    + ". Leave the originals and their catalog entries unchanged. "
+                    "Link to them and record updates in an editable note instead.\n"
+                )
+            else:
+                cmd[1:1] = ["--dangerously-skip-permissions", "--settings", NO_HOOKS]
+            fd = _private_append(log_path)
+            log = stack.enter_context(os.fdopen(fd, "a", encoding="utf-8"))
             log.write(f"\n--- idle save {datetime.now().isoformat(timespec='seconds')} ---\n")
             log.flush()
             proc = subprocess.run(cmd, input=prompt, text=True, cwd=vault, env=env,
                                   stdout=log, stderr=log, timeout=timeout)
             return proc.returncode
+    except (OSError, RuntimeError):
+        return "save_io_error"  # Give the turns back. Never retry without protection.
     except subprocess.TimeoutExpired:
         return "timeout"
 
