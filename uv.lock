@@ -463,7 +463,7 @@ wheels = [
 
 [[package]]
 name = "google-api-python-client"
-version = "2.203.0"
+version = "2.204.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "google-api-core" },
@@ -472,9 +472,9 @@ dependencies = [
     { name = "httplib2" },
     { name = "uritemplate" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/33/9d/afb51eb02d9fa9e1b04c49cee9311f674d516fbbae93b49c4f29b9746440/google_api_python_client-2.203.0.tar.gz", hash = "sha256:1ab7d533e189950ba7d1650949cf024363c259ff471d48f4d6c9420140977092", size = 16561154, upload-time = "2026-12-03T21:33:54.51Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/e3/a1183f0ad986e18615ceab97436b00ad7ebef44465f02235733063dba448/google_api_python_client-2.204.1.tar.gz", hash = "sha256:3ceead4353da46a8f9ee8b72e8685a548e9def14ccb4bb98b53d5f869c2f2391", size = 16646705, upload-time = "2026-12-10T21:31:09.937Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/64/ae/80dec30bc21e2ec4eac9345270d5e654b61eddb1b2aee6fa0b04d0d1a365/google_api_python_client-2.203.0-py3-none-any.whl", hash = "sha256:4f47a0b88437200964d934c63d1018f60a0e2a9ee12e7fdf955928cb9597897d", size = 17167746, upload-time = "2026-12-03T21:33:51.591Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/79/c666d78500986c50dea502d92495496711a32b3627371349a164aa0e07d1/google_api_python_client-2.204.1-py3-none-any.whl", hash = "sha256:26012074fbe9191b93f910d57083be17dfa9ba9a7da6382466058a3e175873a1", size = 17243455, upload-time = "2026-12-10T21:31:06.666Z" },
 ]
 
 [[package]]
