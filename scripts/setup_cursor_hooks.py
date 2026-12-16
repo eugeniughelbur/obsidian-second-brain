@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -61,9 +62,21 @@ HANDLERS = (
 PLUGIN_PREFIX = "obsidian-second-brain@"
 
 
-def claude_plugin_installed(home: Path) -> bool:
-    """True when the Claude Code plugin is installed for this user."""
-    path = home / ".claude" / "plugins" / "installed_plugins.json"
+def claude_plugin_installed(home: Path, env: dict | None = None) -> bool:
+    """True when the Claude Code plugin is installed for this user.
+
+    Looks under `~/.claude` and, when set, `$CLAUDE_CONFIG_DIR`: Claude Code keeps its
+    plugins in the second when the variable is set. Both count, because this only decides
+    whether Cursor can already see the plugin's hooks, and `--force` covers the rest.
+    """
+    configured = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR", "").strip()
+    folders = [home / ".claude"]
+    if configured:
+        folders.append(Path(configured).expanduser())
+    return any(_registry_has_plugin(f / "plugins" / "installed_plugins.json") for f in folders)
+
+
+def _registry_has_plugin(path: Path) -> bool:
     try:
         plugins = json.loads(path.read_text(encoding="utf-8")).get("plugins", {})
     except (OSError, ValueError, AttributeError):
