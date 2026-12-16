@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Keenable gets optional context (`RESEARCH_KEENABLE=1` only).** `/research --objective TEXT --client-model ID` pass an objective (at most 1,000 characters, public task context) and the calling agent's model id to the Keenable source, and the source sends a random per-run session id as a header. Other sources never see them; the objective is part of the cache key; a malformed model id is dropped; `RESEARCH_KEENABLE_CONTEXT=off` sends none of the three.
+
 ### Changed
 
 - **"Read `index.md` first" now has a size limit (#469).** Before, the skill and seven commands told an agent to read the whole catalog before anything else, and `/obsidian-world` budgeted that at 1-2K tokens. The catalog gains a line per note and, since #256, a line per MCP capture, so in a vault of a few thousand notes it ran to tens of thousands of tokens per session, and at 650 KB it no longer fitted in one read. Now the rule in `SKILL.md` and `references/vault-schema.md` keeps index-first while the file is under about 20 KB and says to search first and read only the section needed once it is larger. `/obsidian-world`, `/obsidian-ingest`, `/obsidian-export`, `/obsidian-learn`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-init` say the same in their own steps. Wording only: nothing changes for a vault under the size, and the steps that update or rebuild the index are untouched.
