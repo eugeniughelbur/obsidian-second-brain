@@ -10,10 +10,10 @@
 #
 # What it does:
 #   1. Validates the vault path
-#   2. Adds OBSIDIAN_VAULT_PATH to ~/.claude/settings.json
+#   2. Adds OBSIDIAN_VAULT_PATH to ~/.claude/settings.json ($CLAUDE_CONFIG_DIR when set)
 #   3. Wires the PostCompact background agent hook
 #   4. Makes the hook script executable
-#   5. Registers slash commands in ~/.claude/commands/
+#   5. Registers slash commands in ~/.claude/commands/ ($CLAUDE_CONFIG_DIR when set)
 #   6. Configures the MCP server for Claude Code (optional)
 
 set -euo pipefail
@@ -23,7 +23,11 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows shells, HOME elsewhere. See scripts/platform-home.sh.
 . "$SKILL_DIR/scripts/platform-home.sh"
 osb_platform_home
-SETTINGS="$OSB_HOME/.claude/settings.json"
+# Claude Code's config folder: $CLAUDE_CONFIG_DIR when set, else ~/.claude. A session
+# started with the variable loads nothing from ~/.claude, so settings and commands go there.
+CLAUDE_CONFIG="${CLAUDE_CONFIG_DIR:-$OSB_HOME/.claude}"
+CLAUDE_CONFIG="${CLAUDE_CONFIG/#\~/$OSB_HOME}"  # expand leading ~
+SETTINGS="$CLAUDE_CONFIG/settings.json"
 HOOK_SCRIPT="$SKILL_DIR/hooks/obsidian-bg-agent.sh"
 # The .sh wrapper, not the .py: it resolves an interpreter that actually runs
 # before handing over, which the bare `python3` name does not do on Windows (#269).
@@ -84,6 +88,7 @@ green "   Done - $SESSION_HOOK"
 step "2. Updating $SETTINGS..."
 
 if [[ ! -f "$SETTINGS" ]]; then
+  mkdir -p "$CLAUDE_CONFIG"
   echo "{}" > "$SETTINGS"
   echo "   Created $SETTINGS"
 fi
@@ -239,10 +244,10 @@ fi
 
 # ── register slash commands ──────────────────────────────────────────────────
 
-step "3. Registering slash commands in $OSB_HOME/.claude/commands/..."
+step "3. Registering slash commands in $CLAUDE_CONFIG/commands/..."
 
 COMMANDS_SRC="$SKILL_DIR/commands"
-COMMANDS_DST="$OSB_HOME/.claude/commands"
+COMMANDS_DST="$CLAUDE_CONFIG/commands"
 
 if [[ ! -d "$COMMANDS_SRC" ]]; then
   yellow "   No commands/ directory in skill - skipping"
