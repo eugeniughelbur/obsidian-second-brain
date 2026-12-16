@@ -1357,6 +1357,8 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **What it does:** After each reply a timer starts. If the chat is still quiet when it ends (5 minutes by default), a headless `claude -p` saves the new part of the chat, the way `/obsidian-save` does. When a chat closes or is cleared, it saves at once.
 
+**Short updates.** After an automatic save or a manual `/obsidian-save`, a short follow-up can qualify on either timer expiry or session end. Below the usual minimum, a greeting or thanks alone waits for the next exchange. A fresh chat still needs the minimum unless the user reports a completion such as "Sent it" or "I approved the change". These brief English phrases are matched locally. A qualifying update uses one Claude run and a successful save advances the offset, so closing the chat does not send it again.
+
 **What it sends:** only what the user and the agent said since the last save, read with the `scripts/session_archive.py` chat reader. Tool calls, tool output and injected context are dropped, and secret-shaped strings are masked. A hand-run `/obsidian-save` moves the start past what it saved. A failed save gives its turns back for the next one.
 
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
