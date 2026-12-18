@@ -4,10 +4,14 @@ does. Guards scripts/setup_settings_hook.py's pure register() (no real settings.
 touched here)."""
 from __future__ import annotations
 
+import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from _bash import BASH
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -89,3 +93,46 @@ def test_the_registered_command_runs_in_the_shell_that_executes_it(tmp_path):
     assert marker.is_file(), "the registered command did not run the hook"
     assert "\\" not in sh.HOOK_CMD
     assert sh.HOOK_CMD == sh.hook_command(sh.HOOK_PATH)
+
+
+# ── CLAUDE_CONFIG_DIR ────────────────────────────────────────────────────────
+
+def test_settings_path_defaults_to_the_home_claude_folder():
+    assert sh.settings_path({}) == Path.home() / ".claude" / "settings.json"
+    assert sh.settings_path({"CLAUDE_CONFIG_DIR": "  "}) == Path.home() / ".claude" / "settings.json"
+
+
+def test_settings_path_follows_claude_config_dir(tmp_path):
+    """A session started with CLAUDE_CONFIG_DIR loads nothing from ~/.claude, so the
+    hook registered there never ran."""
+    config = tmp_path / "claude-config"
+    assert sh.settings_path({"CLAUDE_CONFIG_DIR": str(config)}) == config / "settings.json"
+
+
+def test_main_writes_the_hooks_under_claude_config_dir(tmp_path, monkeypatch):
+    home, config = tmp_path / "home", tmp_path / "claude-config"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert sh.main() == 0
+    assert sh.HOOK_CMD in _commands(json.loads((config / "settings.json").read_text(encoding="utf-8")))
+    assert not (home / ".claude").exists()
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="setup.sh needs jq")
+def test_setup_sh_writes_settings_and_commands_under_claude_config_dir(tmp_path):
+    """setup.sh wrote the vault path and registered the slash commands under ~/.claude
+    whatever CLAUDE_CONFIG_DIR said."""
+    home, config, vault = tmp_path / "home", tmp_path / "claude-config", tmp_path / "vault"
+    for folder in (home, vault):
+        folder.mkdir()
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config),
+               OBSIDIAN_ENV_FILE=str(tmp_path / "osb.env"))
+    r = subprocess.run([BASH, str(REPO_ROOT / "scripts" / "setup.sh"), str(vault)],
+                       env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stderr
+    settings = json.loads((config / "settings.json").read_text(encoding="utf-8"))
+    assert settings["env"]["OBSIDIAN_VAULT_PATH"] == str(vault)
+    assert any((config / "commands").glob("*.md"))
+    assert not (home / ".claude").exists()

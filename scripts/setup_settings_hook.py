@@ -4,7 +4,8 @@
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Register the SessionStart context hook and the vault-first PreToolUse nudge in
-~/.claude/settings.json (idempotent).
+~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/settings.json when that variable is set
+(idempotent).
 
 install.sh calls this for the skill / manual install so slash commands get the skill
 root published into context, exactly as the plugin install does on its own. Without it,
@@ -17,6 +18,7 @@ valid JSON it prints a manual instruction and exits 0 rather than clobbering the
 from __future__ import annotations
 
 import json
+import os
 import shlex
 from pathlib import Path
 
@@ -88,8 +90,20 @@ def register_nudge(settings: dict) -> tuple[dict, str]:
     return settings, "added"
 
 
+def settings_path(env: dict | None = None) -> Path:
+    """Claude Code's user settings file: under `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+
+    A session started with `CLAUDE_CONFIG_DIR` loads nothing from `~/.claude`, so a hook
+    registered there never runs. Only the settings file moves: HOOK_PATH stays where
+    install.sh puts the skill.
+    """
+    configured = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR", "").strip()
+    base = Path(configured).expanduser() if configured else Path.home() / ".claude"
+    return base / "settings.json"
+
+
 def main() -> int:
-    path = Path.home() / ".claude" / "settings.json"
+    path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
 
     if path.is_file():

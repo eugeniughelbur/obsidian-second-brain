@@ -249,6 +249,8 @@ def _run_install_sh(tmp_path: Path, bin_dir: Path) -> tuple[subprocess.Completed
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     env.pop("OBSIDIAN_ENV_FILE", None)
+    # The settings now follow CLAUDE_CONFIG_DIR, which Claude Code sets in its own sessions.
+    env.pop("CLAUDE_CONFIG_DIR", None)
     r = subprocess.run([BASH, str(REPO_ROOT / "install.sh")], input="N\n", env=env,
                        capture_output=True, text=True, timeout=300)
     return r, home
