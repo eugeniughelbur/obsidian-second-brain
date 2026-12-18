@@ -1369,6 +1369,10 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **Safety:** same limits as the PostCompact agent: filesystem tools only, no MCP, add or update only. The save also runs with every hook off, so your own hooks do not fire on each save. One save runs at a time across all sessions. It skips headless runs, so it never saves its own run or the PostCompact agent's.
 
+**Optional capture protection.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS=codex,imported` to keep existing Markdown captures with either tag under `Inbox/` link-only. Use comma-separated tag names containing letters, digits, underscores, hyphens or slashes. The hook matches whole frontmatter tags case-insensitively in a scalar, inline list or block list. It ignores mentions in the body. Leave the setting unset for the usual behavior.
+
+Before launching Claude, the hook scans that folder and its subfolders. It writes temporary [Claude Code edit rules](https://code.claude.com/docs/en/permissions#read-and-edit) for matching files and uses `dontAsk` for that save. It also asks Claude to leave the catalog entries alone and link to the originals from an editable note. The catalog instruction is guidance. The file rules cover the notes present at scan time. Later arrivals are picked up on the next run. Unreadable notes and unclosed frontmatter get protection too. If the hook cannot prepare the rules it keeps the turns for retry. Manual saves and other sessions are unchanged.
+
 ---
 
 ## Vault-first reminder (PreToolUse hook)
