@@ -15,6 +15,7 @@ Audits an Obsidian vault for structural issues:
 - Empty folders
 - Wanted notes (links to notes not written yet - a wishlist, not errors)
 - Templates left in notes (unfilled Templater syntax)
+- A root PINNED.md that outgrew its budget or was left behind by a finished task
 
 Usage:
     python vault_health.py --path ~/my-vault
@@ -27,12 +28,15 @@ exclude list (additive, never overrides the hardcoded EXCLUDE_DIRS):
       "exclude-paths": ["Archive/Backup"],             # vault-relative path prefixes
       "rewrite_policy": "unattended",                  # opt out of the /obsidian-ingest
                                                        # confirm-before-rewrite gate (#250)
-      "source_quality_policy": "silent"                # mute the speculation-only-sources
+      "source_quality_policy": "silent",               # mute the speculation-only-sources
                                                        # warning (#258); default is warn
+      "pinned_max_bytes": 8000,                        # size budget for a root PINNED.md
+      "pinned_stale_days": 7                           # days unchanged before its pins
+                                                       # count as left behind
     }
 A missing or malformed file is ignored silently. See VaultExcludes, and
-load_rewrite_policy and load_source_quality_policy for the keys that are not about
-exclusions.
+load_rewrite_policy, load_source_quality_policy and load_pinned_limits for the keys
+that are not about exclusions.
 """
 
 import argparse
@@ -1420,6 +1424,98 @@ def check_source_quality_unlabelled(notes: dict, vault: Path) -> list:
     return issues
 
 
+# --- pinned task context ------------------------------------------------------
+# /obsidian-world lets an agent pin task facts to `PINNED.md` at the vault root,
+# loads the file at L0 in every session, and says to clear it when the task is
+# done. Nothing read or measured the file, so a pin nobody cleared was paid for
+# by every later session and nothing said so.
+PINNED_FILE = "PINNED.md"
+# About 2K tokens at the 4 bytes per token SKILL.md uses for `index.md` (20 KB,
+# roughly 5K tokens). That is the top of the L1 budget in /obsidian-world: a file
+# loaded at L0 (~170 tokens) that costs more than the whole next level is no
+# longer a pin.
+PINNED_MAX_BYTES = 8_000
+# The age at which check_stale_tasks turns an overdue task into a warning, and
+# the default window freshness_lint gives a fast fact. A pin is written for one
+# task in progress; a file nobody touched for a week is not serving one.
+PINNED_STALE_DAYS = 7
+
+
+def load_pinned_limits(vault: Path) -> tuple:
+    """(`pinned_max_bytes`, `pinned_stale_days`) from `<vault>/.vault-config.json`.
+
+    Same never-inferred contract as load_rewrite_policy (#250): a missing file,
+    a missing key, a malformed file, or a value that is not a positive whole
+    number all mean the default for that key."""
+    limits = [PINNED_MAX_BYTES, PINNED_STALE_DAYS]
+    cfg_path = vault / ".vault-config.json"
+    if not cfg_path.is_file():
+        return tuple(limits)
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return tuple(limits)
+    if not isinstance(data, dict):
+        return tuple(limits)
+    for i, key in enumerate(("pinned_max_bytes", "pinned_stale_days")):
+        value = data.get(key)
+        # bool is an int in Python; `true` is not a limit.
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            limits[i] = value
+    return tuple(limits)
+
+
+def check_pinned_file(vault: Path) -> list:
+    """A root `PINNED.md` that is over its size budget, or that nobody changed.
+
+    Two separate findings, because they are separate failures. Oversized: the
+    file took in progress notes or how-to text, or several tasks pinned to it
+    and none could clear it without wiping the others. Unchanged for more than
+    `pinned_stale_days`: the task it was written for is over and its facts are
+    still loaded as current.
+
+    Silent when the file is absent, and when it holds nothing but frontmatter,
+    headings and blank lines: that is a cleared file, however old.
+    """
+    path = vault / PINNED_FILE
+    try:
+        if not path.is_file():
+            return []
+        stat = path.stat()
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return []
+    body = FRONTMATTER_RE.sub("", text, count=1)
+    if not any(ln.strip() and not ln.lstrip().startswith("#") for ln in body.splitlines()):
+        return []
+
+    max_bytes, stale_days = load_pinned_limits(vault)
+    issues = []
+    if stat.st_size > max_bytes:
+        issues.append({
+            "type": "pinned_file",
+            "severity": "warning",
+            "message": (f"{PINNED_FILE} is {stat.st_size / 1000:.1f} KB, over its "
+                        f"{max_bytes / 1000:g} KB budget, and /obsidian-world loads it in "
+                        "every session. Remove the blocks of finished tasks; move progress "
+                        "notes to the dev log and how-to text to a reference note"),
+            "files": [PINNED_FILE],
+            "bytes": stat.st_size,
+        })
+    days = (TODAY - date.fromtimestamp(stat.st_mtime)).days
+    if days > stale_days:
+        issues.append({
+            "type": "pinned_file",
+            "severity": "warning",
+            "message": (f"{PINNED_FILE} has not changed for {days}d, so its pins likely "
+                        "belong to a finished task and every session still loads them as "
+                        "current. Remove the blocks whose task is done"),
+            "files": [PINNED_FILE],
+            "days_unchanged": days,
+        })
+    return issues
+
+
 def check_template_leftovers(notes: dict) -> list:
     issues = []
     for rel, note in notes.items():
@@ -1470,6 +1566,7 @@ def run_health_check(vault: Path) -> dict:
         ("Source quality", check_source_quality(notes, vault)),
         ("Source quality (unlabelled)", check_source_quality_unlabelled(notes, vault)),
         ("Semantic index coverage", check_semantic_index(vault, notes)),
+        ("Pinned file", check_pinned_file(vault)),
         ("Rewrite policy", check_rewrite_policy(vault)),
     ]
 
