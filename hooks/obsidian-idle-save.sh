@@ -13,7 +13,9 @@
 # session ends it saves at once.
 #
 # TRUST CAVEAT: like obsidian-bg-agent.sh, the save writes to the vault
-# UNATTENDED with --dangerously-skip-permissions, so it is OPT-IN and ships
+# UNATTENDED with --dangerously-skip-permissions by default. Setting
+# OBSIDIAN_IDLE_SAVE_PROTECT_TAGS switches idle save to per-run file rules
+# with dontAsk. Either way the hook is OPT-IN and ships
 # INERT. It does nothing unless OBSIDIAN_IDLE_SAVE_ENABLED=1 is set in the env
 # section of ~/.claude/settings.json, and a vault path is configured. setup.sh
 # never sets the flag. See hooks/idle-save.hook.example.json.

@@ -6,13 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Optional Git commit IDs in idle saves (#475).** Set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1` to include the ID from a successful `git commit` summary. Command text, subjects and raw output stay out. The session archive is unchanged.
+
 ### Changed
 
+- **Idle save can protect tagged Inbox captures.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS` to a comma-separated tag list. The save links to matching captures and uses per-run edit restrictions. Unset by default.
 - **"Read `index.md` first" now has a size limit (#469).** Before, the skill and seven commands told an agent to read the whole catalog before anything else, and `/obsidian-world` budgeted that at 1-2K tokens. The catalog gains a line per note and, since #256, a line per MCP capture, so in a vault of a few thousand notes it ran to tens of thousands of tokens per session, and at 650 KB it no longer fitted in one read. Now the rule in `SKILL.md` and `references/vault-schema.md` keeps index-first while the file is under about 20 KB and says to search first and read only the section needed once it is larger. `/obsidian-world`, `/obsidian-ingest`, `/obsidian-export`, `/obsidian-learn`, `/obsidian-reconcile`, `/obsidian-synthesize` and `/obsidian-init` say the same in their own steps. Wording only: nothing changes for a vault under the size, and the steps that update or rebuild the index are untouched.
 
 ### Fixed
 
 - **Keep replies sent through T3 Code (#475).** Idle save and the optional session archive now include a confirmed `send_to_user` message as agent speech. Failed and unconfirmed calls stay out.
+- **`obsidian_daily_note` finds the daily folder in a vault built by the skill (#483).** It read the folder from the second column of the `_CLAUDE.md` Folder Map, but the shipped template and `bootstrap_vault.py` put the folder in the first column and write `` `YYYY-MM-DD.md` `` in the second. So every bootstrapped vault, Obsidian and wiki style alike, got the path `YYYY-MM-DD.md/<date>.md`, the tool reported every daily note as missing, and an agent creating one would make a folder of that name. A backticked folder ending in `/` in the first column now wins, a `| Daily note | `path/` |` row still works, and a file name alone is ignored in favor of the folders on disk.
 - **Idle save keeps messages typed while the agent is working (#470).** Claude Code stores them as `queued_command` attachments, not user rows, so the reader dropped them, and they are often corrections. They now reach the excerpt and the session archive, marked "(typed while the agent was working)". Task notifications and messages from other agents arrive the same way but carry an `origin` or another mode, and stay out.
 - **Idle save dates each message by its own time, in local time (#470).** The reader merged a speaker's messages into one turn under the first one's time, so a question asked minutes after `/compact` carried the `/compact` time. Messages now merge only within the same minute. Excerpt times were UTC with the `Z` cut off, so evening work west of UTC was filed under the next day; they are now local, and the prompt says so and keeps quoted UTC times labelled UTC.
 - **A short last update is saved when a chat that was saved before closes (#475).** SessionEnd applied the 1,500-character minimum to the new turns too, so "Sent the draft." after a save was skipped, and a closed chat never gets another turn. A session saved before now sends its follow-up at any size on SessionEnd. Fresh small chats still need the minimum, a second end event finds nothing new, and a failed save is retried.
