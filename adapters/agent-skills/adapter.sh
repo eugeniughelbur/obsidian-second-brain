@@ -258,9 +258,9 @@ npx skills add ./dist/agent-skills -g -a antigravity -a codex -a opencode
 npx skills update
 \`\`\`
 
-Install the full set. The research and health skills call into
-\`${ASK_CORE}\`, so cherry-picking individual skills breaks those; the full-set
-install is the supported path.
+Install the full set by default. To install a subset, always include
+\`${ASK_CORE}\`. If you include \`research-deep\` or \`notebooklm\`, also include
+\`obsidian-save\` for the save step.
 
 ## Option B - manual copy (no skills.sh)
 
