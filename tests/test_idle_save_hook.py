@@ -488,6 +488,29 @@ def test_short_idle_decision_retries_then_is_saved_once(short_chat):
     assert save.call_count == 3
 
 
+@pytest.mark.parametrize("reply", [
+    "ok", "Okay!", "yes", "yep", "Sure.", "got it", "Sounds good!",
+    "ok thanks", "Yes, thank you.", "Thanks, got it!",
+])
+def test_acknowledgement_waits_for_session_end(short_chat, reply):
+    fire, save, offset = short_chat
+    fire(*chat("FIRST"))
+    before = offset.read_text()
+    fire(user(reply), agent("Recorded"), idle=True)
+    assert save.call_count == 1 and offset.read_text() == before
+    fire()
+    assert save.call_count == 2 and reply in save.call_args.args[0]
+    fire()
+    assert save.call_count == 2
+
+
+def test_acknowledgement_does_not_hide_a_decision(short_chat):
+    fire, save, _ = short_chat
+    fire(*chat("FIRST"))
+    fire(user("OK"), user("Yes, use option B."), idle=True)
+    assert save.call_count == 2 and "Yes, use option B." in save.call_args.args[0]
+
+
 @pytest.mark.parametrize("idle", [False, True])
 def test_thanks_alone_can_wait_for_a_real_follow_up(short_chat, idle):
     fire, save, offset = short_chat

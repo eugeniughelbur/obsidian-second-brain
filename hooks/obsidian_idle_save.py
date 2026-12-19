@@ -712,6 +712,12 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
 
 
 _COURTESY = re.compile(r"(?:thanks(?: a lot)?|thank you(?: very much)?|hi|hello|bye|cheers)[!., ]*", re.I)
+_ACKNOWLEDGEMENT = re.compile(
+    r"(?:(?:thanks|thank you)[!., ]+)?"
+    r"(?:ok(?:ay)?|yes|yep|sure|got it|sounds good)"
+    r"(?:[!., ]+(?:thanks|thank you))?[!., ]*",
+    re.I,
+)
 _COMPLETION = re.compile(
     r"^(?:(?:I|we)(?:'ve| have| just)? )?"
     r"(?:sent|done|approved|confirmed|finished|cancelled|canceled|resolved|shipped|merged|paid)\b",
@@ -719,8 +725,8 @@ _COMPLETION = re.compile(
 )
 
 
-def _short_update(turns: list[dict], continuing: bool) -> bool:
-    """A later decision may be only a few words. Ignore courtesy-only replies."""
+def _short_update(turns: list[dict], continuing: bool, *, closing: bool = False) -> bool:
+    """Keep short decisions. A bare acknowledgement can wait until SessionEnd."""
     from session_archive import QUEUED_NOTE
 
     for turn in turns:
@@ -730,6 +736,8 @@ def _short_update(turns: list[dict], continuing: bool) -> bool:
         for part in turn["text"].split("\n\n"):
             text = part.removeprefix(QUEUED_NOTE).strip()
             if not text or _COURTESY.fullmatch(text):
+                continue
+            if not closing and _ACKNOWLEDGEMENT.fullmatch(text):
                 continue
             if continuing or ("?" not in text and _COMPLETION.match(text)):
                 return True
@@ -777,7 +785,10 @@ def fire(args: argparse.Namespace) -> None:
         text, info, redactions = excerpt(tail, state / f".{session}.slice.jsonl")
         users = sum(1 for turn in info["turns"] if turn["role"] == "user")
         min_chars = _int("OBSIDIAN_IDLE_SAVE_MIN_CHARS", 1500, minimum=0)
-        if users == 0 or (len(text) < min_chars and not _short_update(info["turns"], continuing)):
+        if users == 0 or (
+            len(text) < min_chars
+            and not _short_update(info["turns"], continuing, closing=not args.delay)
+        ):
             # Not advanced: the turns stay and join the next excerpt. No
             # notification: the user only hears about a save once it ends.
             log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)

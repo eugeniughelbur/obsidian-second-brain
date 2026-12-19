@@ -637,7 +637,7 @@ uv run python scripts/bootstrap_vault.py --path ~/my-vault --name "Your Name" --
 PostCompact -> obsidian-bg-agent.sh -> claude -p (headless) -> vault updated
 ```
 
-**Idle save.** Turn on `OBSIDIAN_IDLE_SAVE_ENABLED=1` and a chat that goes quiet for 5 minutes saves itself. Closing a chat triggers the check immediately. Only new turns are sent, without tool output, with secrets masked. After a save, a short decision like "Use option B" can trigger the next idle save. A brief completion like "Sent it" also qualifies in a fresh chat. A short exchange with only thanks from the user waits for more context.
+**Idle save.** Turn on `OBSIDIAN_IDLE_SAVE_ENABLED=1` and a chat that goes quiet for 5 minutes saves itself. Closing a chat triggers the check immediately. Only new turns are sent, without tool output, with secrets masked. After a save, a short decision like "Use option B" can trigger the next idle save. A reply like "OK, thanks" waits until the chat closes or there is more to save. A brief completion like "Sent it" also qualifies in a fresh chat.
 
 In T3 Code, idle save and the optional session archive also keep replies delivered through `send_to_user`. Only the message text from a confirmed send is included.
 
