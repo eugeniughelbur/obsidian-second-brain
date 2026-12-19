@@ -23,10 +23,9 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows shells, HOME elsewhere. See scripts/platform-home.sh.
 . "$SKILL_DIR/scripts/platform-home.sh"
 osb_platform_home
-# Claude Code's config folder: $CLAUDE_CONFIG_DIR when set, else ~/.claude. A session
-# started with the variable loads nothing from ~/.claude, so settings and commands go there.
-CLAUDE_CONFIG="${CLAUDE_CONFIG_DIR:-$OSB_HOME/.claude}"
-CLAUDE_CONFIG="${CLAUDE_CONFIG/#\~/$OSB_HOME}"  # expand leading ~
+# Claude Code's config folder: $CLAUDE_CONFIG_DIR when set, else ~/.claude.
+osb_claude_dir
+CLAUDE_CONFIG="$OSB_CLAUDE_DIR"
 SETTINGS="$CLAUDE_CONFIG/settings.json"
 HOOK_SCRIPT="$SKILL_DIR/hooks/obsidian-bg-agent.sh"
 # The .sh wrapper, not the .py: it resolves an interpreter that actually runs

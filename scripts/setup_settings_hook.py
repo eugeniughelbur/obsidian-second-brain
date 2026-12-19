@@ -18,9 +18,12 @@ valid JSON it prints a manual instruction and exits 0 rather than clobbering the
 from __future__ import annotations
 
 import json
-import os
 import shlex
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import osb_env  # noqa: E402  (depends on the sys.path insert above)
 
 # The hook is registered at the canonical skill-install location (a symlink or a direct
 # clone that install.sh sets up), not the repo clone path, so it stays valid if the repo
@@ -97,9 +100,7 @@ def settings_path(env: dict | None = None) -> Path:
     registered there never runs. Only the settings file moves: HOOK_PATH stays where
     install.sh puts the skill.
     """
-    configured = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR", "").strip()
-    base = Path(configured).expanduser() if configured else Path.home() / ".claude"
-    return base / "settings.json"
+    return osb_env.claude_dir(env) / "settings.json"
 
 
 def main() -> int:

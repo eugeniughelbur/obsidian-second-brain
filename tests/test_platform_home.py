@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 from _bash import BASH
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -76,3 +78,44 @@ def test_every_sourcing_script_still_parses():
     for rel in SOURCING:
         r = subprocess.run([BASH, "-n", str(REPO_ROOT / rel)], capture_output=True, text=True)
         assert r.returncode == 0, f"{rel}: {r.stderr}"
+
+
+@pytest.mark.parametrize("value, expected", [
+    (None, "{home}/.claude"),
+    ("  ", "{home}/.claude"),
+    ("~", "{home}"),
+    ("~/cfg", "{home}/cfg"),
+    (" ~/my cfg ", "{home}/my cfg"),
+    ("/opt/cfg", "/opt/cfg"),
+    # Not "{home}alice/cfg", and no RuntimeError from expanduser().
+    ("~nosuchuser_osb/cfg", "~nosuchuser_osb/cfg"),
+])
+def test_both_halves_resolve_the_same_claude_dir(tmp_path, value, expected):
+    """One install must not land in two folders because bash and Python read
+    CLAUDE_CONFIG_DIR differently."""
+    env = dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path))
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    if value is not None:
+        env["CLAUDE_CONFIG_DIR"] = value
+    python = subprocess.run(
+        [sys.executable, "-c", "import osb_env; print(osb_env.claude_dir().as_posix())"],
+        env=env, cwd=REPO_ROOT / "scripts", capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert python == expected.format(home=tmp_path.as_posix())
+    if os.name == "nt":
+        return  # Git Bash spells the drive /c/ and rewrites /opt; the next test covers it
+    bash = subprocess.run(
+        [BASH, "-c", f'set -eu; . "{HELPER}"; osb_claude_dir; printf "%s" "$OSB_CLAUDE_DIR"'],
+        env=env, capture_output=True, text=True, check=True,
+    ).stdout
+    assert bash == python
+
+
+def test_the_windows_arm_reads_a_native_claude_config_dir(tmp_path):
+    r = subprocess.run(
+        [BASH, "-c", f'. "{HELPER}"; OSB_WIN=1; OSB_HOME=/c/Users/me; '
+         'CLAUDE_CONFIG_DIR=$1; osb_claude_dir; printf "%s" "$OSB_CLAUDE_DIR"',
+         "_", "~\\claude cfg"],
+        capture_output=True, text=True, check=True,
+    )
+    assert r.stdout == "/c/Users/me/claude cfg"

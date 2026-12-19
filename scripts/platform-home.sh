@@ -48,3 +48,24 @@ osb_env_file() {
   OSB_ENV_FILE="${OBSIDIAN_ENV_FILE:-$OSB_HOME/.config/obsidian-second-brain/.env}"
   if [[ "$OSB_WIN" = 1 ]]; then OSB_ENV_FILE="${OSB_ENV_FILE//\\//}"; fi
 }
+
+# Claude Code's config folder, for the bash half: sets OSB_CLAUDE_DIR to
+# $CLAUDE_CONFIG_DIR when set, else ~/.claude. A session started with the variable
+# loads nothing from ~/.claude, so everything an installer gives it goes here.
+#
+# The Python half is claude_dir() in scripts/osb_env.py and the two must agree, so
+# one install never lands in two folders: both trim the value and expand only `~`
+# and `~/...`. `~name` stays literal; a bare prefix match would turn ~alice into
+# /Users/mealice. tests/test_platform_home.py runs both on the same values.
+osb_claude_dir() {
+  [ -n "${OSB_HOME:-}" ] || osb_platform_home
+  OSB_CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-}"
+  OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR#"${OSB_CLAUDE_DIR%%[![:space:]]*}"}"
+  OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR%"${OSB_CLAUDE_DIR##*[![:space:]]}"}"
+  if [ "$OSB_WIN" = 1 ]; then OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR//\\//}"; fi
+  case "$OSB_CLAUDE_DIR" in
+    "") OSB_CLAUDE_DIR="$OSB_HOME/.claude" ;;
+    "~") OSB_CLAUDE_DIR="$OSB_HOME" ;;
+    "~/"*) OSB_CLAUDE_DIR="$OSB_HOME/${OSB_CLAUDE_DIR#??}" ;;
+  esac
+}
