@@ -96,8 +96,6 @@ def test_every_sourcing_script_still_parses():
     ("~/cfg", "{home}/cfg"),
     (" ~/my cfg ", "{home}/my cfg"),
     ("/opt/cfg", "/opt/cfg"),
-    # Not "{home}alice/cfg", and no RuntimeError from expanduser().
-    ("~nosuchuser_osb/cfg", "~nosuchuser_osb/cfg"),
 ])
 def test_both_halves_resolve_the_same_claude_dir(tmp_path, value, expected):
     """One install must not land in two folders because bash and Python read
@@ -118,6 +116,20 @@ def test_both_halves_resolve_the_same_claude_dir(tmp_path, value, expected):
         env=env, capture_output=True, text=True, check=True,
     ).stdout
     assert bash == python
+
+
+@pytest.mark.parametrize("value", ["cfg", "./cfg", "~nosuchuser_osb/cfg"])
+def test_a_relative_claude_config_dir_is_refused(tmp_path, value):
+    """The hooks are registered by path and run from any folder, so a relative one only
+    worked where the installer ran. `~name` used to become "{home}name"."""
+    env = dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path), CLAUDE_CONFIG_DIR=value)
+    for command in ([BASH, str(REPO_ROOT / "install.sh")],
+                    [BASH, str(REPO_ROOT / "scripts" / "quick-install.sh")],
+                    [sys.executable, str(REPO_ROOT / "scripts" / "setup_settings_hook.py")]):
+        r = subprocess.run(command, env=env, cwd=tmp_path, input="N\n",
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode != 0 and "must be an absolute path" in r.stderr, command
+        assert list(tmp_path.iterdir()) == []
 
 
 def test_the_windows_arm_reads_a_native_claude_config_dir(tmp_path):

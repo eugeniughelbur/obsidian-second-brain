@@ -52,7 +52,8 @@ def claude_dir(env: dict | None = None) -> Path:
 
     Mirrors `osb_claude_dir` in `scripts/platform-home.sh`. Only `~` and `~/...` are
     expanded: `~name` stays literal, because `expanduser()` raises RuntimeError when
-    there is no such user and the bash half cannot look one up.
+    there is no such user and the bash half cannot look one up. The installers refuse
+    a value that is still relative.
     """
     value = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR", "").strip()
     if not value:

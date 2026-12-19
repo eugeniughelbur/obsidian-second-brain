@@ -110,6 +110,10 @@ def settings_path(env: dict | None = None) -> Path:
 
 def main() -> int:
     path = settings_path()
+    if not path.is_absolute():
+        print(f"error: CLAUDE_CONFIG_DIR must be an absolute path or start with ~/ (got {path.parent})",
+              file=sys.stderr)
+        return 1
     path.parent.mkdir(parents=True, exist_ok=True)
 
     if path.is_file():

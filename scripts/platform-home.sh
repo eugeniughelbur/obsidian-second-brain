@@ -55,8 +55,10 @@ osb_env_file() {
 #
 # The Python half is claude_dir() in scripts/osb_env.py and the two must agree, so
 # one install never lands in two folders: both trim the value and expand only `~`
-# and `~/...`. `~name` stays literal; a bare prefix match would turn ~alice into
-# /Users/mealice. tests/test_platform_home.py runs both on the same values, and fails
+# and `~/...`. A bare prefix match would turn ~alice into /Users/mealice.
+#
+# Any other relative value, `~name` included, is an error: the hooks are registered by
+# path and run from whatever folder a session is in. tests/test_platform_home.py runs both on the same values, and fails
 # when the inline copy in scripts/quick-install.sh drifts.
 osb_claude_dir() {
   [ -n "${OSB_HOME:-}" ] || osb_platform_home
@@ -68,5 +70,10 @@ osb_claude_dir() {
     "") OSB_CLAUDE_DIR="$OSB_HOME/.claude" ;;
     "~") OSB_CLAUDE_DIR="$OSB_HOME" ;;
     "~/"*) OSB_CLAUDE_DIR="$OSB_HOME/${OSB_CLAUDE_DIR#??}" ;;
+  esac
+  case "$OSB_CLAUDE_DIR" in
+    /*|[A-Za-z]:/*) ;;
+    *) echo "Error: CLAUDE_CONFIG_DIR must be an absolute path or start with ~/ (got $OSB_CLAUDE_DIR)" >&2
+       return 1 ;;
   esac
 }

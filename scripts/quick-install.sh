@@ -42,6 +42,11 @@ osb_claude_dir() {
     "~") OSB_CLAUDE_DIR="$OSB_HOME" ;;
     "~/"*) OSB_CLAUDE_DIR="$OSB_HOME/${OSB_CLAUDE_DIR#??}" ;;
   esac
+  case "$OSB_CLAUDE_DIR" in
+    /*|[A-Za-z]:/*) ;;
+    *) echo "Error: CLAUDE_CONFIG_DIR must be an absolute path or start with ~/ (got $OSB_CLAUDE_DIR)" >&2
+       return 1 ;;
+  esac
 }
 osb_claude_dir
 SKILL_HOME="$OSB_CLAUDE_DIR/skills/obsidian-second-brain"
