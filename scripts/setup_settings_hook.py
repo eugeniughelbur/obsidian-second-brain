@@ -32,7 +32,8 @@ import osb_env  # noqa: E402  (depends on the sys.path insert above)
 # Alias on a stock Windows install: it exists, prints nothing, exits non-zero, so
 # the hook injected nothing and said nothing (#269). The wrapper resolves an
 # interpreter that runs before handing over.
-HOOK_PATH = Path.home() / ".claude" / "skills" / "obsidian-second-brain" / "hooks" / "load_vault_context.sh"
+SKILL_HOOKS = osb_env.claude_dir() / "skills" / "obsidian-second-brain" / "hooks"
+HOOK_PATH = SKILL_HOOKS / "load_vault_context.sh"
 
 
 def hook_command(path: Path) -> str:
@@ -54,7 +55,7 @@ HOOK_CMD = hook_command(HOOK_PATH)
 # search the vault, to use OSB search instead (it skips _export/, .trash/ and
 # backup copies), and on Bash calls that write a note, to use Write or Edit so the
 # write-time check runs. Never blocks; OSB_VAULT_NUDGE=0 turns it off.
-NUDGE_PATH = Path.home() / ".claude" / "skills" / "obsidian-second-brain" / "hooks" / "vault-first-nudge.sh"
+NUDGE_PATH = SKILL_HOOKS / "vault-first-nudge.sh"
 NUDGE_CMD = hook_command(NUDGE_PATH)
 NUDGE_MATCHER = "Grep|Glob|Bash"
 
@@ -97,8 +98,8 @@ def settings_path(env: dict | None = None) -> Path:
     """Claude Code's user settings file: under `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
 
     A session started with `CLAUDE_CONFIG_DIR` loads nothing from `~/.claude`, so a hook
-    registered there never runs. Only the settings file moves: HOOK_PATH stays where
-    install.sh puts the skill.
+    registered there never runs. HOOK_PATH and NUDGE_PATH use the same folder, which
+    is where install.sh links the skill.
     """
     return osb_env.claude_dir(env) / "settings.json"
 

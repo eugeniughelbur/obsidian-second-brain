@@ -51,6 +51,15 @@ def test_the_inline_copies_match_the_helper():
         assert copy == canonical, f"{rel} drifted from scripts/platform-home.sh"
 
 
+def test_the_inline_claude_dir_matches_the_helper():
+    def body(path: Path) -> str:
+        text = path.read_text(encoding="utf-8")
+        start = text.index("osb_claude_dir() {")
+        return text[start:text.index("\n}\n", start)]
+
+    assert body(REPO_ROOT / "scripts" / "quick-install.sh") == body(HELPER)
+
+
 def test_the_other_scripts_source_the_helper_instead_of_copying_it():
     for rel in SOURCING:
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")

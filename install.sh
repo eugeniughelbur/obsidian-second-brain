@@ -15,7 +15,9 @@ osb_platform_home
 . "$SKILL_DIR/scripts/python-interpreter.sh"
 # osb_link_launcher: the `osb` terminal command.
 . "$SKILL_DIR/scripts/link-launcher.sh"
-CLAUDE_DIR="$OSB_HOME/.claude"
+# $CLAUDE_CONFIG_DIR when set, else ~/.claude: commands, skill link and hooks together.
+osb_claude_dir
+CLAUDE_DIR="$OSB_CLAUDE_DIR"
 COMMANDS_DIR="$CLAUDE_DIR/commands"
 SKILLS_DIR="$CLAUDE_DIR/skills"
 CONFIG_DIR="$OSB_HOME/.config/obsidian-second-brain"
@@ -37,7 +39,7 @@ case "$(uname -s)" in
   *) IS_WINDOWS=0 ;;
 esac
 
-# Link commands into ~/.claude/commands/ (copy on Windows without Developer Mode)
+# Link commands into $CLAUDE_DIR/commands/ (copy on Windows without Developer Mode)
 echo "Installing slash commands..."
 COMMANDS_COPIED=0
 for file in "$SKILL_DIR/commands/"*.md; do
@@ -60,7 +62,7 @@ if [ "$COMMANDS_COPIED" -eq 1 ]; then
   echo "  (symlinks require Developer Mode - commands were copied; run update.sh to refresh)"
 fi
 
-# Link skill into ~/.claude/skills/
+# Link skill into $CLAUDE_DIR/skills/
 SKILL_LINK="$SKILLS_DIR/obsidian-second-brain"
 if [ -e "$SKILL_LINK" ]; then
   echo "Skill already linked at $SKILL_LINK"

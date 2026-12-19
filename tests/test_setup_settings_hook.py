@@ -109,15 +109,66 @@ def test_settings_path_follows_claude_config_dir(tmp_path):
     assert sh.settings_path({"CLAUDE_CONFIG_DIR": str(config)}) == config / "settings.json"
 
 
-def test_main_writes_the_hooks_under_claude_config_dir(tmp_path, monkeypatch):
-    home, config = tmp_path / "home", tmp_path / "claude-config"
+def _run(script: str, home: Path, config: Path) -> subprocess.CompletedProcess:
+    """A root script against a throwaway home, with CLAUDE_CONFIG_DIR set."""
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config))
+    env.pop("OBSIDIAN_ENV_FILE", None)
+    return subprocess.run([BASH, str(REPO_ROOT / script)], input="N\n", env=env,
+                          capture_output=True, text=True, timeout=300)
+
+
+def test_install_sh_puts_the_whole_install_under_claude_config_dir(tmp_path):
+    """The hooks went to $CLAUDE_CONFIG_DIR while the commands and the skill link stayed
+    in ~/.claude, so a session got the hooks without the commands or the skill."""
+    home, config = tmp_path / "home", tmp_path / "claude config"
     home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
-    assert sh.main() == 0
-    assert sh.HOOK_CMD in _commands(json.loads((config / "settings.json").read_text(encoding="utf-8")))
+    r = _run("install.sh", home, config)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+
+    sources = {f.name for f in (REPO_ROOT / "commands").glob("*.md")}
+    assert {f.name for f in (config / "commands").glob("*.md")} == sources
+    hooks = json.loads((config / "settings.json").read_text(encoding="utf-8"))["hooks"]
+    skill_hooks = config / "skills" / "obsidian-second-brain" / "hooks"
+    for event, name in (("SessionStart", "load_vault_context.sh"),
+                        ("PreToolUse", "vault-first-nudge.sh")):
+        commands = [h["command"] for group in hooks[event] for h in group["hooks"]]
+        assert commands == [sh.hook_command(skill_hooks / name)]
+        if os.name != "nt":  # no skill link without Developer Mode
+            assert (skill_hooks / name).is_file()
     assert not (home / ".claude").exists()
+
+
+def _checkout_without_git(tmp_path: Path) -> Path:
+    """What update.sh needs, with no .git so that it pulls nothing."""
+    repo = tmp_path / "repo"
+    for folder in ("scripts", "commands", "bin"):
+        shutil.copytree(REPO_ROOT / folder, repo / folder,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(REPO_ROOT / "update.sh", repo / "update.sh")
+    return repo
+
+
+def test_update_sh_refreshes_copied_commands_under_claude_config_dir(tmp_path):
+    repo, home, config = _checkout_without_git(tmp_path), tmp_path / "home", tmp_path / "cfg"
+    home.mkdir()
+    (config / "commands").mkdir(parents=True)
+    copied = config / "commands" / "obsidian-save.md"
+    copied.write_text("old", encoding="utf-8")
+    r = _run(str(repo / "update.sh"), home, config)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    assert copied.read_bytes() == (repo / "commands" / "obsidian-save.md").read_bytes()
+    assert not (home / ".claude").exists()
+
+
+def test_update_sh_names_install_sh_when_nothing_is_installed_there(tmp_path):
+    """An install from before install.sh followed the variable has no commands folder
+    under it. cp into a missing folder would end update.sh half way (set -e)."""
+    repo, home, config = _checkout_without_git(tmp_path), tmp_path / "home", tmp_path / "cfg"
+    home.mkdir()
+    r = _run(str(repo / "update.sh"), home, config)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    assert "install.sh" in r.stdout and "Done." in r.stdout
+    assert not config.exists()
 
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="setup.sh needs jq")
