@@ -39,6 +39,14 @@ ENV_FILE="$OSB_ENV_FILE"
 green()  { printf '\033[0;32m%s\033[0m\n' "$1"; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$1"; }
 red()    { printf '\033[0;31m%s\033[0m\n' "$1"; }
+# A path as the shell that runs the hook will read it: quoted when it needs to be, as
+# shlex.quote does in setup_settings_hook.py, so a path with a space stays one word.
+shell_quote() {
+  case "$1" in
+    *[!A-Za-z0-9_@%+=:,./-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 step()   { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -123,7 +131,14 @@ fi
 
 # ── add PostCompact hook ──────────────────────────────────────────────────────
 
-HOOK_CMD="$HOOK_SCRIPT"
+HOOK_CMD="$(shell_quote "$HOOK_SCRIPT")"
+
+# An earlier run registered the bare path, which never ran if it has a space in it.
+if [[ "$HOOK_CMD" != "$HOOK_SCRIPT" ]]; then
+  jq --arg raw "$HOOK_SCRIPT" --arg cmd "$HOOK_CMD" '
+    (.hooks.PostCompact[]?.hooks[]? | select(.command == $raw) | .command) = $cmd
+  ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+fi
 
 # Check if hook already exists
 EXISTING=$(jq -r '
@@ -155,7 +170,7 @@ fi
 
 # ── add SessionStart hook ────────────────────────────────────────────────────
 
-SESSION_HOOK_CMD="$SESSION_HOOK"
+SESSION_HOOK_CMD="$(shell_quote "$SESSION_HOOK")"
 
 # Matched on the script name, not the whole command: an install made before #269
 # registered `python3 <...>/load_vault_context.py`, and that is exactly the
@@ -203,6 +218,7 @@ fi
 
 NUDGE_HOOK="$SKILL_DIR/hooks/vault-first-nudge.sh"
 [[ -f "$NUDGE_HOOK" ]] && chmod +x "$NUDGE_HOOK"
+NUDGE_CMD="$(shell_quote "$NUDGE_HOOK")"
 
 EXISTING_NUDGE=$(jq -r '
   .hooks.PreToolUse // [] |
@@ -211,10 +227,10 @@ EXISTING_NUDGE=$(jq -r '
 ' "$SETTINGS" 2>/dev/null | grep -F "vault-first-nudge" || true)
 
 if [[ -n "$EXISTING_NUDGE" ]]; then
-  if [[ "$EXISTING_NUDGE" == "$NUDGE_HOOK" ]]; then
+  if [[ "$EXISTING_NUDGE" == "$NUDGE_CMD" ]]; then
     yellow "   PreToolUse nudge already configured - skipping"
   else
-    jq --arg cmd "$NUDGE_HOOK" '
+    jq --arg cmd "$NUDGE_CMD" '
       .hooks.PreToolUse = [
         .hooks.PreToolUse[]? |
         .hooks = [
@@ -227,7 +243,7 @@ if [[ -n "$EXISTING_NUDGE" ]]; then
     green "   PreToolUse nudge path refreshed"
   fi
 else
-  jq --arg cmd "$NUDGE_HOOK" '
+  jq --arg cmd "$NUDGE_CMD" '
     .hooks = (.hooks // {}) |
     .hooks.PreToolUse = (.hooks.PreToolUse // []) + [{
       "matcher": "Grep|Glob|Bash",

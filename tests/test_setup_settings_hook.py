@@ -217,3 +217,36 @@ def test_setup_sh_writes_settings_and_commands_under_claude_config_dir(tmp_path)
     assert settings["env"]["OBSIDIAN_VAULT_PATH"] == str(vault)
     assert any((config / "commands").glob("*.md"))
     assert not (home / ".claude").exists()
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="setup.sh needs jq")
+def test_setup_sh_quotes_the_hooks_of_a_skill_in_a_folder_with_a_space(tmp_path):
+    """quick-install.sh clones under CLAUDE_CONFIG_DIR. With a space in it, setup.sh
+    replaced the quoted hook commands with bare paths, and no hook ran."""
+    home, vault, config = tmp_path / "home", tmp_path / "vault", tmp_path / "it's my cfg"
+    skill = config / "skills" / "obsidian-second-brain"
+    for folder in (home, vault, skill):
+        folder.mkdir(parents=True)
+    for folder in ("scripts", "hooks", "commands"):
+        shutil.copytree(REPO_ROOT / folder, skill / folder,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config),
+               OBSIDIAN_ENV_FILE=str(tmp_path / "osb.env"))
+    names = {"SessionStart": "load_vault_context.sh", "PreToolUse": "vault-first-nudge.sh",
+             "PostCompact": "obsidian-bg-agent.sh"}
+    settings = config / "settings.json"
+    # What an earlier setup.sh left behind.
+    settings.write_text(json.dumps({"hooks": {
+        event: [{"matcher": "", "hooks": [{"type": "command", "command": str(skill / "hooks" / name)}]}]
+        for event, name in names.items()}}), encoding="utf-8")
+    for _ in range(2):  # the second run must change nothing
+        r = subprocess.run([BASH, str(skill / "scripts" / "setup.sh"), str(vault)],
+                           env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, r.stderr
+        hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
+        for event, name in names.items():
+            commands = [h["command"] for group in hooks[event] for h in group["hooks"]]
+            assert len(commands) == 1, commands
+            words = subprocess.run([BASH, "-c", f"printf '%s\\n' {commands[0]}"],
+                                   capture_output=True, text=True, check=True).stdout.splitlines()
+            assert len(words) == 1 and words[0].endswith(f"it's my cfg/skills/obsidian-second-brain/hooks/{name}")
