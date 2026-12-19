@@ -183,6 +183,7 @@ def test_setup_sh_writes_settings_and_commands_under_claude_config_dir(tmp_path)
     r = subprocess.run([BASH, str(REPO_ROOT / "scripts" / "setup.sh"), str(vault)],
                        env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
+    assert "~/.claude/settings.json" not in r.stdout  # the hint names the file it wrote
     settings = json.loads((config / "settings.json").read_text(encoding="utf-8"))
     assert settings["env"]["OBSIDIAN_VAULT_PATH"] == str(vault)
     assert any((config / "commands").glob("*.md"))
