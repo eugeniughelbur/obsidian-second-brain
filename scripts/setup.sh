@@ -133,22 +133,31 @@ fi
 
 HOOK_CMD="$(shell_quote "$HOOK_SCRIPT")"
 
-# An earlier run registered the bare path, which never ran if it has a space in it.
-if [[ "$HOOK_CMD" != "$HOOK_SCRIPT" ]]; then
-  jq --arg raw "$HOOK_SCRIPT" --arg cmd "$HOOK_CMD" '
-    (.hooks.PostCompact[]?.hooks[]? | select(.command == $raw) | .command) = $cmd
-  ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
-fi
-
-# Check if hook already exists
+# Matched on the script name, like the two hooks below: the path in an existing entry
+# may be unquoted, from a clone since moved, or spelled another way on Windows
+# (C:\, C:/, /c/), and a second entry would run the agent twice.
 EXISTING=$(jq -r '
   .hooks.PostCompact // [] |
   .[].hooks // [] |
   .[].command // ""
-' "$SETTINGS" 2>/dev/null | grep -F "$HOOK_CMD" || true)
+' "$SETTINGS" 2>/dev/null | grep -F "obsidian-bg-agent" || true)
 
 if [[ -n "$EXISTING" ]]; then
-  yellow "   PostCompact hook already configured - skipping"
+  if [[ "$EXISTING" == "$HOOK_CMD" ]]; then
+    yellow "   PostCompact hook already configured - skipping"
+  else
+    jq --arg cmd "$HOOK_CMD" '
+      .hooks.PostCompact = [
+        .hooks.PostCompact[]? |
+        .hooks = [
+          .hooks[]? |
+          if ((.command // "") | contains("obsidian-bg-agent"))
+          then .command = $cmd else . end
+        ]
+      ]
+    ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    green "   PostCompact hook path refreshed"
+  fi
 else
   jq --arg cmd "$HOOK_CMD" '
     .hooks = (.hooks // {}) |

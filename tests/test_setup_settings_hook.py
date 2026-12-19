@@ -220,9 +220,11 @@ def test_setup_sh_writes_settings_and_commands_under_claude_config_dir(tmp_path)
 
 
 @pytest.mark.skipif(shutil.which("jq") is None, reason="setup.sh needs jq")
-def test_setup_sh_quotes_the_hooks_of_a_skill_in_a_folder_with_a_space(tmp_path):
+@pytest.mark.parametrize("old_clone", [None, "/old/clone", "C:\\old\\clone"])
+def test_setup_sh_quotes_the_hooks_of_a_skill_in_a_folder_with_a_space(tmp_path, old_clone):
     """quick-install.sh clones under CLAUDE_CONFIG_DIR. With a space in it, setup.sh
-    replaced the quoted hook commands with bare paths, and no hook ran."""
+    replaced the quoted hook commands with bare paths, and no hook ran. Each hook keeps
+    one entry, whatever path the earlier one has."""
     home, vault, config = tmp_path / "home", tmp_path / "vault", tmp_path / "it's my cfg"
     skill = config / "skills" / "obsidian-second-brain"
     for folder in (home, vault, skill):
@@ -235,9 +237,10 @@ def test_setup_sh_quotes_the_hooks_of_a_skill_in_a_folder_with_a_space(tmp_path)
     names = {"SessionStart": "load_vault_context.sh", "PreToolUse": "vault-first-nudge.sh",
              "PostCompact": "obsidian-bg-agent.sh"}
     settings = config / "settings.json"
-    # What an earlier setup.sh left behind.
+    # What an earlier setup.sh left behind: this clone's bare path, or another clone's.
+    before = old_clone or str(skill)
     settings.write_text(json.dumps({"hooks": {
-        event: [{"matcher": "", "hooks": [{"type": "command", "command": str(skill / "hooks" / name)}]}]
+        event: [{"matcher": "", "hooks": [{"type": "command", "command": f"{before}/hooks/{name}"}]}]
         for event, name in names.items()}}), encoding="utf-8")
     for _ in range(2):  # the second run must change nothing
         r = subprocess.run([BASH, str(skill / "scripts" / "setup.sh"), str(vault)],
