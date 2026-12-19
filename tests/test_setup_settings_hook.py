@@ -160,6 +160,21 @@ def test_update_sh_refreshes_copied_commands_under_claude_config_dir(tmp_path):
     assert not (home / ".claude").exists()
 
 
+def test_update_sh_leaves_a_commands_folder_without_the_skill_alone(tmp_path):
+    """The folder can exist with only the user's own commands in it. update.sh replaced
+    the ones that share a name with ours and copied in the rest."""
+    repo, home, config = _checkout_without_git(tmp_path), tmp_path / "home", tmp_path / "cfg"
+    home.mkdir()
+    (config / "commands").mkdir(parents=True)
+    own = config / "commands" / "research.md"
+    own.write_text("my own command", encoding="utf-8")
+    r = _run(str(repo / "update.sh"), home, config)
+    assert r.returncode == 0, r.stdout[-1500:] + r.stderr[-1500:]
+    assert "install.sh" in r.stdout
+    assert own.read_text(encoding="utf-8") == "my own command"
+    assert list((config / "commands").iterdir()) == [own]
+
+
 def test_update_sh_names_install_sh_when_nothing_is_installed_there(tmp_path):
     """An install from before install.sh followed the variable has no commands folder
     under it. cp into a missing folder would end update.sh half way (set -e)."""
