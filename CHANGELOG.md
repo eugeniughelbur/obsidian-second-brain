@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Optional TranscriptFetch fallback for `/youtube` and Instagram and TikTok videos in `/obsidian-ingest` (#491, by @chandlercasey13).** `scripts/research/lib/transcriptfetch.py` runs only when `TRANSCRIPTFETCH_API_KEY` is set (read with `get_optional()`), and only for a transcript the free method left empty. `/youtube` asks it after youtube-transcript-api and Tapline both return none, so Tapline wins when both keys are set; the note's preamble then names TranscriptFetch as the transcript source. It follows `TRANSCRIPT_LANGUAGES` like the free path. `/obsidian-ingest` keeps WebFetch first for Instagram and TikTok video URLs and runs `python -m scripts.research.lib.transcriptfetch <url>` only when WebFetch gets no post text; the YouTube methods gain a TranscriptFetch step after Tapline and before the oEmbed fallback. Captions only by default: audio transcription, which Instagram videos need because they have no caption track, runs only with `TRANSCRIPTFETCH_TRANSCRIBE_AUDIO=1`, so nobody pays per minute by surprise. TranscriptFetch is paid and the video or post URL is sent to it. The request carries the toolkit's bare User-Agent, no retries, and one usage-log entry per call; it never raises.
+
 ### Fixed
 
 - **Keep automated notices separate from user replies (#475).** Idle save and the session archive label recognized T3 Code PR updates, scheduled reminders and Orca check-backs as automation. A notification and the agent's response alone no longer start an idle save.
