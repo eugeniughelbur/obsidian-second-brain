@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vault_folders import root_folder  # noqa: E402
 from vault_health import VaultExcludes  # noqa: E402
 
 FORMATS = {
@@ -136,7 +137,7 @@ def discover(vault: Path, source: Path, outputs=()) -> dict:
 def receipts(vault: Path) -> dict:
     """Only completion receipts establish progress; captures and prose do not."""
     latest, timestamps = {}, {}
-    logs = checked(vault / "Logs")
+    logs = checked(vault / root_folder(vault, "Logs"))
     paths = [vault / "log.md", *sorted(logs.glob("????-??-??.md"))]
     for path in paths:
         checked(path)
@@ -249,7 +250,7 @@ def complete(vault: Path, outcome: dict, raw_root=None) -> dict:
     raw_root = checked(local_path(vault, raw_root or "raw"))
     if not raw_root.is_relative_to(vault):
         raise ValueError("Raw captures must remain inside the vault")
-    checked(vault / "Logs")
+    logs = checked(vault / root_folder(vault, "Logs"))
     raw = raw_reference(vault, outcome.get("raw_path"), raw_root)
     if not raw:
         raise ValueError("Raw reference must identify an existing source capture (.md)")
@@ -258,8 +259,7 @@ def complete(vault: Path, outcome: dict, raw_root=None) -> dict:
     now = datetime.now().astimezone()
     event = {"timestamp": now.isoformat(), "source_path": name,
              "source_file_hash": source_hash, "raw_path": raw}
-    target = vault / "Logs" / f"{now.date().isoformat()}.md" if (
-        vault / "Logs").is_dir() else vault / "log.md"
+    target = logs / f"{now.date().isoformat()}.md" if logs.is_dir() else vault / "log.md"
     target = checked(target)
     old = target.read_bytes() if target.exists() else b""
     old.decode("utf-8-sig")  # refuse to append to a log we cannot decode

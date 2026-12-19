@@ -27,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .lib.config import VAULT_PATH
+from .lib.vault import command_folder
 from .lib.vault_terms import topic_terms
 
 MAX_BASELINE_NOTES = 8
@@ -236,7 +237,7 @@ def run_free_deep(topic: str, academic: bool) -> int:
             "Only write a [[path]] for a path present in vault_baseline_notes; for anything else refer to a "
             "new note by title and mark it (new note) - never invent a vault path. Never invent facts - if "
             "coverage is thin (stats.success is false), say so in Open Questions. Save the note to "
-            "Research/Deep/YYYY-MM-DD - <slug>.md as AI-first (type: research-deep, ai-first: true, "
+            f"{command_folder('research-deep').relative_to(VAULT_PATH).as_posix()}/YYYY-MM-DD - <slug>.md as AI-first (type: research-deep, ai-first: true, "
             "vault-baseline-notes and sources in frontmatter), then run /obsidian-save propagation on the "
             "synthesis. Before writing any note, GROUND its path: search the vault for the target and update "
             "the real note found; only create a new note (folder per references/folder-map.md) if an "

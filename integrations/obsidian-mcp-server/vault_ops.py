@@ -454,6 +454,7 @@ _VALIDATION_EXEMPT_ROOT_FILES = {
 # installed, so it cannot use the research toolkit's loader.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
+from vault_folders import root_folder  # noqa: E402
 
 
 def resolve_vault() -> Path:
@@ -1028,14 +1029,14 @@ def _append_log_line(vault: Path, action: str, description: str) -> str:
     `Logs/` exists (as /obsidian-init creates it), else a dated section in log.md."""
     now = datetime.now()
     day = now.strftime("%Y-%m-%d")
-    logs = vault / "Logs"
+    logs = vault / root_folder(vault, "Logs")
     if logs.is_dir():
         f = logs / f"{day}.md"
         if not f.exists():
             f.write_text(f"---\ntype: log\ndate: {day}\nai-first: true\n---\n\n# {day}\n\n", encoding="utf-8")
         with f.open("a", encoding="utf-8") as fh:
             fh.write(f"**{now.strftime('%H:%M')}** - {action} | {description}\n")
-        return f"Logs/{day}.md"
+        return f"{logs.name}/{day}.md"
     with (vault / "log.md").open("a", encoding="utf-8") as fh:
         fh.write(f"\n## [{day}] {action} | {description}\n")
     return "log.md"
