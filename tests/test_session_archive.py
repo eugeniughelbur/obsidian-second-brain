@@ -62,6 +62,57 @@ def test_answers_to_agent_questions_are_kept(tmp_path):
     assert "The user answered" not in text
 
 
+@pytest.mark.parametrize("name", ["mcp__t3-code__send_to_user", "mcp__t3_code__send_to_user"])
+def test_confirmed_t3_messages_are_agent_speech(tmp_path, name):
+    calls = [{"type": "tool_use", "id": key, "name": name,
+              "input": {"message": text, "other": "PRIVATE"}}
+             for key, text in [("a", "First"), ("b", "Second")]]
+    result = {"type": "tool_result", "tool_use_id": "b", "content": "PRIVATE"}
+    path = write_transcript(tmp_path / "t.jsonl", [
+        entry("assistant", [{"type": "text", "text": "Working"}, *calls], 1),
+        entry("user", [result, {"type": "text", "text": "Go ahead"}], 2),
+        entry("user", [result, dict(result, tool_use_id="a")], 3),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [(t["role"], t["text"]) for t in turns] == [
+        ("agent", "Working"), ("agent", "Second"), ("user", "Go ahead"), ("agent", "First")]
+    assert turns[1]["time"].endswith("10:02:00Z")
+
+
+def test_only_a_successful_matching_t3_result_can_release_a_message(tmp_path):
+    send = {"type": "tool_use", "name": "mcp__t3-code__send_to_user", "input": {"message": "PRIVATE"}}
+    result = {"type": "tool_result", "content": "PRIVATE"}
+    path = write_transcript(tmp_path / "t.jsonl", [
+        entry("assistant", [dict(send, id="failed"), dict(send, id="missing"),
+                            dict(send, id="other", name="mcp__other__send_to_user"),
+                            dict(send, id="bad", input={"message": 42}), send], 1),
+        entry("user", [dict(result, tool_use_id="failed", is_error=True),
+                       dict(result, tool_use_id="other"), dict(result, tool_use_id="bad"),
+                       dict(result, tool_use_id="unknown"), result], 2),
+        entry("user", [dict(result, tool_use_id="failed")], 3),
+        entry("user", [dict(result, tool_use_id="missing")], 4, isSidechain=True),
+        entry("assistant", [dict(send, id="interrupted")], 5),
+        entry("user", [dict(result, tool_use_id="interrupted")], 6, toolUseResult={"interrupted": True}),
+        entry("assistant", [dict(send, id="error")], 7),
+        entry("user", [dict(result, tool_use_id="error")], 8, toolUseResult={"isError": True}),
+    ])
+    assert sa.read_claude_code(path)["turns"] == []
+
+
+def test_t3_message_is_redacted_in_the_archive(tmp_path):
+    send = {"type": "tool_use", "name": "mcp__t3-code__send_to_user", "id": "one",
+            "input": {"message": "Visible " + FAKE_GITHUB}}
+    path = write_transcript(tmp_path / "t.jsonl", [
+        entry("user", "Status?", 1),
+        entry("assistant", [send], 2),
+        entry("user", [{"type": "tool_result", "tool_use_id": "one", "content": "PRIVATE"}], 3),
+    ])
+    result = sa.archive(path, tmp_path / "vault")
+    note = (tmp_path / "vault" / result["paths"][0]).read_text(encoding="utf-8")
+    assert "Visible [REDACTED:github-token]" in note
+    assert FAKE_GITHUB not in note and "PRIVATE" not in note
+
+
 def test_reader_keeps_only_what_was_said(tmp_path):
     session = sa.read_claude_code(sample(tmp_path))
     text = "\n".join(t["text"] for t in session["turns"])
