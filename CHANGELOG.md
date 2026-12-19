@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **`Logs/` and `Research/` can be lowercase.** They were the only capitalized folders in a wiki-style vault, and their names were fixed in the scripts. With `logs/`, the write-time hook checked every operation log as a knowledge note, and on a case-sensitive filesystem log entries went to `log.md` and research notes to a second `Research/`. The scripts, the MCP server and the Telegram bot now use the spelling on disk; before the folder exists, the scripts and the MCP server take it from the vault's `_CLAUDE.md` Folder Map. The hooks skip a root `logs/` and still check `wiki/logs/`. The defaults do not change.
+
 ### Fixed
 
 - **Keep automated notices separate from user replies (#475).** Idle save and the session archive label recognized T3 Code PR updates, scheduled reminders and Orca check-backs as automation. A notification and the agent's response alone no longer start an idle save.

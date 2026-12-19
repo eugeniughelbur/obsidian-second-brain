@@ -246,6 +246,13 @@ def _folder(kind):
     return wiki
 
 
+def _research_folder():
+    """`Research`, or `research` in a vault that spells it so. Same rule as
+    scripts/vault_folders.py, inline because this bot imports nothing from scripts/."""
+    found = [p.name for p in VAULT.iterdir() if p.name.lower() == "research" and p.is_dir()]
+    return found[0] if len(found) == 1 else "Research"
+
+
 def daily_note(when):
     return VAULT / _folder("daily") / f"{when.strftime('%Y-%m-%d')}.md"
 
@@ -452,7 +459,7 @@ def handle_link(url, chat_id, when):
             cwd=str(SKILL_REPO), capture_output=True, text=True, timeout=300, env=os.environ,
         )
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        saved = re.search(r"(Research/[^\n]+\.md)", out)
+        saved = re.search(r"((?:Research|research)/[^\n]+\.md)", out)
         if proc.returncode == 0:
             reply(chat_id, f"{label} done" + (f" - saved {saved.group(1).strip()}" if saved else ""))
             queue_catchup(label, url, when, saved.group(1).strip() if saved else "")
@@ -498,7 +505,8 @@ def handle_document(msg, chat_id, when):
         title = mt.group(1).strip()
         body = body[mt.end():].lstrip()
 
-    notes_dir = VAULT / "Research" / "Papers"
+    research = _research_folder()
+    notes_dir = VAULT / research / "Papers"
     notes_dir.mkdir(parents=True, exist_ok=True)
     slug = (re.sub(r"[^A-Za-z0-9 ._-]+", "", title)[:80].strip() or "document")
     note = notes_dir / f"{when.strftime('%Y-%m-%d')} - {slug}.md"
@@ -507,7 +515,7 @@ def handle_document(msg, chat_id, when):
           f"tags:\n  - literature\n  - pdf\n  - telegram-capture\nai-first: true\n---\n\n")
     note.write_text(fm + body.rstrip() + f"\n\n![[{fname}]]\n", encoding="utf-8")
     # also leave a pointer in today's daily note so the day's timeline is complete
-    pointer = f"### {when.strftime('%H:%M')} (pdf)\n\n[[{note.stem}|{title}]] - saved to Research/Papers.\n"
+    pointer = f"### {when.strftime('%H:%M')} (pdf)\n\n[[{note.stem}|{title}]] - saved to {research}/Papers.\n"
     append_under(daily_note(when), "## Captured", pointer, when)
     reply(chat_id, f"saved PDF note: {note.name} (linked in today's note)")
     fill_links(body, when, title)

@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from note_io import write_exact  # noqa: E402
+from vault_folders import root_folder  # noqa: E402
 
 DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?([^\n]*)", re.MULTILINE)
 TEMPLATE_HEADER = re.compile(r"^##\s+Template\s*$", re.MULTILINE)
@@ -139,7 +140,8 @@ def main() -> int:
 
     vault: Path = args.vault.resolve()
     log_path = vault / "log.md"
-    logs_dir = vault / "Logs"
+    logs_name = root_folder(vault, "Logs")
+    logs_dir = vault / logs_name
 
     if not log_path.is_file():
         print(f"error: {log_path} not found", file=sys.stderr)
@@ -166,22 +168,22 @@ def main() -> int:
     for date, body in sorted(sections.items()):
         target = logs_dir / f"{date}.md"
         if target.exists():
-            print(f"  skip   Logs/{date}.md (exists)")
+            print(f"  skip   {logs_name}/{date}.md (exists)")
             skipped += 1
             continue
         content = PER_DAY_FRONTMATTER.format(date=date) + body + "\n"
         if args.dry_run:
-            print(f"  would write Logs/{date}.md ({len(body)} chars)")
+            print(f"  would write {logs_name}/{date}.md ({len(body)} chars)")
         else:
             write_exact(target, content)
-            print(f"  wrote  Logs/{date}.md")
+            print(f"  wrote  {logs_name}/{date}.md")
         written += 1
 
     # A skipped date was never carried over anywhere, so log.md still holds the
     # only copy of that section. Replacing it with the pointer would delete it.
     if skipped:
         print(
-            f"\n{skipped} date(s) already existed under Logs/ and were NOT migrated.\n"
+            f"\n{skipped} date(s) already existed under {logs_name}/ and were NOT migrated.\n"
             "log.md is unchanged - it still holds the only copy of those sections.\n"
             "Resolve the collisions (merge or rename the existing files), then re-run.",
             file=sys.stderr,
@@ -189,7 +191,8 @@ def main() -> int:
         print(f"Done. {written} file(s) written, {skipped} skipped. log.md left intact.")
         return 1
 
-    pointer = ROOT_POINTER.format(today=today)
+    # The space in "Dev Logs/" keeps the example entry's dev-log path as it is.
+    pointer = re.sub(r"(?<!Dev )Logs/", f"{logs_name}/", ROOT_POINTER.format(today=today))
     if args.dry_run:
         print(f"  would replace log.md with pointer ({len(pointer)} chars)")
     else:

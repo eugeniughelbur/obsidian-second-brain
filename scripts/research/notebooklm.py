@@ -41,9 +41,10 @@ from .lib.vault_terms import topic_terms
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sweep_non_ascii import clean_markdown_text  # noqa: E402
+from vault_folders import root_folder  # noqa: E402
 
 MAX_BUNDLE_NOTES = 12
-NOTEBOOKLM_DIR = VAULT_PATH / "Research" / "NotebookLM"
+NOTEBOOKLM_DIR = VAULT_PATH / root_folder(VAULT_PATH, "Research") / "NotebookLM"
 
 
 def _vault_scan_dirs() -> list[str]:
@@ -66,7 +67,7 @@ def vault_scan(topic: str) -> list[dict]:
         if not root.exists():
             continue
         for path in root.rglob("*.md"):
-            if "Research/NotebookLM/" in str(path):
+            if "research/notebooklm/" in path.as_posix().lower():
                 continue
             try:
                 # encoding named: vault notes are UTF-8 (Obsidian writes them so)
