@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Keep automated notices separate from user replies (#475).** Idle save and the session archive label recognized T3 Code PR updates, scheduled reminders and Orca check-backs as automation. A notification and the agent's response alone no longer start an idle save.
+
 ## [0.23.0] - 2026-12-19 - The Tune-Up
 
 ### Added
