@@ -132,9 +132,11 @@ def test_install_sh_puts_the_whole_install_under_claude_config_dir(tmp_path):
     for event, name in (("SessionStart", "load_vault_context.sh"),
                         ("PreToolUse", "vault-first-nudge.sh")):
         commands = [h["command"] for group in hooks[event] for h in group["hooks"]]
-        assert commands == [sh.hook_command(skill_hooks / name)]
-        if os.name != "nt":  # no skill link without Developer Mode
-            assert (skill_hooks / name).is_file()
+        # No skill link on Windows without Developer Mode: the checkout's own hooks then.
+        folder = skill_hooks if skill_hooks.is_dir() else REPO_ROOT / "hooks"
+        assert os.name == "nt" or folder == skill_hooks
+        assert commands == [sh.hook_command(folder / name)]
+        assert (folder / name).is_file()
     assert not (home / ".claude").exists()
 
 
@@ -173,6 +175,18 @@ def test_update_sh_leaves_a_commands_folder_without_the_skill_alone(tmp_path):
     assert "install.sh" in r.stdout
     assert own.read_text(encoding="utf-8") == "my own command"
     assert list((config / "commands").iterdir()) == [own]
+
+
+def test_hooks_come_from_the_checkout_when_there_is_no_skill_link(tmp_path):
+    """Windows without Developer Mode cannot create the link, and the hooks were
+    registered under it anyway: missing files at every session start."""
+    home, config = tmp_path / "home", tmp_path / "cfg"
+    home.mkdir()
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_CONFIG_DIR=str(config))
+    subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "setup_settings_hook.py")],
+                   env=env, check=True, capture_output=True)
+    settings = json.loads((config / "settings.json").read_text(encoding="utf-8"))
+    assert _commands(settings) == [sh.hook_command(REPO_ROOT / "hooks" / "load_vault_context.sh")]
 
 
 def test_update_sh_names_install_sh_when_nothing_is_installed_there(tmp_path):

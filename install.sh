@@ -103,7 +103,8 @@ if PYTHON=$(osb_python); then
   $PYTHON "$SKILL_DIR/scripts/vault_plugin_scan.py" --quiet || true
 else
   echo "  no working Python found (tried python3, python, py -3, uv run) - add this SessionStart hook to $CLAUDE_DIR/settings.json manually:"
-  echo "    \"$SKILLS_DIR/obsidian-second-brain/hooks/load_vault_context.sh\""
+  if [ -e "$SKILL_LINK" ]; then HOOKS_FROM="$SKILL_LINK"; else HOOKS_FROM="$SKILL_DIR"; fi
+  echo "    \"$HOOKS_FROM/hooks/load_vault_context.sh\""
 fi
 
 # ── Research toolkit setup (optional) ──────────────────────────────

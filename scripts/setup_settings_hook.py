@@ -32,7 +32,11 @@ import osb_env  # noqa: E402  (depends on the sys.path insert above)
 # Alias on a stock Windows install: it exists, prints nothing, exits non-zero, so
 # the hook injected nothing and said nothing (#269). The wrapper resolves an
 # interpreter that runs before handing over.
+# Without that link (Windows with no Developer Mode cannot create it), the hooks beside
+# this script are registered, or every session would call files that do not exist.
 SKILL_HOOKS = osb_env.claude_dir() / "skills" / "obsidian-second-brain" / "hooks"
+if not SKILL_HOOKS.is_dir():
+    SKILL_HOOKS = Path(__file__).resolve().parents[1] / "hooks"
 HOOK_PATH = SKILL_HOOKS / "load_vault_context.sh"
 
 
@@ -98,8 +102,8 @@ def settings_path(env: dict | None = None) -> Path:
     """Claude Code's user settings file: under `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
 
     A session started with `CLAUDE_CONFIG_DIR` loads nothing from `~/.claude`, so a hook
-    registered there never runs. HOOK_PATH and NUDGE_PATH use the same folder, which
-    is where install.sh links the skill.
+    registered there never runs. HOOK_PATH and NUDGE_PATH use the skill
+    link install.sh puts in the same folder.
     """
     return osb_env.claude_dir(env) / "settings.json"
 
