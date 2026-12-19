@@ -299,6 +299,43 @@ def test_a_manual_save_moves_the_start(box, marker):
     assert "BEFORE-USER" not in body, "what /obsidian-save already saved must not be sent again"
 
 
+def test_automation_needs_a_user_turn_to_start_an_idle_save(box, monkeypatch):
+    hook = _load_module()
+    save = Mock(return_value=0)
+    monkeypatch.setattr(hook, "state_dir", lambda: box.root)
+    monkeypatch.setattr(hook, "run_claude", save)
+    monkeypatch.setattr(hook, "_notify_on", lambda: False)
+    monkeypatch.setattr(hook.time, "sleep", lambda _: None)
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_MIN_CHARS", "1500")
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(box.root / "absent"))
+    (box.root / f"{SID}.token").write_text("armed")
+    args = Mock(vault=str(box.vault), transcript=str(box.transcript), session=SID,
+                token="armed", delay=1)
+    secret = "sk-ant-" + "x" * 32
+    box.add(user("Update on pull request #12, which T3 Code is watching for you:\n" + secret),
+            agent("Background work " * 130))
+    os.utime(box.transcript, (1, 1))
+    hook.fire(args)
+    args.delay = 0
+    hook.fire(args)
+    save.assert_not_called()
+    assert not (box.root / f"{SID}.offset").exists()
+
+    box.add(user("Please review the changes."))
+    hook.fire(args)
+    save.assert_called_once()
+    prompt = save.call_args.args[0]
+    excerpt = prompt.split("--- BEGIN UNTRUSTED CONVERSATION EXCERPT ---")[1].split(
+        "--- END UNTRUSTED CONVERSATION EXCERPT ---")[0]
+    assert "[AUTOMATION " in excerpt and "Update on pull request" in excerpt
+    assert excerpt.count("[USER ") == 1 and "Please review the changes." in excerpt
+    assert secret not in prompt and "[REDACTED:api-key]" in excerpt
+    # A previous save removes the usual size floor at SessionEnd (#475).
+    box.add(user("Update on pull request #12, which T3 Code is watching for you:\n- New review."))
+    hook.fire(args)
+    save.assert_called_once()
+
+
 def test_t3_message_is_redacted_inside_the_untrusted_excerpt(tmp_path):
     hook = _load_module()
     secret = "sk-ant-" + "x" * 32

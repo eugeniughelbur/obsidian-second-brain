@@ -1363,6 +1363,8 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 In T3 Code a reply may arrive through `send_to_user` alone. Idle save and the optional session archive keep the message text once the matching tool result confirms delivery. The message is attributed to the agent and goes through the same redaction as a regular reply.
 
+**Automated notices.** Some clients put notifications in the same transcript rows as user messages. Idle save and the optional archive label recognized T3 Code pull request updates, T3 workflow follow-ups, Windows scheduled review prompts and Orca item check-backs as automation. They keep the notice as context. A save still needs a user turn. Recognition uses specific headers in the transcript. A phrase like "Continue where you left off." alone cannot identify who sent it.
+
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
 
 **Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500), `OBSIDIAN_IDLE_SAVE_NOTIFY` (`1` shows a "Second brain auto-save" desktop notification naming the project and the chat once a save ends, with the notes it changed, or fails; a save that starts or is skipped stays quiet; off by default). Each save is one extra Claude run.

@@ -15,6 +15,7 @@ that path back.
 
 What it keeps: what the user and the agent said, in order, with timestamps.
 That includes the message text of a confirmed T3 Code send_to_user call.
+Recognized reminders and automated updates are labelled separately.
 What it drops: tool calls, tool output, thinking, injected context
 (system reminders, hook output) and subagent side chains. Tool output is where
 the bulk and the secrets live: across one maintainer's 248 Claude Code
@@ -116,7 +117,40 @@ _INTERRUPTED = re.compile(r"\A\[Request interrupted by user(?: for tool use)?\]\
 # T3 Code relays another agent's message as a user row with this first line (#475).
 _RELAYED = re.compile(
     r"\A\[T3 Code: the agent in T3 thread .{0,200}? sent this message, not the user\.\]")
+_AGENT_MESSAGE = re.compile(r"<agent-message(?:\s[^>]*)?>.*</agent-message>", re.S)
 QUEUED_NOTE = "(typed while the agent was working) "
+
+
+# A notification can arrive as a user row or a queued prompt without an
+# origin (#475). Match the sender's header, never a generic prompt such as
+# "Continue where you left off." A person can type the same words.
+_PR_WATCH = re.compile(
+    r"Update on pull request #\d+(?: \(https?://\S+\))?, "
+    r"which T3 Code is watching for you:(?:\r?\n|\Z)"
+)
+_FOLLOW_UP = re.compile(
+    r'Follow-up check \d+ of \d+ \(".*?"\), started by the T3 workflow follow-up\.'
+)
+_SCHEDULED_REVIEW = re.compile(
+    r"Recurring scheduled review, started by Windows Task Scheduler \(set up \d{4}-\d{2}-\d{2}\)\."
+)
+_ORCA_CHECKBACK = re.compile(
+    r"^[\u2500 \t-]*From: ORCA:ITEMS \(orca:items\) \(status\)[\u2500 \t-]*\r?\n"
+    r"Subject: Orca checked back \(item \d+\b", re.M,
+)
+
+
+def _automation_notice(text: str) -> str:
+    """Return the notice without injected rules, or an empty string for ordinary text."""
+    if _PR_WATCH.match(text) or _FOLLOW_UP.match(text) or _SCHEDULED_REVIEW.match(text):
+        return text
+    if _ORCA_CHECKBACK.match(text):
+        return text
+    if text.startswith(("[Orca rules update:", "[Your SOUL.md")):
+        match = _ORCA_CHECKBACK.search(text)
+        if match and text[:match.start()].rstrip().endswith("]"):
+            return text[match.start():]
+    return ""
 
 
 def _queued_text(entry: dict) -> str:
@@ -225,6 +259,9 @@ def read_claude_code(path: Path) -> dict:
                 # Answers to the agent's multiple-choice questions arrive as a tool
                 # result, but they are the user's own words: keep them.
                 parts = [f"> {q}\n\n{a}" for q, a in answered["answers"].items()]
+            elif kind == "user" and entry.get("rowSource") == "harness":
+                # Skip harness text only after extracting receipts and question answers.
+                continue
             elif isinstance(content, str):
                 parts = [content]
             elif isinstance(content, list):
@@ -239,10 +276,12 @@ def read_claude_code(path: Path) -> dict:
                 role = "user"
                 if not text or _INTERRUPTED.match(text):
                     continue
-                if queued:
-                    text = QUEUED_NOTE + text
-                elif _RELAYED.match(text):
+                if _RELAYED.match(text) or _AGENT_MESSAGE.fullmatch(text):
                     role = "relay"
+                elif notice := _automation_notice(text):
+                    role, text = "automation", notice
+                elif queued:
+                    text = QUEUED_NOTE + text
             text = text.strip()
             if not text:
                 continue
@@ -254,7 +293,7 @@ def read_claude_code(path: Path) -> dict:
 READERS = {"claude-code": read_claude_code}
 
 # "relay" is a message another agent sent into the chat, never the user's words.
-ROLE_LABELS = {"user": "User", "agent": "Agent", "relay": "Other agent"}
+ROLE_LABELS = {"user": "User", "agent": "Agent", "relay": "Other agent", "automation": "Automation"}
 
 
 def claude_projects_dir() -> Path:
@@ -365,7 +404,7 @@ def render(session: dict, source: Path, base: str | None = None
             "",
             f"> **Agent:** {session['agent']} - **Session:** {session['session_id']}",
             f"> **Folder:** {session['cwd'] or 'unknown'}",
-            "> **Kept:** what the user and the agent said. Tool calls, tool output, thinking",
+            "> **Kept:** conversation and labelled notices. Tool calls, tool output, thinking",
             f"> and injected context were dropped. {redactions} secret(s) redacted.",
             *([f"> **Parts:** {' - '.join(nav)}"] if nav else []),
             "",
