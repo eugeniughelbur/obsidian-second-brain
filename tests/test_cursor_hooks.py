@@ -173,8 +173,10 @@ CREW = {
 }
 
 
-def setup(tmp_path: Path, *args: str):
+def setup(tmp_path: Path, *args: str, **extra_env: str):
     env = dict(os.environ, HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"))
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    env.update(extra_env)
     return subprocess.run(
         [sys.executable, str(SETUP), "--cursor-dir", str(tmp_path / "cursor"), *args],
         env=env, capture_output=True, text=True, check=False,
@@ -259,8 +261,8 @@ def test_an_unknown_or_broken_hooks_file_is_left_alone(cursor, text):
     assert (cursor / "cursor" / "hooks.json").read_text(encoding="utf-8") == text
 
 
-def plugin_home(tmp_path: Path) -> None:
-    plugins = tmp_path / "home" / ".claude" / "plugins"
+def plugin_home(tmp_path: Path, config: Path | None = None) -> None:
+    plugins = (config or tmp_path / "home" / ".claude") / "plugins"
     plugins.mkdir(parents=True)
     (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "obsidian-second-brain@obsidian-second-brain": [{"scope": "user"}]}}), encoding="utf-8")
@@ -270,6 +272,16 @@ def test_setup_writes_nothing_beside_the_claude_code_plugin(cursor):
     """Cursor already runs the plugin's hooks; both copies fired in a live run."""
     plugin_home(cursor)
     result = setup(cursor)
+    assert result.returncode == 0
+    assert "Third-Party Imports" in result.stdout
+    assert hooks_file(cursor) == CREW
+
+
+def test_setup_writes_nothing_beside_a_plugin_under_claude_config_dir(cursor):
+    """Claude Code keeps its plugins in $CLAUDE_CONFIG_DIR when the variable is set."""
+    config = cursor / "claude-config"
+    plugin_home(cursor, config)
+    result = setup(cursor, CLAUDE_CONFIG_DIR=str(config))
     assert result.returncode == 0
     assert "Third-Party Imports" in result.stdout
     assert hooks_file(cursor) == CREW

@@ -86,7 +86,13 @@ Run only one folder ingestion per vault at a time. This minimal helper has no ac
    ```
    Prints the metadata and transcript as JSON. Exit code 1 means no capture: go on to Method D.
 
-   **Method D - oEmbed fallback (works everywhere, limited data):**
+   **Method D - TranscriptFetch (only if `TRANSCRIPTFETCH_API_KEY` is set; paid, the video URL is sent to TranscriptFetch):**
+   ```bash
+   uv run --directory "SKILL_ROOT" -m scripts.research.lib.transcriptfetch "URL"
+   ```
+   Prints the title, channel and transcript as JSON. Captions only, unless `TRANSCRIPTFETCH_TRANSCRIBE_AUDIO=1` is set (then a video with no captions has its audio transcribed, charged per minute). Exit code 1 means no capture: go on to Method E.
+
+   **Method E - oEmbed fallback (works everywhere, limited data):**
    Fetch `https://www.youtube.com/oembed?url=URL&format=json` - gives title and channel only. Ask user to paste description for full ingest.
 
    **For audio files** (.m4a, .mp3, .wav, .ogg, .webm):
@@ -109,6 +115,7 @@ Run only one folder ingestion per vault at a time. This minimal helper has no ac
 
    **For articles** - use the WebFetch tool to pull the page content
    **For TikTok, Facebook and X post URLs** - use WebFetch first. If it returns no post text (a login wall, a JavaScript shell or an error) and `TAPLINE_API_KEY` is set, run `uv run --directory "SKILL_ROOT" -m scripts.research.lib.tapline "URL"`. It prints the post text, author and date as JSON (plus the speech transcript for a TikTok video, or the full text of a linked X Article, when there is one); save that text as the capture and set `capture_scope` from what it holds. Tapline is paid, and the post URL is sent to Tapline. Exit code 1 means no capture.
+   **For Instagram post and reel URLs, and TikTok videos Tapline did not capture** - use WebFetch first. If it returns no post text and `TRANSCRIPTFETCH_API_KEY` is set, run `uv run --directory "SKILL_ROOT" -m scripts.research.lib.transcriptfetch "URL"`. It prints the spoken transcript as JSON, with the post caption as `title` and the account as `author` when the platform gives them; save that text as the capture and set `capture_scope` from what it holds. Instagram videos have no caption track, so they need `TRANSCRIPTFETCH_TRANSCRIBE_AUDIO=1` (audio is charged per minute); without it the command exits 1 and says so. TranscriptFetch is paid, and the post URL is sent to TranscriptFetch. Exit code 1 means no capture.
    **For text documents** (.docx, .doc, .odt) - use the selected document in the vault, following the same `_CLAUDE.md` permissions and local-source rules as other files. Convert it to PDF:
    ```bash
    python "SKILL_ROOT/scripts/document_to_pdf.py" "path/to/document.docx"
@@ -147,7 +154,7 @@ Run only one folder ingestion per vault at a time. This minimal helper has no ac
 
    > **A `speculation` source proposes, never rewrites (#258).** Read the source note's `source_quality` (step 5; on a re-read, the stored raw note's value). When it is `speculation`, every change it drives to an existing note is a proposal in both `rewrite_policy` modes. In `confirm` mode, mark each of those proposals "speculation source" in the summary, so the user sees the grade before saying yes. In `unattended` mode, do not write them: list them under **Held (speculation source)** in the report and end the step 7 log line with `; held: N speculation`. Re-running `/obsidian-ingest` on the same source later rebuilds them as proposals through the step 5 re-read. New pages may still be written, and each claim drawn from the source carries `(confidence: speculation)`. In the Contradictions agent, a `speculation` source is never marked the more recent or authoritative claim; the conflict is recorded as a proposal. If the user wants the grade raised, offer the bounded lateral read in `references/source-quality-check.md`, and run it only on an explicit yes, never in `unattended` mode. A source with no `source_quality` key is unjudged, not speculative: the rules above stay as they are for it.
 
-   Read `index.md` first to understand what already exists in the vault. Then spawn parallel subagents. Each returns its work on existing pages as a drafted rewrite (path, what changes, why) for the confirmation above; only new pages are written directly:
+   Read `index.md` first to understand what already exists in the vault (when it is over about 20 KB, search for the source's entities and concepts first and read only the sections they fall under). Then spawn parallel subagents. Each returns its work on existing pages as a drafted rewrite (path, what changes, why) for the confirmation above; only new pages are written directly:
 
    - **Entities agent**: for each person/company/tool mentioned:
      - Search the entities folder for that kind (resolved per `references/folder-map.md` - wiki-style `wiki/entities/` for every kind; Obsidian-style `People/`, `Companies/` or `Tools/`) for existing page

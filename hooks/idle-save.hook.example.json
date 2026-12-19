@@ -1,7 +1,7 @@
 // idle-save.hook.example.json - paste-in template for ~/.claude/settings.json
 //
 // OPT-IN / DISABLED BY DEFAULT. The idle save writes to your vault UNATTENDED
-// with --dangerously-skip-permissions, so it ships inert. Read the trust caveat
+// with --dangerously-skip-permissions by default. Read the trust caveat
 // at the top of hooks/obsidian-idle-save.sh before enabling.
 //
 // What it does: after a reply, if the chat stays quiet for 5 minutes, a
@@ -24,9 +24,12 @@
 //
 // Optional knobs, same "env" section:
 //   OBSIDIAN_IDLE_SAVE_SECONDS    quiet time before a save (default 300)
+//   OBSIDIAN_IDLE_SAVE_PROTECT_TAGS  comma-separated tags such as "codex,imported"
+//                                    keep matching Inbox captures link-only
 //   OBSIDIAN_IDLE_SAVE_MODEL      model for the save (default sonnet; "default"
 //                                 lets Claude Code pick)
-//   OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip chats shorter than this (default 1500)
+//   OBSIDIAN_IDLE_SAVE_MIN_CHARS  usual minimum (default 1500). Short follow-ups
+//                                 and explicit completions can qualify sooner.
 //   OBSIDIAN_IDLE_SAVE_NOTIFY     "1" shows a "Second brain auto-save" desktop
 //                                 notification, naming the project and the
 //                                 chat, once a save ends (with the notes it

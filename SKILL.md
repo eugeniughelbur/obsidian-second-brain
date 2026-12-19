@@ -178,7 +178,7 @@ In wiki-style vaults, the `raw/` folder contains original sources (articles, tra
 ### Maintain `index.md` and `log.md`
 Two structural files that keep the vault navigable and auditable:
 
-- **`index.md`** - A catalog of all vault pages organized by category. Claude reads this FIRST when navigating the vault instead of searching - faster and cheaper on tokens. Update it whenever a new note is created or deleted. Format: `- [[Note Name]] - brief description` grouped under folder headings.
+- **`index.md`** - A catalog of all vault pages organized by category. While it is small (under about 20 KB, roughly 5K tokens), Claude reads this FIRST when navigating the vault instead of searching - faster and cheaper on tokens. Once it is larger, reading it whole costs more than it saves: search first, then read only the `## Folder/` section a step needs, or grep the file for a name. Every step in this skill and its commands that says to read `index.md` follows this rule. Update it whenever a new note is created or deleted. Format: `- [[Note Name]] - brief description` grouped under folder headings.
 
 - **`log.md`** - An append-only chronological log of every vault operation. Every save, ingest, health check, and structural change gets a timestamped entry. Never delete or rewrite entries - only append. Format: `## [YYYY-MM-DD] action | Description`
 
@@ -674,7 +674,7 @@ Steps: run the check, show a short summary, ask once. Take a vault checkpoint (`
 **Finds and resolves contradictions across the vault.**
 
 Steps:
-1. Read `index.md` to understand the full vault landscape
+1. Read `index.md` to understand the full vault landscape (when it is over about 20 KB, search first and read only the sections this step needs)
 2. Spawn parallel subagents to find contradictions:
    - **Claims agent**: scan `wiki/concepts/` and `wiki/projects/` for conflicting factual claims
    - **Entity agent**: scan `wiki/entities/` for outdated roles, companies, or descriptions
@@ -711,7 +711,7 @@ Which date counts: `last-checked`, else `updated`, else `date`. Never touch `upd
 Can run manually or as a scheduled agent. Scans the vault for patterns nobody asked about.
 
 Steps:
-1. Read `index.md` and `log.md` (last 20 entries) for recent activity
+1. Read `index.md` (when it is over about 20 KB, search first and read only the sections this step needs) and `log.md` (last 20 entries) for recent activity
 2. Spawn parallel subagents:
    - **Cross-source agent**: find concepts appearing in 2+ unrelated sources from the last 7 days
    - **Entity convergence agent**: find people who appear together in multiple contexts but have no connection page
@@ -976,7 +976,7 @@ Uses token budgets to avoid loading the entire vault. Start light, go deeper onl
 
 Steps:
 1. **L0 - Identity (~200 tokens)**: read `SOUL.md`/`About Me.md` and `CORE_VALUES.md`/`Values.md`
-2. **L1 - Navigation (~1-2K tokens)**: read `index.md` (vault catalog) and `log.md` (last 10 entries)
+2. **L1 - Navigation (~1-2K tokens)**: read `index.md` (vault catalog; when it is too large for this budget, only its section headings and stats block) and `log.md` (last 10 entries)
 3. **L2 - Current State (~2-5K tokens)**: read `Home.md`/`Dashboard.md`, today's daily note, last 3 daily notes, active kanban boards, previous session digests
 4. **L3 - Deep Context (on demand, ~5-20K tokens)**: only load if needed - active project notes, full Knowledge/ articles, recently mentioned people
 
@@ -1357,15 +1357,27 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **What it does:** After each reply a timer starts. If the chat is still quiet when it ends (5 minutes by default), a headless `claude -p` saves the new part of the chat, the way `/obsidian-save` does. When a chat closes or is cleared, it saves at once.
 
+**Short updates.** After an automatic save or a manual `/obsidian-save`, a short decision like "Use option B" can trigger the next idle save. Below the usual minimum, a bare acknowledgement like "yes" or "OK, thanks" waits until the chat closes or a later exchange qualifies. A greeting or thanks alone waits for more context even at session end. A fresh chat still needs the minimum unless the user reports a completion such as "Sent it". These English phrases are matched locally. A successful save advances the offset, so closing the chat does not send the same update again.
+
 **What it sends:** only what the user and the agent said since the last save, read with the `scripts/session_archive.py` chat reader. Tool calls, tool output and injected context are dropped, and secret-shaped strings are masked. A hand-run `/obsidian-save` moves the start past what it saved. A failed save gives its turns back for the next one.
+
+In T3 Code a reply may arrive through `send_to_user` alone. Idle save and the optional session archive keep the message text once the matching tool result confirms delivery. The message is attributed to the agent and goes through the same redaction as a regular reply.
+
+**Automated notices.** Some clients put notifications in the same transcript rows as user messages. Idle save and the optional archive label recognized T3 Code pull request updates, T3 workflow follow-ups, Windows scheduled review prompts and Orca item check-backs as automation. They keep the notice as context. A save still needs a user turn. Recognition uses specific headers in the transcript. A phrase like "Continue where you left off." alone cannot identify who sent it.
 
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
 
 **Knobs:** `OBSIDIAN_IDLE_SAVE_SECONDS` (default 300), `OBSIDIAN_IDLE_SAVE_MODEL` (default `sonnet`), `OBSIDIAN_IDLE_SAVE_MIN_CHARS` (default 1500), `OBSIDIAN_IDLE_SAVE_NOTIFY` (`1` shows a "Second brain auto-save" desktop notification naming the project and the chat once a save ends, with the notes it changed, or fails; a save that starts or is skipped stays quiet; off by default). Each save is one extra Claude run.
 
+**Optional Git commit IDs.** Set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1` to include commit IDs in idle saves. This is off by default. The hook matches a single Bash or PowerShell `git commit` call (including `git -C <directory> commit`) to its successful result by tool ID. It keeps only the hexadecimal ID from one recognizable Git summary. Quiet commits without a summary, compound commands, ambiguous results and standalone HEAD lookups are skipped. An ID alone provides no evidence of a push. The session archive is unchanged.
+
 **Debugging:** every decision is one JSON line in `<vault>/.claude-runs/YYYY-MM-DD.jsonl` with `"hook": "idle-save"` (`starting`, `completed`, `failed`, `too_small`, `busy`). The headless run's own output is in `~/.config/obsidian-second-brain/idle-save/run.log`.
 
 **Safety:** same limits as the PostCompact agent: filesystem tools only, no MCP, add or update only. The save also runs with every hook off, so your own hooks do not fire on each save. One save runs at a time across all sessions. It skips headless runs, so it never saves its own run or the PostCompact agent's.
+
+**Optional capture protection.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS=codex,imported` to keep existing Markdown captures with either tag under `Inbox/` link-only. Use comma-separated tag names containing letters, digits, underscores, hyphens or slashes. The hook matches whole frontmatter tags case-insensitively in a scalar, inline list or block list. It ignores mentions in the body. Leave the setting unset for the usual behavior.
+
+Before launching Claude, the hook scans that folder and its subfolders. It writes temporary [Claude Code edit rules](https://code.claude.com/docs/en/permissions#read-and-edit) for matching files and uses `dontAsk` for that save. It also asks Claude to leave the catalog entries alone and link to the originals from an editable note. The catalog instruction is guidance. The file rules cover the notes present at scan time. Later arrivals are picked up on the next run. Unreadable notes and unclosed frontmatter get protection too. If the hook cannot prepare the rules it keeps the turns for retry. Manual saves and other sessions are unchanged.
 
 ---
 

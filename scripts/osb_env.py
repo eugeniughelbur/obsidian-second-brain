@@ -34,7 +34,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-__all__ = ["config_dir", "env_file", "env_value", "vault_path"]
+__all__ = ["claude_dir", "config_dir", "env_file", "env_value", "vault_path"]
 
 
 def config_dir() -> Path:
@@ -45,6 +45,22 @@ def config_dir() -> Path:
     for the bash half, so both halves read one config rather than two (#242).
     """
     return Path.home() / ".config" / "obsidian-second-brain"
+
+
+def claude_dir(env: dict | None = None) -> Path:
+    """Claude Code's config folder: `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+
+    Mirrors `osb_claude_dir` in `scripts/platform-home.sh`. Only `~` and `~/...` are
+    expanded: `~name` stays literal, because `expanduser()` raises RuntimeError when
+    there is no such user and the bash half cannot look one up. The installers refuse
+    a value that is still relative.
+    """
+    value = (os.environ if env is None else env).get("CLAUDE_CONFIG_DIR", "").strip()
+    if not value:
+        return Path.home() / ".claude"
+    if os.name == "nt":
+        value = value.replace("\\", "/")
+    return Path(value).expanduser() if value.split("/", 1)[0] == "~" else Path(value)
 
 
 def env_file() -> Path:

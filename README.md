@@ -421,7 +421,7 @@ Powered by xAI Grok (live X access) + Perplexity Agent API (web research) + YouT
 
 **No keys? `/research` and `/research-deep` still work.** With no `PERPLEXITY_API_KEY` set they automatically fall back to free, key-less sources (Wikipedia, HackerNews, arXiv, Reddit, Lobsters, dev.to, OpenAlex, Semantic Scholar, CrossRef, DuckDuckGo - plus Tavily/Brave when keyed, Keenable when `RESEARCH_KEENABLE=1` and Parallel when `RESEARCH_PARALLEL=1`) and Claude synthesizes the dossier. Pass `--free` to force it even when keyed, or `--academic` to restrict to scholarly sources. The other research commands (`/x-read`, `/x-pulse`, `/notebooklm`, `/youtube`) still need their respective keys.
 
-**Optional Keenable source, off by default.** Set `RESEARCH_KEENABLE=1` to add Keenable web search to the free pool; unset, it never runs, and `KEENABLE_API_KEY` alone does not switch it on. Keenable runs this source, and your query text is sent to Keenable (`api.keenable.ai`). The anonymous limit is 1,000 requests an hour and 10 a second per IP; an optional `KEENABLE_API_KEY` lifts it.
+**Optional Keenable source, off by default.** Set `RESEARCH_KEENABLE=1` to add Keenable web search to the free pool; unset, it never runs, and `KEENABLE_API_KEY` alone does not switch it on. Keenable runs this source, and your query text is sent to Keenable (`api.keenable.ai`). The anonymous limit is 1,000 requests an hour and 10 a second per IP; an optional `KEENABLE_API_KEY` lifts it. With the source on, `/research` also sends Keenable a random per-run session id, and the optional `--objective` (public task context, at most 1,000 characters) and `--client-model` it is given; no other source sees them. `RESEARCH_KEENABLE_CONTEXT=off` sends none of the three.
 
 **Optional Parallel source, off by default.** Set `RESEARCH_PARALLEL=1` to add Parallel web search to the free pool; unset, it never runs, and `PARALLEL_API_KEY` alone does not switch it on. Parallel runs this source, and your query text is sent to Parallel (`search.parallel.ai`). The Search MCP is free to use anonymously at lower rate limits and needs no API key; a Parallel API key passed as a Bearer token unlocks higher limits, and the docs publish no number for the anonymous limit (as of 2026-12, [docs.parallel.ai](https://docs.parallel.ai/integrations/mcp/search-mcp)).
 
@@ -637,13 +637,19 @@ uv run python scripts/bootstrap_vault.py --path ~/my-vault --name "Your Name" --
 PostCompact -> obsidian-bg-agent.sh -> claude -p (headless) -> vault updated
 ```
 
-**Idle save:** forgot to run `/obsidian-save`? Turn on `OBSIDIAN_IDLE_SAVE_ENABLED=1` and a chat that goes quiet for 5 minutes saves itself. A chat you close saves at once. Only new turns are sent, without tool output, with secrets masked.
+**Idle save.** Turn on `OBSIDIAN_IDLE_SAVE_ENABLED=1` and a chat that goes quiet for 5 minutes saves itself. Closing a chat triggers the check immediately. Only new turns are sent, without tool output, with secrets masked. After a save, a short decision like "Use option B" can trigger the next idle save. A reply like "OK, thanks" waits until the chat closes or there is more to save. A brief completion like "Sent it" also qualifies in a fresh chat.
+
+In T3 Code, idle save and the optional session archive also keep replies delivered through `send_to_user`. Only the message text from a confirmed send is included.
 
 ```
 Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault updated
 ```
 
+To include Git commit IDs in idle saves, set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1`. This is off by default. Only an ID from a matching successful commit summary is included. Command text, subjects and raw output stay out.
+
 **What arming it costs.** The headless run uses `--dangerously-skip-permissions`, because nobody is there to approve each write. That is why the agent ships inert and stays opt-in. Its tool surface is restricted with `--tools "Read,Write,Edit,Glob,Grep"` (the flag that removes every other built-in tool, not just pre-approves these) and no MCP servers are loaded, so it cannot run shell commands or reach the network, and it only adds and updates - it never deletes or merges. If that trade is not one you want, leave it off; every other command works without it.
+
+**Protect existing captures during idle save.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS=codex,imported` to keep matching notes in `Inbox/` link-only. The idle save then uses temporary file permissions and `dontAsk` in place of the default permission bypass. The list is built at the start of each save. [Setup and limits](SKILL.md#idle-save-stop--sessionend-hook).
 
 **Scheduled:**
 
@@ -685,7 +691,7 @@ Claude is the reader and writer. The vault is a database.
 ```
 vault/
 +-- _CLAUDE.md          # Operating manual
-+-- index.md            # Page catalog (Claude reads FIRST)
++-- index.md            # Page catalog (read FIRST while small)
 +-- log.md              # Activity timeline
 +-- SOUL.md             # Your identity
 +-- CRITICAL_FACTS.md   # ~120 tokens, always loaded (timezone, manager, location)
@@ -957,6 +963,7 @@ Keys you need:
 | `OPENAI_API_KEY` | [platform.openai.com](https://platform.openai.com/api-keys) | `/podcast` Whisper transcription (optional, falls back to show-notes if unset) | ~$0.006/min |
 | `FIRECRAWL_API_KEY` | [firecrawl.dev](https://www.firecrawl.dev/app/api-keys) | `/research-deep` Phase 3.5 page reading (optional, used only when `TAVILY_API_KEY` is unset). Run by Firecrawl; the cited page URLs are sent to it | Up to 3 pages per run |
 | `TAPLINE_API_KEY` | [tapline.sh](https://tapline.sh) | Fallback only (optional): a `/youtube` transcript when youtube-transcript-api returns none (for example YouTube blocks the IP), `/youtube` metadata and comments when `YOUTUBE_API_KEY` is unset, and TikTok, Facebook and X posts in `/obsidian-ingest` when WebFetch gets no post text. Run by Tapline; the video or post URL is sent to it | Paid, per request |
+| `TRANSCRIPTFETCH_API_KEY` | [transcriptfetch.com](https://transcriptfetch.com) | Fallback only (optional), after the free method and Tapline: a `/youtube` transcript when neither returns one, and the spoken transcript of Instagram and TikTok videos in `/obsidian-ingest` when WebFetch gets no post text. Captions only unless `TRANSCRIPTFETCH_TRANSCRIBE_AUDIO=1`, which transcribes the audio of a video with no captions (Instagram videos have none). Run by TranscriptFetch; the video or post URL is sent to it | Paid: 1 credit per transcript, failed requests free; audio 1 credit per started 5 minutes |
 
 Without keys, the 38 non-research commands work fully, and `/research` + `/research-deep` fall back to free, key-less sources. The rest of the research toolkit degrades gracefully.
 

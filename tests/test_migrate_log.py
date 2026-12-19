@@ -285,3 +285,53 @@ def test_a_rerun_after_new_entries_does_not_nest_the_pointer(tmp_path: Path) -> 
         assert result.returncode == 0, result.stderr
         assert (vault / "log.md").read_text(encoding="utf-8") == pointer
         assert _entries(vault, "2026-02-01") == "## [2026-02-01] save | two\n"
+
+
+def test_an_edited_pointer_is_still_not_nested(tmp_path: Path) -> None:
+    """Found by `type: log-index`, not its exact text: a reformat must not nest it (#472 review)."""
+    for preamble in ("Undated note: moved backups to the NAS.\n\n", ""):
+        vault = _vault(tmp_path / str(len(preamble)))
+        (vault / "log.md").write_text(preamble + "## [2026-01-05] save | one\n", encoding="utf-8")
+        assert _run(vault).returncode == 0
+        pointer = (vault / "log.md").read_text(encoding="utf-8")
+        edited = pointer.replace(
+            'description: "Pointer to per-day vault operation logs under Logs/"',
+            "description: Pointer to per-day vault operation logs under Logs/",
+        )
+        assert edited != pointer
+        (vault / "log.md").write_text(edited + "\n## [2026-02-01] save | two\n", encoding="utf-8")
+
+        result = _run(vault)
+
+        assert result.returncode == 0, result.stderr
+        assert (vault / "log.md").read_text(encoding="utf-8") == pointer
+        assert pointer.count("Do not write entries into this file") == 1
+        assert _entries(vault, "2026-02-01") == "## [2026-02-01] save | two\n"
+
+
+def test_a_rerun_in_a_lowercase_logs_vault_does_not_nest_the_pointer(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "logs").mkdir()
+    (vault / "log.md").write_text("## [2026-01-05] save | one\n", encoding="utf-8")
+    assert _run(vault).returncode == 0
+    pointer = (vault / "log.md").read_text(encoding="utf-8")
+    assert "`logs/" in pointer
+    (vault / "log.md").write_text(pointer + "\n## [2026-02-01] save | two\n", encoding="utf-8")
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert (vault / "log.md").read_text(encoding="utf-8") == pointer
+    assert "Preserved" not in pointer
+
+
+def test_log_index_outside_the_frontmatter_is_user_text(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    (vault / "log.md").write_text(
+        "---\ntype: log\n---\n\ntype: log-index is what the new pointer will say.\n\n"
+        "## [2026-01-05] save | one\n",
+        encoding="utf-8",
+    )
+    assert _run(vault).returncode == 0
+    assert "type: log-index is what the new pointer will say." in (
+        vault / "log.md").read_text(encoding="utf-8")

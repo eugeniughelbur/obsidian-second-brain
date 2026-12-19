@@ -209,3 +209,40 @@ def test_daily_content_is_capped(vault):
     out = ops.daily_note("today")
     assert len(out["content"]) == 8000 and out["truncated"] is True
     assert out["total_chars"] > 9000
+
+
+@pytest.mark.parametrize("style,folder", [("obsidian", "Daily"), ("wiki", "wiki/daily")])
+def test_daily_folder_from_bootstrapped_claude_md(vault, tmp_path, style, folder):
+    """A vault built by bootstrap_vault.py writes | `Daily/` | ... `YYYY-MM-DD.md` |.
+
+    The folder sits in the first cell. The backticked file name in the second
+    cell must not be read as the folder (#483)."""
+    import subprocess
+
+    v, ops = vault
+    subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "bootstrap_vault.py"),
+         "--path", str(v), "--name", "Test User", "--preset", "creator",
+         "--style", style, "--force"],
+        check=True, capture_output=True,
+    )
+    assert "`YYYY-MM-DD.md`" in (v / "_CLAUDE.md").read_text(encoding="utf-8")
+    assert ops.daily_note("")["path"] == f"{folder}/2026-03-10.md"
+
+
+def test_daily_folder_map_template_row(vault):
+    """The row as references/claude-md-template.md ships it."""
+    v, ops = vault
+    row = next(line for line in (REPO_ROOT / "references" / "claude-md-template.md")
+               .read_text(encoding="utf-8").splitlines() if line.startswith("| `Daily/`"))
+    (v / "_CLAUDE.md").write_text(f"| Folder | Purpose |\n|---|---|\n{row}\n", encoding="utf-8")
+    assert ops.daily_note("")["path"] == "Daily/2026-03-10.md"
+
+
+def test_daily_folder_map_file_name_only_is_ignored(vault):
+    """A Daily row naming only a file falls back to the folders on disk."""
+    v, ops = vault
+    (v / "_CLAUDE.md").write_text(
+        "| Type | Folder |\n|---|---|\n| Daily note | `YYYY-MM-DD.md` |\n", encoding="utf-8")
+    _write(v, "Daily/2026-03-10.md", "type: daily", "On disk.\n")
+    assert ops.daily_note("")["path"] == "Daily/2026-03-10.md"

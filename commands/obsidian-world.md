@@ -22,7 +22,7 @@ Use the obsidian-second-brain skill. Execute `/obsidian-world`:
    - `CORE_VALUES.md` or `Values.md` - decision-making principles and non-negotiables
 
    **L1 - Navigation (~1-2K tokens)**
-   - Read `index.md` - the catalog of all vault pages. This tells Claude what exists without loading everything.
+   - Read `index.md` - the catalog of all vault pages. This tells Claude what exists without loading everything. When the file is too large for this budget, read only its section headings and stats block, and search for anything specific.
    - Read recent operation log (last 10 entries): if `Logs/` exists, read today's and yesterday's `Logs/YYYY-MM-DD.md`; otherwise read `log.md`
 
    **L2 - Current State (~2-5K tokens)**
@@ -48,9 +48,11 @@ Use the obsidian-second-brain skill. Execute `/obsidian-world`:
 Keep output concise - this is a boot-up sequence, not a report. The user should glance at it and say "yes, Claude is up to speed" and start working immediately.
 
 4. **Core memory pinning** - during the session, if the user is working on a specific task that requires persistent context (debugging a complex API, reviewing a long document, planning a project), Claude can PIN critical information to a `PINNED.md` file at the vault root:
-   - Write task-specific facts, schemas, or reference data to `PINNED.md`
-   - This file is loaded at L0 alongside SOUL.md and CRITICAL_FACTS.md
-   - When the task is done, clear `PINNED.md`
+   - Write task-specific facts, schemas, or reference data to `PINNED.md`, under a heading of the task's own: `## YYYY-MM-DD - task name`. Other sessions may be pinning to the same file, so add your block and leave theirs as they are
+   - Pin only the facts needed to resume the task. A running progress log belongs in the dev log, and how-to text in a reference note; link either from the pin
+   - This file is loaded at L0 alongside SOUL.md and CRITICAL_FACTS.md, in every session, so every line in it is paid for each time
+   - When the task is done, remove that task's block from `PINNED.md`. Clear the whole file only when no other task has a block in it
+   - `/obsidian-health` reports the file once it is over about 8 KB, or has not changed for more than 7 days
    - This prevents critical session context from being lost during long conversations or context compaction
    - Claude should proactively suggest pinning when it detects the user is deep in a complex task
 

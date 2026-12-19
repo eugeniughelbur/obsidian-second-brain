@@ -104,7 +104,7 @@ NO_ANSWER_THRESHOLD = 9.8
 NO_ANSWER_COSINE_THRESHOLD = 0.48
 
 # Folders that hold real, answerable knowledge notes (skip raw sources, exports, config).
-_KNOWLEDGE_HINTS = ("wiki/", "Knowledge/", "Ideas/", "Projects/", "Research/", "concepts/")
+_KNOWLEDGE_HINTS = ("wiki/", "Knowledge/", "Ideas/", "Projects/", "Research/", "research/", "concepts/")
 _SKIP_PREFIXES = ("raw/", "_export/", "templates/", ".")
 _MIN_BODY_CHARS = 400
 

@@ -47,7 +47,8 @@
 #   - Skips raw/, templates/, _export/, .obsidian/, .claude/ (slash-command
 #     copies and settings, not notes - #249), boards/ (kanban exception:
 #     an H2 preamble renders as a phantom column), vault-surface files
-#     (_CLAUDE.md, Home.md, index.md, log.md, catchup.md, per-day Logs/ -
+#     (_CLAUDE.md, Home.md, index.md, log.md, catchup.md, per-day Logs/ or
+#     a root logs/ (wiki/logs/ holds dev logs and is checked) -
 #     operating surfaces, not knowledge notes), and any path containing
 #     /.git/ - those are system/template paths, not first-class notes
 #   - Skips any file not ending in .md
@@ -359,7 +360,7 @@ esac
 # below keep matching the lowercased key; elsewhere the case is exact.
 case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) shopt -s nocasematch ;; esac
 case "$FILE_KEY" in
-  */raw/*|*/templates/*|*/_export/*|"$VAULT_KEY"/.obsidian/*|*/.git/*|*/.trash/*|*/.claude/*|*/.claude-memory/*|*/boards/*|*/Boards/*|*/Logs/*|*/_CLAUDE.md|*/Home.md|*/index.md|*/log.md|*/catchup.md)
+  */raw/*|*/templates/*|*/_export/*|"$VAULT_KEY"/.obsidian/*|*/.git/*|*/.trash/*|*/.claude/*|*/.claude-memory/*|*/boards/*|*/Boards/*|*/Logs/*|"$VAULT_KEY"/logs/*|*/_CLAUDE.md|*/Home.md|*/index.md|*/log.md|*/catchup.md)
     exit 0 ;;
 esac
 shopt -u nocasematch

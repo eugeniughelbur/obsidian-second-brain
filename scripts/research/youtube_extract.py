@@ -29,7 +29,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from .lib import config, grok, tapline, vault, video_frames, youtube
+from .lib import config, grok, tapline, transcriptfetch, vault, video_frames, youtube
 
 # Frames the visual layer reads by default. Kept modest: each frame is an image
 # Claude reads, so cost scales with count. Override with --max-frames.
@@ -107,7 +107,7 @@ def _extract_visual(video_id: str, title: str, max_frames: int) -> dict | None:
         # stays in work_dir for Claude to read this session.
         date = datetime.now().strftime("%Y-%m-%d")
         slug = vault.slugify(title) or "untitled"
-        att_dir = vault.VAULT_PATH / vault.SUBFOLDERS["youtube"] / "attachments" / f"{date}-{slug}"
+        att_dir = vault.command_folder("youtube") / "attachments" / f"{date}-{slug}"
         att_dir.mkdir(parents=True, exist_ok=True)
         hero_rel: list[tuple[str, float]] = []
         for i, f in enumerate(hero):
@@ -158,6 +158,10 @@ def main(argv: list[str]) -> int:
         transcript = tapline.youtube_transcript(video_id)
         if transcript:
             transcript_source = "Tapline"
+    if not transcript:
+        transcript = transcriptfetch.youtube_transcript(video_id)
+        if transcript:
+            transcript_source = "TranscriptFetch"
     metadata = youtube.get_video_metadata(video_id)
     comments = youtube.get_top_comments(video_id, max_results=15)
 

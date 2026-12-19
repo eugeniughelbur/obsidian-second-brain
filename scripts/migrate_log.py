@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from note_io import write_exact  # noqa: E402
+from vault_folders import root_folder  # noqa: E402
 
 DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?([^\n]*)", re.MULTILINE)
 TEMPLATE_HEADER = re.compile(r"^##\s+Template\s*$", re.MULTILINE)
@@ -155,6 +156,14 @@ def preamble_leftover(text: str) -> str:
     if previous:
         rest = pre[previous.end():].lstrip("\n")
         return rest.removeprefix(PRESERVED_BLOCK).rstrip()
+    # An edited pointer (reformatted frontmatter, a hand edit, older wording, or a
+    # lowercase logs/ folder) no longer matches the text, so it is found by its
+    # identity instead: `type: log-index` in the frontmatter. Its body is replaced
+    # by the new pointer; only the preserved section carries over.
+    front = re.match(r"\A\ufeff?---\n(.*?\n)?---[ \t]*(?:\n|\Z)", pre, re.DOTALL)
+    if front and re.search(r"^type:\s*[\"']?log-index[\"']?\s*$", front.group(1) or "", re.M):
+        _, found, rest = pre.partition(PRESERVED_BLOCK)
+        return rest.rstrip() if found else ""
     # Frontmatter only counts on line 1, as in Obsidian.
     pre = re.sub(r"\A---\n(?:.*?\n)?---[ \t]*(?:\n|\Z)", "", pre, count=1, flags=re.DOTALL)
     # Drop blank lines at either end but keep the first line's indentation.
@@ -176,7 +185,8 @@ def main() -> int:
 
     vault: Path = args.vault.resolve()
     log_path = vault / "log.md"
-    logs_dir = vault / "Logs"
+    logs_name = root_folder(vault, "Logs")
+    logs_dir = vault / logs_name
 
     if not log_path.is_file():
         print(f"error: {log_path} not found", file=sys.stderr)
@@ -203,22 +213,22 @@ def main() -> int:
     for date, body in sorted(sections.items()):
         target = logs_dir / f"{date}.md"
         if target.exists():
-            print(f"  skip   Logs/{date}.md (exists)")
+            print(f"  skip   {logs_name}/{date}.md (exists)")
             skipped += 1
             continue
         content = PER_DAY_FRONTMATTER.format(date=date) + body + "\n"
         if args.dry_run:
-            print(f"  would write Logs/{date}.md ({len(body)} chars)")
+            print(f"  would write {logs_name}/{date}.md ({len(body)} chars)")
         else:
             write_exact(target, content)
-            print(f"  wrote  Logs/{date}.md")
+            print(f"  wrote  {logs_name}/{date}.md")
         written += 1
 
     # A skipped date was never carried over anywhere, so log.md still holds the
     # only copy of that section. Replacing it with the pointer would delete it.
     if skipped:
         print(
-            f"\n{skipped} date(s) already existed under Logs/ and were NOT migrated.\n"
+            f"\n{skipped} date(s) already existed under {logs_name}/ and were NOT migrated.\n"
             "log.md is unchanged - it still holds the only copy of those sections.\n"
             "Resolve the collisions (merge or rename the existing files), then re-run.",
             file=sys.stderr,
@@ -226,7 +236,8 @@ def main() -> int:
         print(f"Done. {written} file(s) written, {skipped} skipped. log.md left intact.")
         return 1
 
-    pointer = ROOT_POINTER.format(today=today)
+    # The space in "Dev Logs/" keeps the example entry's dev-log path as it is.
+    pointer = re.sub(r"(?<!Dev )Logs/", f"{logs_name}/", ROOT_POINTER.format(today=today))
     leftover = preamble_leftover(text)
     if leftover:
         pointer += f"\n{PRESERVED_BLOCK}{leftover}\n"

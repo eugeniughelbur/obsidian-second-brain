@@ -454,6 +454,7 @@ _VALIDATION_EXEMPT_ROOT_FILES = {
 # installed, so it cannot use the research toolkit's loader.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
+from vault_folders import root_folder  # noqa: E402
 
 
 def resolve_vault() -> Path:
@@ -1028,14 +1029,14 @@ def _append_log_line(vault: Path, action: str, description: str) -> str:
     `Logs/` exists (as /obsidian-init creates it), else a dated section in log.md."""
     now = datetime.now()
     day = now.strftime("%Y-%m-%d")
-    logs = vault / "Logs"
+    logs = vault / root_folder(vault, "Logs")
     if logs.is_dir():
         f = logs / f"{day}.md"
         if not f.exists():
             f.write_text(f"---\ntype: log\ndate: {day}\nai-first: true\n---\n\n# {day}\n\n", encoding="utf-8")
         with f.open("a", encoding="utf-8") as fh:
             fh.write(f"**{now.strftime('%H:%M')}** - {action} | {description}\n")
-        return f"Logs/{day}.md"
+        return f"{logs.name}/{day}.md"
     with (vault / "log.md").open("a", encoding="utf-8") as fh:
         fh.write(f"\n## [{day}] {action} | {description}\n")
     return "log.md"
@@ -2658,10 +2659,21 @@ def _daily_folder(vault: Path) -> str:
     claude = _read_safe(vault / "_CLAUDE.md", limit=200_000) or ""
     for line in claude.splitlines():
         cells = line.split("|")
-        if len(cells) >= 3 and "daily" in cells[1].lower():
+        if len(cells) < 3 or "daily" not in cells[1].lower():
+            continue
+        # Two row layouts exist. The shipped template and bootstrap_vault.py
+        # write | `Daily/` | One note per day. Named `YYYY-MM-DD.md` |, with
+        # the folder first. Hand-written maps may use | Daily note | `path/` |.
+        # A folder is a backticked value ending in "/"; a file name like
+        # `YYYY-MM-DD.md` in the description is never one (#483).
+        first = re.fullmatch(r"\s*`([^`]+?)/`\s*", cells[1])
+        if first:
+            found = first.group(1)
+        else:
             m = re.search(r"`([^`]+?)/?`", cells[2])
-            if m and ".." not in m.group(1) and not m.group(1).startswith(("/", "~")):
-                return m.group(1).strip("/")
+            found = m.group(1) if m and not m.group(1).lower().endswith(".md") else ""
+        if found and ".." not in found and not found.startswith(("/", "~")):
+            return found.strip("/")
     try:
         top = {p.name.lower(): p.name for p in vault.iterdir() if p.is_dir()}
     except OSError:

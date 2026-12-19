@@ -25,6 +25,7 @@ from .config import VAULT_PATH
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sweep_non_ascii import clean_markdown_text  # noqa: E402
+from vault_folders import root_folder  # noqa: E402
 
 # Subfolder routing per command (relative to vault root, under Research/)
 SUBFOLDERS = {
@@ -35,6 +36,12 @@ SUBFOLDERS = {
     "youtube":     Path("Research") / "YouTube",
     "podcast":     Path("Research") / "Podcasts",
 }
+
+
+def command_folder(command: str) -> Path:
+    """Absolute folder for a command's notes, in the vault's own spelling of Research/."""
+    root, *rest = SUBFOLDERS[command].parts
+    return VAULT_PATH.joinpath(root_folder(VAULT_PATH, root), *rest)
 
 
 def slugify(text: str, max_len: int = 80) -> str:
@@ -55,7 +62,7 @@ def write_note(command: str, topic: str, frontmatter: dict[str, Any], body: str)
     """Write a research note to the vault. Returns the absolute path."""
     if command not in SUBFOLDERS:
         raise ValueError(f"Unknown command: {command}")
-    folder = VAULT_PATH / SUBFOLDERS[command]
+    folder = command_folder(command)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / filename_for(command, topic)
 
@@ -155,7 +162,7 @@ def append_to_log(operation_summary: str) -> bool:
     """
     now = datetime.now()
     date = now.strftime("%Y-%m-%d")
-    logs = VAULT_PATH / "Logs"
+    logs = VAULT_PATH / root_folder(VAULT_PATH, "Logs")
     if logs.is_dir():
         log_path = logs / f"{date}.md"
         entry = f"**{now.strftime('%H:%M')}** - research-toolkit | {operation_summary}\n"

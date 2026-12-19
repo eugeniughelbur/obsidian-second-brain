@@ -458,6 +458,8 @@ def _is_checked_note(path: str, vault: str) -> bool:
         return False
     if _skip_key(parts[-1]) in {_skip_key(f) for f in SKIP_FILES}:
         return False
+    if parts[0] == "logs" and len(parts) > 1:
+        return False  # the operations log in lowercase; wiki/logs/ holds dev logs, checked
     skip_dirs = {_skip_key(d) for d in SKIP_DIRS}
     return not any(_skip_key(p) in skip_dirs for p in parts[:-1])
 

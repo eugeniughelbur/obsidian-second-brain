@@ -8,7 +8,8 @@
 #
 # What it does (idempotent, nothing destructive):
 #   1. Checks prerequisites (git; uv recommended for the Python helpers)
-#   2. Clones the skill into ~/.claude/skills/obsidian-second-brain (pulls if present)
+#   2. Clones the skill into ~/.claude/skills/obsidian-second-brain, or under
+#      $CLAUDE_CONFIG_DIR when set (pulls if present)
 #   3. Runs install.sh (symlinks slash commands, offers the research-toolkit env)
 #   4. Prints the two follow-up choices: wire an existing vault, or bootstrap a new one
 set -euo pipefail
@@ -28,7 +29,27 @@ case "$(uname -s 2>/dev/null)" in
     OSB_HOME="$(cygpath -u "$OSB_HOME" 2>/dev/null || printf '%s' "${OSB_HOME//\\//}")" ;;
   *) OSB_WIN=0; OSB_HOME="$HOME" ;;
 esac
-SKILL_HOME="$OSB_HOME/.claude/skills/obsidian-second-brain"
+# Claude Code's config folder: $CLAUDE_CONFIG_DIR when set, else ~/.claude. Inline copy
+# of the same function in scripts/platform-home.sh, for the same reason as above.
+osb_claude_dir() {
+  [ -n "${OSB_HOME:-}" ] || osb_platform_home
+  OSB_CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-}"
+  OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR#"${OSB_CLAUDE_DIR%%[![:space:]]*}"}"
+  OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR%"${OSB_CLAUDE_DIR##*[![:space:]]}"}"
+  if [ "$OSB_WIN" = 1 ]; then OSB_CLAUDE_DIR="${OSB_CLAUDE_DIR//\\//}"; fi
+  case "$OSB_CLAUDE_DIR" in
+    "") OSB_CLAUDE_DIR="$OSB_HOME/.claude" ;;
+    "~") OSB_CLAUDE_DIR="$OSB_HOME" ;;
+    "~/"*) OSB_CLAUDE_DIR="$OSB_HOME/${OSB_CLAUDE_DIR#??}" ;;
+  esac
+  case "$OSB_CLAUDE_DIR" in
+    /*|[A-Za-z]:/*) ;;
+    *) echo "Error: CLAUDE_CONFIG_DIR must be an absolute path or start with ~/ (got $OSB_CLAUDE_DIR)" >&2
+       return 1 ;;
+  esac
+}
+osb_claude_dir
+SKILL_HOME="$OSB_CLAUDE_DIR/skills/obsidian-second-brain"
 REPO_URL="https://github.com/eugeniughelbur/obsidian-second-brain"
 
 command -v git >/dev/null 2>&1 || { echo "Error: git is required. Install git and re-run." >&2; exit 1; }
@@ -47,7 +68,7 @@ fi
 
 bash "$SKILL_HOME/install.sh"
 
-cat <<'NEXT'
+cat <<NEXT
 
 Installed. Choose a starting point:
 
@@ -55,10 +76,10 @@ Installed. Choose a starting point:
     Restart Claude Code and type /crew setup. Pick ~/crew or an existing vault.
 
   Have a vault already?
-    bash ~/.claude/skills/obsidian-second-brain/scripts/setup.sh "/path/to/your/vault"
+    bash "$SKILL_HOME/scripts/setup.sh" "/path/to/your/vault"
 
   No vault yet? Create one:
-    cd ~/.claude/skills/obsidian-second-brain
+    cd "$SKILL_HOME"
     uv run python scripts/bootstrap_vault.py --path ~/Documents/MyVault --name "Your Name"
     bash scripts/setup.sh ~/Documents/MyVault
 

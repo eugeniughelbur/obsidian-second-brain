@@ -27,11 +27,11 @@ Use the obsidian-second-brain skill. Execute `/obsidian-init`:
 5. Generate `index.md` at the vault root - a catalog of all pages organized by category:
    - List every note in the vault grouped by folder (Projects, People, Ideas, etc.)
    - Include a one-line description for each note (from frontmatter or first paragraph)
-   - Claude reads this file FIRST when navigating the vault - cheaper and faster than searching
+   - While it is small (under about 20 KB), Claude reads this file FIRST when navigating the vault - cheaper and faster than searching. Once it is larger, Claude searches first and reads only the section needed; say so in the file's header instead of "read this first"
    - Format: `- [[Note Name]] - brief description`
    - For protected sources, catalog only permitted metadata; do not read private note bodies merely to generate descriptions. First Brain catalog entries are source pointers, not permission to rewrite those files.
 6. Initialize the vault operations log:
-   - Create `Logs/` directory at the vault root
+   - Create `Logs/` directory at the vault root, or `logs/` if the vault's folder map spells it in lowercase (`references/folder-map.md`)
    - Write `log.md` at the vault root as a thin pointer file: explains the per-day structure, points at `Logs/`, and ships the entry template (do NOT put log entries in `log.md` itself)
    - Write today's `Logs/YYYY-MM-DD.md` with the init entry: `**HH:MM** - init | Vault initialized with _CLAUDE.md, index.md, Logs/`
    - Per-day file format: frontmatter (`type: log`, `date`, `ai-first: true`) + `**HH:MM** - action | description` entries, append-only

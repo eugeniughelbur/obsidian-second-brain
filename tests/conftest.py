@@ -49,6 +49,13 @@ def _no_tapline_key(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_transcriptfetch_key(monkeypatch):
+    """Keep a developer's TRANSCRIPTFETCH_API_KEY from making paid requests in tests."""
+    monkeypatch.delenv("TRANSCRIPTFETCH_API_KEY", raising=False)
+    monkeypatch.delenv("TRANSCRIPTFETCH_TRANSCRIBE_AUDIO", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_update_check(monkeypatch):
     """The SessionStart hook starts a background GitHub check when its cache is
     stale. Off by default in tests so none touches the network or the real cache;

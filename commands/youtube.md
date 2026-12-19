@@ -41,7 +41,7 @@ Use the obsidian-second-brain skill. Execute `/youtube [url] [--visual]`:
 
 7. Plain English triggers: "summarize this YouTube video", "what's in this video", "extract this YouTube link", "transcribe this video", "watch this video", "what's on screen", or just pasting a YouTube URL with a question about content. When the ask is about what is *shown* (not just said), use `--visual`.
 
-8. If the video has no captions (transcript unavailable) AND no metadata (no API key), the script will fail with a clear message - surface it. Suggest the user picks a different video, adds a `YOUTUBE_API_KEY`, or tries `--visual` (which can read the video even without captions).
+8. If the video has no captions (transcript unavailable) AND no metadata (no API key), the script will fail with a clear message - surface it. Suggest the user picks a different video, adds a `YOUTUBE_API_KEY`, or tries `--visual` (which can read the video even without captions). With a `TRANSCRIPTFETCH_API_KEY`, setting `TRANSCRIPTFETCH_TRANSCRIBE_AUDIO=1` transcribes the audio of a video with no captions (paid per minute; the video URL is sent to TranscriptFetch).
 
 9. If the user asks to research something mentioned in the "Worth Following Up On" section, route that to `/research [topic]`.
 
