@@ -301,3 +301,71 @@ def test_a_relayed_agent_message_is_not_labelled_user(tmp_path):
     assert [t["role"] for t in turns] == ["relay", "user"]
     blocks, _ = sa._blocks(turns)
     assert blocks[0].startswith("**Other agent**") and blocks[1].startswith("**User**")
+
+
+PR_UPDATE = ("Update on pull request #12 (https://github.com/example/demo/pull/12), "
+             "which T3 Code is watching for you:\n- Checks passed.")
+ORCA = ("---- From: ORCA:ITEMS (orca:items) (status) ----\n"
+        'Subject: Orca checked back (item 12 "Example")\nPlease review.')
+
+
+@pytest.mark.parametrize("notice", [
+    PR_UPDATE,
+    "Update on pull request #12, which T3 Code is watching for you:\n- New comment.",
+    'Follow-up check 1 of 2 ("Example"), started by the T3 workflow follow-up. Check again.',
+    "Recurring scheduled review, started by Windows Task Scheduler (set up 2026-01-01).",
+    ORCA,
+    ORCA.replace("----", "\u2500" * 4).replace("\n", "\r\n"),
+])
+def test_notices_stay_separate_from_the_person_in_the_same_minute(tmp_path, notice):
+    path = write_transcript(tmp_path / "t.jsonl", [
+        entry("user", "Before", 1),
+        entry("user", notice, 1, uuid="notice"),
+        entry("user", "After", 1, uuid="reply"),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [(t["role"], t["text"]) for t in turns] == [
+        ("user", "Before"), ("automation", notice), ("user", "After")]
+    blocks, _ = sa._blocks(turns)
+    assert blocks[1].startswith("**Automation**")
+
+
+def test_queued_notices_keep_their_source_and_drop_the_rules_preamble(tmp_path):
+    wrapped = "[Orca rules update: " + "PRIVATE " * 3000 + "]\r\n" + ORCA
+    path = write_transcript(tmp_path / "q.jsonl", [
+        queued(wrapped, 1), queued(PR_UPDATE, 2), queued("Use option B", 3),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [(t["role"], t["text"]) for t in turns] == [
+        ("automation", ORCA), ("automation", PR_UPDATE), ("user", sa.QUEUED_NOTE + "Use option B")]
+
+
+@pytest.mark.parametrize("text", [
+    "Explain this reminder:\n" + ORCA, "Orca checked back on my item",
+    "Subject: Orca checked back (item 12)", "[Orca: current context]\nUse option B",
+    "Update on pull request #12 please", "Can you explain this?\n" + PR_UPDATE,
+    "Update on pull request #12, which T3 Code is watching for you: what does this mean?",
+    "Recurring scheduled review, started by Windows Task Scheduler yesterday. Did it run?",
+    "Follow-up check 1 of 2 is done", "Recurring scheduled review, please reschedule it",
+    "Continue where you left off.", "Continue where you left off. Your last turn was cut short.",
+])
+def test_similar_human_words_stay_user_text(tmp_path, text):
+    path = write_transcript(tmp_path / "t.jsonl", [
+        entry("user", text, 1), queued(text, 2), entry("assistant", text, 3),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [(t["role"], t["text"]) for t in turns] == [
+        ("user", text), ("user", sa.QUEUED_NOTE + text), ("agent", text)]
+
+
+def test_a_queued_relay_and_agent_message_do_not_swallow_a_real_answer(tmp_path):
+    brief = '[T3 Code: the agent in T3 thread "abc" sent this message, not the user.]\nReview.'
+    path = write_transcript(tmp_path / "t.jsonl", [
+        queued(brief, 1),
+        entry("user", '<agent-message from="peer">Reviewed</agent-message>', 2),
+        entry("user", "Internal event", 3, rowSource="harness"),
+        entry("user", [], 4, rowSource="harness", toolUseResult={"answers": {"Pick": "Blue"}}),
+    ])
+    turns = sa.read_claude_code(path)["turns"]
+    assert [t["role"] for t in turns] == ["relay", "relay", "user"]
+    assert turns[0]["text"] == brief and "Blue" in turns[2]["text"]

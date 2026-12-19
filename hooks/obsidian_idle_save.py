@@ -58,8 +58,8 @@ State folder: ~/.config/obsidian-second-brain/idle-save/
 
 Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_SECONDS    quiet time before a save. Default 300.
-  OBSIDIAN_IDLE_SAVE_MIN_CHARS  skip excerpts shorter than this. Default 1500. Not
-                                applied when a chat that was saved before closes.
+  OBSIDIAN_IDLE_SAVE_MIN_CHARS  usual minimum, default 1500. A short follow-up
+                                after a save or an explicit completion can pass.
   OBSIDIAN_IDLE_SAVE_MAX_CHARS  cut the middle of longer excerpts. Default 120000.
   OBSIDIAN_IDLE_SAVE_GIT_IDS    1 includes confirmed Git commit IDs. Off by default.
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
@@ -485,7 +485,9 @@ def _git_commit_ids(lines: list[bytes]) -> list[str]:
 
 
 # A "relay" turn is a message another agent sent into the chat, not the user (#475).
-EXCERPT_LABELS = {"user": "USER", "agent": "AGENT", "relay": "OTHER AGENT"}
+EXCERPT_LABELS = {
+    "user": "USER", "agent": "AGENT", "relay": "OTHER AGENT", "automation": "AUTOMATION",
+}
 
 
 def excerpt(lines: list[bytes], scratch: Path) -> tuple[str, dict, int]:
@@ -538,6 +540,8 @@ TIMES: the times in the excerpt's [USER ...] and [AGENT ...] labels are local ti
 Date notes, file names and log lines by local time. A time the conversation itself
 gives in UTC stays labelled UTC; never write a UTC time or date as if it were local.
 [OTHER AGENT ...] turns were sent by another agent, not typed by the user.
+[AUTOMATION ...] turns are reminders or status updates. Never treat them as the
+user's words, decisions or approval.
 SESSION: {session_id}
 PROJECT FOLDER OF THE SESSION: {cwd or "unknown"}
 NEW TURNS IN THIS EXCERPT: {turns}
@@ -711,6 +715,39 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
         return "timeout"
 
 
+_COURTESY = re.compile(r"(?:thanks(?: a lot)?|thank you(?: very much)?|hi|hello|bye|cheers)[!., ]*", re.I)
+_ACKNOWLEDGEMENT = re.compile(
+    r"(?:(?:thanks|thank you)[!., ]+)?"
+    r"(?:ok(?:ay)?|yes|yep|sure|got it|sounds good)"
+    r"(?:[!., ]+(?:thanks|thank you))?[!., ]*",
+    re.I,
+)
+_COMPLETION = re.compile(
+    r"^(?:(?:I|we)(?:'ve| have| just)? )?"
+    r"(?:sent|done|approved|confirmed|finished|cancelled|canceled|resolved|shipped|merged|paid)\b",
+    re.I,
+)
+
+
+def _short_update(turns: list[dict], continuing: bool, *, closing: bool = False) -> bool:
+    """Keep short decisions. A bare acknowledgement can wait until SessionEnd."""
+    from session_archive import QUEUED_NOTE
+
+    for turn in turns:
+        if turn["role"] != "user":
+            continue
+        # The reader can join several messages from the same minute.
+        for part in turn["text"].split("\n\n"):
+            text = part.removeprefix(QUEUED_NOTE).strip()
+            if not text or _COURTESY.fullmatch(text):
+                continue
+            if not closing and _ACKNOWLEDGEMENT.fullmatch(text):
+                continue
+            if continuing or ("?" not in text and _COMPLETION.match(text)):
+                return True
+    return False
+
+
 def fire(args: argparse.Namespace) -> None:
     vault = Path(args.vault)
     state = state_dir()
@@ -746,15 +783,16 @@ def fire(args: argparse.Namespace) -> None:
         except ValueError:
             saved = 0
         lines, end, start = new_lines(transcript, saved)
-        lines = after_last_manual_save(lines)
-        text, info, redactions = excerpt(lines, state / f".{session}.slice.jsonl")
+        tail = after_last_manual_save(lines)
+        # Use the effective offset. A rewritten transcript starts a new chat.
+        continuing = start > 0 or len(tail) < len(lines)
+        text, info, redactions = excerpt(tail, state / f".{session}.slice.jsonl")
         users = sum(1 for turn in info["turns"] if turn["role"] == "user")
         min_chars = _int("OBSIDIAN_IDLE_SAVE_MIN_CHARS", 1500, minimum=0)
-        # A chat that closes right after a save may never get another turn, so its
-        # last short update ("sent the draft") would wait forever. When this session
-        # was saved before, SessionEnd sends it whatever its size (#475).
-        follow_up = not args.delay and saved > 0
-        if users == 0 or (len(text) < min_chars and not follow_up):
+        if users == 0 or (
+            len(text) < min_chars
+            and not _short_update(info["turns"], continuing, closing=not args.delay)
+        ):
             # Not advanced: the turns stay and join the next excerpt. No
             # notification: the user only hears about a save once it ends.
             log_run(vault, "too_small", session=short, chars=len(text), user_turns=users)

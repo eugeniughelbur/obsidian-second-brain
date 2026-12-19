@@ -1357,9 +1357,13 @@ Saves a chat to the vault when nobody asked. Without it, the vault learns what a
 
 **What it does:** After each reply a timer starts. If the chat is still quiet when it ends (5 minutes by default), a headless `claude -p` saves the new part of the chat, the way `/obsidian-save` does. When a chat closes or is cleared, it saves at once.
 
+**Short updates.** After an automatic save or a manual `/obsidian-save`, a short decision like "Use option B" can trigger the next idle save. Below the usual minimum, a bare acknowledgement like "yes" or "OK, thanks" waits until the chat closes or a later exchange qualifies. A greeting or thanks alone waits for more context even at session end. A fresh chat still needs the minimum unless the user reports a completion such as "Sent it". These English phrases are matched locally. A successful save advances the offset, so closing the chat does not send the same update again.
+
 **What it sends:** only what the user and the agent said since the last save, read with the `scripts/session_archive.py` chat reader. Tool calls, tool output and injected context are dropped, and secret-shaped strings are masked. A hand-run `/obsidian-save` moves the start past what it saved. A failed save gives its turns back for the next one.
 
 In T3 Code a reply may arrive through `send_to_user` alone. Idle save and the optional session archive keep the message text once the matching tool result confirms delivery. The message is attributed to the agent and goes through the same redaction as a regular reply.
+
+**Automated notices.** Some clients put notifications in the same transcript rows as user messages. Idle save and the optional archive label recognized T3 Code pull request updates, T3 workflow follow-ups, Windows scheduled review prompts and Orca item check-backs as automation. They keep the notice as context. A save still needs a user turn. Recognition uses specific headers in the transcript. A phrase like "Continue where you left off." alone cannot identify who sent it.
 
 **Setup:** set `OBSIDIAN_IDLE_SAVE_ENABLED=1` in the `env` section of `~/.claude/settings.json`. A plugin install registers the hooks itself. A skill install also needs the `hooks` block from [`hooks/idle-save.hook.example.json`](hooks/idle-save.hook.example.json).
 
