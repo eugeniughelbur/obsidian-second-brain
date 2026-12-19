@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Keep short decisions when a saved chat goes quiet (#475).** After a save, "Use option B" qualifies on the idle timer. A bare acknowledgement like "OK, thanks" waits until the chat closes or a later exchange qualifies. A completion like "Sent it" also qualifies in a fresh chat.
+
 ## [0.23.0] - 2026-12-19 - The Tune-Up
 
 ### Added

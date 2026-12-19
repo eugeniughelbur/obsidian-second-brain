@@ -11,6 +11,7 @@ arguments, working folder, environment marker and stdin. Nothing real runs.
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -441,6 +442,122 @@ def test_a_short_last_update_is_saved_when_a_saved_chat_closes(box):
     box.fire()  # a second end event finds nothing new
     assert len(box.call_bodies()) == 3
     assert box.runs()[-1]["status"] == "too_small"
+
+
+@pytest.fixture
+def short_chat(tmp_path, monkeypatch):
+    """Drive both triggers without a timer, a real Claude or a shell stub."""
+    hook = _load_module()
+    transcript = tmp_path / "test.jsonl"
+    token = tmp_path / f"{SID}.token"
+    token.write_text("armed")
+    offset = tmp_path / f"{SID}.offset"
+    save = Mock(return_value=0)
+    monkeypatch.setattr(hook, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(hook, "run_claude", save)
+    monkeypatch.setattr(hook, "notify", lambda *args: None)
+    monkeypatch.setattr(hook, "_notify_on", lambda: False)
+    monkeypatch.setattr(hook.time, "sleep", lambda _: None)
+    monkeypatch.setenv("OBSIDIAN_IDLE_SAVE_MIN_CHARS", "1500")
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "none"))
+
+    def fire(*rows, idle=False):
+        with transcript.open("a", encoding="utf-8") as stream:
+            for row in rows:
+                print(json.dumps(row), file=stream)
+        os.utime(transcript, (1, 1))
+        hook.fire(argparse.Namespace(vault=str(tmp_path), session=SID, token="armed",
+                                     transcript=str(transcript), delay=int(idle)))
+
+    return fire, save, offset
+
+
+def test_short_idle_decision_retries_then_is_saved_once(short_chat):
+    fire, save, offset = short_chat
+    fire(*chat("BEFORE"))
+    before = offset.read_text()
+    save.return_value = 1
+    fire(user("Use option B"), agent("Recorded"), idle=True)
+    assert save.call_count == 2 and offset.read_text() == before
+    save.return_value = 0
+    fire(idle=True)
+    assert save.call_count == 3 and offset.read_text() != before
+    prompt = save.call_args.args[0]
+    assert "Use option B" in prompt and "BEFORE-USER" not in prompt
+    fire()
+    assert save.call_count == 3
+
+
+@pytest.mark.parametrize("reply", [
+    "ok", "Okay!", "yes", "yep", "Sure.", "got it", "Sounds good!",
+    "ok thanks", "Yes, thank you.", "Thanks, got it!",
+])
+def test_acknowledgement_waits_for_session_end(short_chat, reply):
+    fire, save, offset = short_chat
+    fire(*chat("FIRST"))
+    before = offset.read_text()
+    fire(user(reply), agent("Recorded"), idle=True)
+    assert save.call_count == 1 and offset.read_text() == before
+    fire()
+    assert save.call_count == 2 and reply in save.call_args.args[0]
+    fire()
+    assert save.call_count == 2
+
+
+def test_acknowledgement_does_not_hide_a_decision(short_chat):
+    fire, save, _ = short_chat
+    fire(*chat("FIRST"))
+    fire(user("OK"), user("Yes, use option B."), idle=True)
+    assert save.call_count == 2 and "Yes, use option B." in save.call_args.args[0]
+
+
+@pytest.mark.parametrize("idle", [False, True])
+def test_thanks_alone_can_wait_for_a_real_follow_up(short_chat, idle):
+    fire, save, offset = short_chat
+    fire(*chat("FIRST"))
+    before = offset.read_text()
+    fire(user("Thanks!"), agent("Welcome"), idle=idle)
+    assert save.call_count == 1 and offset.read_text() == before
+    fire(user("Thanks, use option B."), idle=idle)
+    assert save.call_count == 2 and "use option B" in save.call_args.args[0]
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    ("Sent it.", True), ("I approved the change", True), ("We shipped it!", True),
+    ("Sent it?", False), ("I haven't sent it", False), ("Hi", False), ("Thanks!", False),
+    ("Use option B", False), ("[T3 Code: the agent in T3 thread \"x\" sent this message, "
+                              "not the user.]\nSent it", False),
+])
+def test_fresh_short_closures_require_a_user_statement(short_chat, message, expected):
+    fire, save, _ = short_chat
+    fire(user(message), agent("Done"))
+    assert save.called == expected
+
+
+def test_queued_reply_and_agent_text_are_distinct(short_chat):
+    fire, save, _ = short_chat
+    fire(*chat("FIRST"))
+    queued = {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Thanks!"}}
+    fire(queued, agent("Sent it"), idle=True)
+    assert save.call_count == 1
+    queued["attachment"]["prompt"] = "Use option B"
+    fire(queued, idle=True)
+    assert save.call_count == 2 and "Use option B" in save.call_args.args[0]
+
+
+def test_rewritten_transcript_does_not_inherit_an_old_save(short_chat):
+    fire, save, offset = short_chat
+    offset.write_text("999999")
+    fire(user("Hi"))
+    save.assert_not_called()
+
+
+def test_short_update_after_manual_save_excludes_old_context(short_chat):
+    fire, save, _ = short_chat
+    fire(user("Earlier text"), user("<command-name>/obsidian-save</command-name>"),
+         user("Use option B"), idle=True)
+    assert save.call_count == 1
+    assert "Earlier text" not in save.call_args.args[0]
 
 
 @posix_only
