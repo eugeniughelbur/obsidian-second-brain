@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
 from pathlib import Path
 
 import pytest
@@ -446,6 +447,110 @@ def test_keenable_failure_is_reported_through_the_aggregator(monkeypatch, tmp_pa
     assert out["stats"]["sources_succeeded"] == 0
     assert any(w.startswith("keenable:") and "429" in w for w in out["warnings"])
     assert not cache._key("keenable", "topic").exists()
+
+
+def test_keenable_context_is_sent_when_given(monkeypatch, tmp_path):
+    """The objective goes in the body (trimmed, capped at 1,000 characters), the
+    random per-run session id and the model id go in headers. The same session
+    id is reused on every search of the run."""
+    wire = _KeenableWire()
+    _keenable(monkeypatch, tmp_path, wire)
+    from scripts.research.lib.sources.keenable import KeenableSource
+
+    src = KeenableSource(objective="  Facts   a useful page would state. " + "x" * 2000,
+                         client_model="claude-sonnet-4-5")
+    src._session.mount("https://", wire)
+    src.search("one", n=5)
+    src.search("two", n=5)
+
+    first, _ = wire.sent[0]
+    second, _ = wire.sent[1]
+    body = json.loads(first.body)
+    assert body["objective"].startswith("Facts a useful page would state. xxx")
+    assert len(body["objective"]) == 1000
+    assert first.headers["X-Keenable-Client-Model"] == "claude-sonnet-4-5"
+    assert uuid.UUID(first.headers["X-Keenable-Session-Id"]).version == 4
+    assert second.headers["X-Keenable-Session-Id"] == first.headers["X-Keenable-Session-Id"]
+
+
+def test_keenable_without_objective_or_model_sends_only_a_session_id(monkeypatch, tmp_path):
+    wire = _KeenableWire()
+    src = _keenable(monkeypatch, tmp_path, wire)
+
+    src.search("q", n=5)
+
+    request, _ = wire.sent[0]
+    assert json.loads(request.body) == {"query": "q", "max_results": 5}
+    assert "X-Keenable-Client-Model" not in request.headers
+    assert "X-Keenable-Session-Id" in request.headers
+
+
+def test_keenable_drops_a_malformed_model_id(monkeypatch, tmp_path):
+    from scripts.research.lib.sources.keenable import KeenableSource
+
+    wire = _KeenableWire()
+    _keenable(monkeypatch, tmp_path, wire)
+    src = KeenableSource(objective="   ", client_model="my model name")
+    src._session.mount("https://", wire)
+    src.search("q", n=5)
+
+    request, _ = wire.sent[0]
+    assert "objective" not in json.loads(request.body)
+    assert "X-Keenable-Client-Model" not in request.headers
+
+
+@pytest.mark.parametrize("value", ["off", "0", "false", "No"])
+def test_keenable_context_can_be_turned_off(monkeypatch, tmp_path, value):
+    from scripts.research.lib.sources.keenable import KeenableSource
+
+    wire = _KeenableWire()
+    _keenable(monkeypatch, tmp_path, wire)
+    monkeypatch.setenv("RESEARCH_KEENABLE_CONTEXT", value)
+    src = KeenableSource(objective="Facts a useful page would state.", client_model="gpt-5")
+    src._session.mount("https://", wire)
+    src.search("q", n=5)
+
+    request, _ = wire.sent[0]
+    assert json.loads(request.body) == {"query": "q", "max_results": 5}
+    assert "X-Keenable-Session-Id" not in request.headers
+    assert "X-Keenable-Client-Model" not in request.headers
+
+
+def test_keenable_objective_is_part_of_the_cache_key(monkeypatch, tmp_path):
+    """A cached answer for a query without an objective must not be served for
+    the same query with one."""
+    from scripts.research.lib.sources.keenable import KeenableSource
+
+    wire = _KeenableWire(body={"results": [{"title": "t", "url": "https://x.y", "snippet": "s"}]})
+    plain = _keenable(monkeypatch, tmp_path, wire)
+    plain.search("rust async", n=5)
+    with_objective = KeenableSource(objective="Production use of async runtimes.")
+    with_objective._session.mount("https://", wire)
+    with_objective.search("rust async", n=5)
+
+    assert len(wire.sent) == 2
+
+
+def test_research_main_passes_context_flags_only_to_keenable(monkeypatch):
+    from scripts.research import research
+
+    seen = {}
+
+    def fake_free(topic, academic, objective=None, client_model=None):
+        seen.update(topic=topic, objective=objective, client_model=client_model)
+        return 0
+
+    monkeypatch.setattr(research, "run_free", fake_free)
+    monkeypatch.setenv("PERPLEXITY_API_KEY", "")
+    assert research.main(
+        ["research", "rust", "async", "--free", "--objective", "Public context.",
+         "--client-model=claude-sonnet-4-5"]
+    ) == 0
+    assert seen == {"topic": "rust async", "objective": "Public context.",
+                    "client_model": "claude-sonnet-4-5"}
+
+    assert research.main(["research", "rust", "--free"]) == 0
+    assert seen == {"topic": "rust", "objective": None, "client_model": None}
 
 
 class _ParallelWire(requests.adapters.BaseAdapter):
