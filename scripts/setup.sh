@@ -10,10 +10,10 @@
 #
 # What it does:
 #   1. Validates the vault path
-#   2. Adds OBSIDIAN_VAULT_PATH to ~/.claude/settings.json
+#   2. Adds OBSIDIAN_VAULT_PATH to ~/.claude/settings.json ($CLAUDE_CONFIG_DIR when set)
 #   3. Wires the PostCompact background agent hook
 #   4. Makes the hook script executable
-#   5. Registers slash commands in ~/.claude/commands/
+#   5. Registers slash commands in ~/.claude/commands/ ($CLAUDE_CONFIG_DIR when set)
 #   6. Configures the MCP server for Claude Code (optional)
 
 set -euo pipefail
@@ -23,7 +23,10 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows shells, HOME elsewhere. See scripts/platform-home.sh.
 . "$SKILL_DIR/scripts/platform-home.sh"
 osb_platform_home
-SETTINGS="$OSB_HOME/.claude/settings.json"
+# Claude Code's config folder: $CLAUDE_CONFIG_DIR when set, else ~/.claude.
+osb_claude_dir
+CLAUDE_CONFIG="$OSB_CLAUDE_DIR"
+SETTINGS="$CLAUDE_CONFIG/settings.json"
 HOOK_SCRIPT="$SKILL_DIR/hooks/obsidian-bg-agent.sh"
 # The .sh wrapper, not the .py: it resolves an interpreter that actually runs
 # before handing over, which the bare `python3` name does not do on Windows (#269).
@@ -36,6 +39,14 @@ ENV_FILE="$OSB_ENV_FILE"
 green()  { printf '\033[0;32m%s\033[0m\n' "$1"; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$1"; }
 red()    { printf '\033[0;31m%s\033[0m\n' "$1"; }
+# A path as the shell that runs the hook will read it: quoted when it needs to be, as
+# shlex.quote does in setup_settings_hook.py, so a path with a space stays one word.
+shell_quote() {
+  case "$1" in
+    *[!A-Za-z0-9_@%+=:,./-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 step()   { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -84,6 +95,7 @@ green "   Done - $SESSION_HOOK"
 step "2. Updating $SETTINGS..."
 
 if [[ ! -f "$SETTINGS" ]]; then
+  mkdir -p "$CLAUDE_CONFIG"
   echo "{}" > "$SETTINGS"
   echo "   Created $SETTINGS"
 fi
@@ -119,17 +131,33 @@ fi
 
 # ── add PostCompact hook ──────────────────────────────────────────────────────
 
-HOOK_CMD="$HOOK_SCRIPT"
+HOOK_CMD="$(shell_quote "$HOOK_SCRIPT")"
 
-# Check if hook already exists
+# Matched on the script name, like the two hooks below: the path in an existing entry
+# may be unquoted, from a clone since moved, or spelled another way on Windows
+# (C:\, C:/, /c/), and a second entry would run the agent twice.
 EXISTING=$(jq -r '
   .hooks.PostCompact // [] |
   .[].hooks // [] |
   .[].command // ""
-' "$SETTINGS" 2>/dev/null | grep -F "$HOOK_CMD" || true)
+' "$SETTINGS" 2>/dev/null | grep -F "obsidian-bg-agent" || true)
 
 if [[ -n "$EXISTING" ]]; then
-  yellow "   PostCompact hook already configured - skipping"
+  if [[ "$EXISTING" == "$HOOK_CMD" ]]; then
+    yellow "   PostCompact hook already configured - skipping"
+  else
+    jq --arg cmd "$HOOK_CMD" '
+      .hooks.PostCompact = [
+        .hooks.PostCompact[]? |
+        .hooks = [
+          .hooks[]? |
+          if ((.command // "") | contains("obsidian-bg-agent"))
+          then .command = $cmd else . end
+        ]
+      ]
+    ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    green "   PostCompact hook path refreshed"
+  fi
 else
   jq --arg cmd "$HOOK_CMD" '
     .hooks = (.hooks // {}) |
@@ -146,12 +174,12 @@ else
   green "   PostCompact hook registered (inert by default)"
   echo "      Background agent is OPT-IN - it writes unattended, so it ships off."
   echo "      To enable: set OBSIDIAN_BG_AGENT_ENABLED=1 in the env section of"
-  echo "      ~/.claude/settings.json. See hooks/postcompact.hook.example.json."
+  echo "      $SETTINGS. See hooks/postcompact.hook.example.json."
 fi
 
 # ── add SessionStart hook ────────────────────────────────────────────────────
 
-SESSION_HOOK_CMD="$SESSION_HOOK"
+SESSION_HOOK_CMD="$(shell_quote "$SESSION_HOOK")"
 
 # Matched on the script name, not the whole command: an install made before #269
 # registered `python3 <...>/load_vault_context.py`, and that is exactly the
@@ -199,6 +227,7 @@ fi
 
 NUDGE_HOOK="$SKILL_DIR/hooks/vault-first-nudge.sh"
 [[ -f "$NUDGE_HOOK" ]] && chmod +x "$NUDGE_HOOK"
+NUDGE_CMD="$(shell_quote "$NUDGE_HOOK")"
 
 EXISTING_NUDGE=$(jq -r '
   .hooks.PreToolUse // [] |
@@ -207,10 +236,10 @@ EXISTING_NUDGE=$(jq -r '
 ' "$SETTINGS" 2>/dev/null | grep -F "vault-first-nudge" || true)
 
 if [[ -n "$EXISTING_NUDGE" ]]; then
-  if [[ "$EXISTING_NUDGE" == "$NUDGE_HOOK" ]]; then
+  if [[ "$EXISTING_NUDGE" == "$NUDGE_CMD" ]]; then
     yellow "   PreToolUse nudge already configured - skipping"
   else
-    jq --arg cmd "$NUDGE_HOOK" '
+    jq --arg cmd "$NUDGE_CMD" '
       .hooks.PreToolUse = [
         .hooks.PreToolUse[]? |
         .hooks = [
@@ -223,7 +252,7 @@ if [[ -n "$EXISTING_NUDGE" ]]; then
     green "   PreToolUse nudge path refreshed"
   fi
 else
-  jq --arg cmd "$NUDGE_HOOK" '
+  jq --arg cmd "$NUDGE_CMD" '
     .hooks = (.hooks // {}) |
     .hooks.PreToolUse = (.hooks.PreToolUse // []) + [{
       "matcher": "Grep|Glob|Bash",
@@ -239,10 +268,10 @@ fi
 
 # ── register slash commands ──────────────────────────────────────────────────
 
-step "3. Registering slash commands in $OSB_HOME/.claude/commands/..."
+step "3. Registering slash commands in $CLAUDE_CONFIG/commands/..."
 
 COMMANDS_SRC="$SKILL_DIR/commands"
-COMMANDS_DST="$OSB_HOME/.claude/commands"
+COMMANDS_DST="$CLAUDE_CONFIG/commands"
 
 if [[ ! -d "$COMMANDS_SRC" ]]; then
   yellow "   No commands/ directory in skill - skipping"

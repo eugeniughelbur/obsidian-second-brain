@@ -4,7 +4,8 @@
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Register the SessionStart context hook and the vault-first PreToolUse nudge in
-~/.claude/settings.json (idempotent).
+~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/settings.json when that variable is set
+(idempotent).
 
 install.sh calls this for the skill / manual install so slash commands get the skill
 root published into context, exactly as the plugin install does on its own. Without it,
@@ -18,7 +19,11 @@ from __future__ import annotations
 
 import json
 import shlex
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import osb_env  # noqa: E402  (depends on the sys.path insert above)
 
 # The hook is registered at the canonical skill-install location (a symlink or a direct
 # clone that install.sh sets up), not the repo clone path, so it stays valid if the repo
@@ -27,7 +32,12 @@ from pathlib import Path
 # Alias on a stock Windows install: it exists, prints nothing, exits non-zero, so
 # the hook injected nothing and said nothing (#269). The wrapper resolves an
 # interpreter that runs before handing over.
-HOOK_PATH = Path.home() / ".claude" / "skills" / "obsidian-second-brain" / "hooks" / "load_vault_context.sh"
+# Without that link (Windows with no Developer Mode cannot create it), the hooks beside
+# this script are registered, or every session would call files that do not exist.
+SKILL_HOOKS = osb_env.claude_dir() / "skills" / "obsidian-second-brain" / "hooks"
+if not SKILL_HOOKS.is_dir():
+    SKILL_HOOKS = Path(__file__).resolve().parents[1] / "hooks"
+HOOK_PATH = SKILL_HOOKS / "load_vault_context.sh"
 
 
 def hook_command(path: Path) -> str:
@@ -49,7 +59,7 @@ HOOK_CMD = hook_command(HOOK_PATH)
 # search the vault, to use OSB search instead (it skips _export/, .trash/ and
 # backup copies), and on Bash calls that write a note, to use Write or Edit so the
 # write-time check runs. Never blocks; OSB_VAULT_NUDGE=0 turns it off.
-NUDGE_PATH = Path.home() / ".claude" / "skills" / "obsidian-second-brain" / "hooks" / "vault-first-nudge.sh"
+NUDGE_PATH = SKILL_HOOKS / "vault-first-nudge.sh"
 NUDGE_CMD = hook_command(NUDGE_PATH)
 NUDGE_MATCHER = "Grep|Glob|Bash"
 
@@ -88,8 +98,22 @@ def register_nudge(settings: dict) -> tuple[dict, str]:
     return settings, "added"
 
 
+def settings_path(env: dict | None = None) -> Path:
+    """Claude Code's user settings file: under `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+
+    A session started with `CLAUDE_CONFIG_DIR` loads nothing from `~/.claude`, so a hook
+    registered there never runs. HOOK_PATH and NUDGE_PATH use the skill
+    link install.sh puts in the same folder.
+    """
+    return osb_env.claude_dir(env) / "settings.json"
+
+
 def main() -> int:
-    path = Path.home() / ".claude" / "settings.json"
+    path = settings_path()
+    if not path.is_absolute():
+        print(f"error: CLAUDE_CONFIG_DIR must be an absolute path or start with ~/ (got {path.parent})",
+              file=sys.stderr)
+        return 1
     path.parent.mkdir(parents=True, exist_ok=True)
 
     if path.is_file():
