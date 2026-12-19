@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **The skill installer and the Cursor hooks script honor `CLAUDE_CONFIG_DIR` (#486).** A session started with that variable loads nothing from `~/.claude`, but the installers wrote there whatever it said. `install.sh`, `update.sh`, `scripts/quick-install.sh`, `scripts/setup.sh` and `scripts/setup_settings_hook.py` now put `settings.json`, the slash commands, the skill and the registered hook paths under `$CLAUDE_CONFIG_DIR` when it is set, else `~/.claude`. If you already installed the skill with the variable set, run `install.sh` again: `update.sh` says so when it finds no commands folder there. `scripts/setup_cursor_hooks.py` looked for the Claude Code plugin only under `~/.claude/plugins`, so it installed its own hooks beside a plugin that lives under `$CLAUDE_CONFIG_DIR`; it now checks both. Bash and Python read the variable through one function each (`osb_claude_dir`, `osb_env.claude_dir`), which expand only `~` and `~/...`.
+
 ## [0.23.0] - 2026-12-19 - The Tune-Up
 
 ### Added
@@ -30,7 +34,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Idle save no longer puts words in the user's mouth (#475).** The `[Request interrupted by user]` marker, which an unattended timeout also writes, is dropped. A brief that T3 Code relays from another agent is labelled `OTHER AGENT` in the excerpt and "Other agent" in the archive, not `USER`, while the human's own replies in that chat stay `USER`.
 - **`/obsidian-upgrade` and the update notice find a plugin install under `CLAUDE_CONFIG_DIR`.** Claude Code keeps plugins in `$CLAUDE_CONFIG_DIR/plugins` when that variable is set, but `scripts/upgrade_check.py` and `scripts/update_check.py` only looked under `~/.claude/plugins`. With a custom config dir and no `CLAUDE_PLUGIN_ROOT` in the environment, `upgrade_check.py` reported the install as `unknown` and `/obsidian-upgrade` stopped, and the update notice offered `bash update.sh` instead of `/plugin update obsidian-second-brain`. Both now check `$CLAUDE_CONFIG_DIR/plugins` as well.
 - **The other-vault-tooling note at session start reads Claude Code's config folder from `CLAUDE_CONFIG_DIR`.** `scripts/vault_plugin_scan.py` (#300) read the user's `settings.json` and `plugins/installed_plugins.json` only under `~/.claude`, so with `CLAUDE_CONFIG_DIR` set it missed another Obsidian plugin's SessionStart hook installed there, and could report one installed under `~/.claude` that the session never loads. It now reads `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`, the folder Claude Code itself uses.
-- **The skill installer and the Cursor hooks script honor `CLAUDE_CONFIG_DIR`.** `scripts/setup_settings_hook.py` and `scripts/setup.sh` wrote `settings.json` (and `setup.sh` the slash commands) under `~/.claude` whatever `CLAUDE_CONFIG_DIR` said, so on a custom config folder the hooks and commands landed where no session loads them. Both now write under `$CLAUDE_CONFIG_DIR` when it is set, else `~/.claude`. `scripts/setup_cursor_hooks.py` looked for the Claude Code plugin only under `~/.claude/plugins`, so it installed its own hooks beside a plugin that lives under `$CLAUDE_CONFIG_DIR`; it now checks both. Still on `~/.claude`: `install.sh` links the skill and commands there, and the SessionStart hook is registered at that skill location.
 
 ## [0.22.0] - 2026-12-11 - The Undo
 
