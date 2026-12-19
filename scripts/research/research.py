@@ -15,7 +15,13 @@ Two modes, chosen automatically:
 
 --academic restricts the free sources to scholarly ones (arXiv, Semantic
 Scholar, OpenAlex, CrossRef). It has no effect in paid mode.
+
+--objective TEXT and --client-model ID are optional context for the Keenable source
+(RESEARCH_KEENABLE=1): public task context at most 1,000 characters, and the calling
+agent's own model id. Other sources never see them; unset, nothing extra is sent.
 """
+
+from __future__ import annotations
 
 import json
 import os
@@ -64,7 +70,7 @@ Rules:
 """
 
 
-def _free_sources(academic: bool):
+def _free_sources(academic: bool, objective: str | None = None, client_model: str | None = None):
     """Build the free key-less source clients. Imported lazily so paid mode and
     the test suite never pay for them."""
     from .lib.sources.arxiv import ArxivSource
@@ -107,7 +113,7 @@ def _free_sources(academic: bool):
     if os.environ.get("RESEARCH_KEENABLE", "").strip() == "1":
         from .lib.sources.keenable import KeenableSource
 
-        sources.append(KeenableSource())
+        sources.append(KeenableSource(objective=objective, client_model=client_model))
 
     # Parallel's Search MCP needs no key either, so it opts in through
     # RESEARCH_PARALLEL=1. Unset means it never runs and makes no request;
@@ -121,13 +127,18 @@ def _free_sources(academic: bool):
     return sources
 
 
-def run_free(topic: str, academic: bool) -> int:
+def run_free(
+    topic: str,
+    academic: bool,
+    objective: str | None = None,
+    client_model: str | None = None,
+) -> int:
     """Fetch from free sources and emit JSON for the calling Claude to synthesize.
     Does not touch the vault or any API key."""
     from .lib.aggregator import aggregate
     from .lib.result import encode_results
 
-    sources = _free_sources(academic)
+    sources = _free_sources(academic, objective, client_model)
     label = "academic" if academic else "default"
     print(
         f"[/research] No Perplexity key (or --free): aggregating {len(sources)} free "
@@ -216,13 +227,37 @@ def run_paid(topic: str) -> int:
     return 0
 
 
+def _take_value(args: list[str], flag: str) -> tuple[str | None, list[str]]:
+    """Remove `flag VALUE` (or `flag=VALUE`) from args and return the value."""
+    value = None
+    rest: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i] == flag and i + 1 < len(args):
+            value = args[i + 1]
+            i += 2
+        elif args[i].startswith(flag + "="):
+            value = args[i].split("=", 1)[1]
+            i += 1
+        else:
+            rest.append(args[i])
+            i += 1
+    return value, rest
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
+    objective, args = _take_value(args, "--objective")
+    client_model, args = _take_value(args, "--client-model")
     force_free = "--free" in args
     academic = "--academic" in args
     topic = " ".join(a for a in args if not a.startswith("--")).strip()
     if not topic:
-        print("Usage: /research <topic> [--free] [--academic]", file=sys.stderr)
+        print(
+            "Usage: /research <topic> [--free] [--academic] "
+            "[--objective TEXT] [--client-model ID]",
+            file=sys.stderr,
+        )
         return 2
 
     # Load the shared ~/.config/obsidian-second-brain/.env before deciding
@@ -232,7 +267,7 @@ def main(argv: list[str]) -> int:
 
     use_free = force_free or not os.environ.get("PERPLEXITY_API_KEY", "").strip()
     if use_free:
-        return run_free(topic, academic)
+        return run_free(topic, academic, objective, client_model)
     return run_paid(topic)
 
 

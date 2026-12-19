@@ -76,6 +76,7 @@ def call(prompt: str, *, model: str | None = None, deep: bool = False, max_token
     headers = {
         "Authorization": f"Bearer {PERPLEXITY_API_KEY()}",
         "Content-Type": "application/json",
+        "X-Pplx-Integration": "obsidian-second-brain",
     }
     body: dict[str, Any] = {"effort": effort, "input": prompt}
     fast = effort.startswith("fast")

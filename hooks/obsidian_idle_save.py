@@ -27,8 +27,9 @@ after it, so the same turns are never sent twice. If the chat ran
 /obsidian-save by hand, the excerpt starts after that run. A save that fails
 gives its turns back, so the next one retries them.
 
-What reaches the model. Only what the user and the agent said: the chat reader
-from scripts/session_archive.py drops tool calls, tool output, thinking and
+What reaches the model. The chat reader keeps what the user and the agent said.
+If enabled, idle save adds only the IDs reported by successful Git commits.
+The reader in scripts/session_archive.py drops tool calls, tool output, thinking and
 injected context, and its redact() masks secret-shaped strings before anything
 leaves this process. The excerpt is fenced as untrusted data, the same contract
 as obsidian-bg-agent.sh, because a chat can quote a web page.
@@ -60,9 +61,13 @@ Knobs (environment, all optional):
   OBSIDIAN_IDLE_SAVE_MIN_CHARS  usual minimum, default 1500. A short follow-up
                                 after a save or an explicit completion can pass.
   OBSIDIAN_IDLE_SAVE_MAX_CHARS  cut the middle of longer excerpts. Default 120000.
+  OBSIDIAN_IDLE_SAVE_GIT_IDS    1 includes confirmed Git commit IDs. Off by default.
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
+  OBSIDIAN_IDLE_SAVE_PROTECT_TAGS
+                                comma-separated tags of link-only Inbox notes.
+                                Unset by default. Applies only to idle saves.
   OBSIDIAN_IDLE_SAVE_NOTIFY     1 shows a desktop notification, titled "Second
                                 brain auto-save", once a save ends or fails.
                                 It names the project, the chat's title and
@@ -80,12 +85,15 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import uuid
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 
@@ -407,6 +415,75 @@ def after_last_manual_save(lines: list[bytes]) -> list[bytes]:
     return lines[last + 1:]
 
 
+_COMMIT_SUMMARY = re.compile(
+    r"^\[(?:detached HEAD|[^\s\[\]]+)(?: \(root-commit\))? ([0-9a-f]{7,64})\](?: |$)"
+)
+
+
+def _is_git_commit(command: object) -> bool:
+    """Accept a single git [-C directory] commit. Never run the transcript."""
+    if not isinstance(command, str) or re.search(r"[\r\n;&|<>\x60$()]", command):
+        return False
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    if words[:2] == ["git", "-C"]:
+        words = words[:1] + words[3:]
+    return words[:2] == ["git", "commit"] and "--dry-run" not in words
+
+
+def _commit_id(output: object) -> str | None:
+    if not isinstance(output, dict) or output.get("interrupted") or output.get("isError"):
+        return None
+    stdout = output.get("stdout")
+    if not isinstance(stdout, str) or output.get("exitCode", 0) != 0:
+        return None
+    matches = [m[1] for line in stdout.splitlines() if (m := _COMMIT_SUMMARY.match(line))]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _git_commit_ids(lines: list[bytes]) -> list[str]:
+    """Match a successful shell result to its call. Never copy the command or output."""
+    pending: set[str] = set()
+    ids = []
+    for raw in lines:
+        try:
+            entry = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or any(
+            entry.get(k) for k in ("isMeta", "isCompactSummary", "isSidechain")
+        ):
+            continue
+        message = entry.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(blocks, list):
+            continue
+        if entry.get("type") == "assistant":
+            for b in blocks:
+                if not isinstance(b, dict) or b.get("type") != "tool_use":
+                    continue
+                key, data = b.get("id"), b.get("input")
+                if (isinstance(key, str) and key and b.get("name") in ("Bash", "PowerShell")
+                        and isinstance(data, dict) and _is_git_commit(data.get("command"))):
+                    pending.add(key)
+        elif entry.get("type") == "user":
+            results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
+            for result in results:
+                key = result.get("tool_use_id")
+                if not isinstance(key, str) or key not in pending:
+                    continue
+                pending.remove(key)
+                # stdout belongs to the entire row. Multiple results make it ambiguous.
+                if len(results) != 1 or result.get("is_error"):
+                    continue
+                commit = _commit_id(entry.get("toolUseResult"))
+                if commit:
+                    ids.append(commit)
+    return ids
+
+
 # A "relay" turn is a message another agent sent into the chat, not the user (#475).
 EXCERPT_LABELS = {"user": "USER", "agent": "AGENT", "relay": "OTHER AGENT"}
 
@@ -428,6 +505,10 @@ def excerpt(lines: list[bytes], scratch: Path) -> tuple[str, dict, int]:
         when = _local(raw)
         stamp = when.strftime("%Y-%m-%d %H:%M") if when else raw[:16].replace("T", " ")
         blocks.append(f"[{who} {stamp}]\n{turn['text']}".rstrip())
+    if osb_env.env_value("OBSIDIAN_IDLE_SAVE_GIT_IDS") == "1":
+        ids = _git_commit_ids(lines)
+        if ids:
+            blocks.append("[Git commit IDs reported in this excerpt] " + ", ".join(ids))
     text, redactions = redact("\n\n".join(blocks))
     return text, session, redactions
 
@@ -515,6 +596,70 @@ CONSTRAINTS:
 """
 
 
+def _protected_capture(path: Path, tags: set[str]) -> bool:
+    """Read only frontmatter. Leave unreadable notes and uncertain tags alone."""
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            if stream.readline().strip() != "---":
+                return False
+            in_list = False
+            for raw in stream:
+                line = raw.strip()
+                if raw.rstrip() in ("---", "..."):
+                    return False
+                if not line or line.startswith("#"):
+                    continue
+                if match := re.match(r"""^['"]?tags['"]?\s*:(.*)$""", raw, re.I):
+                    value = match[1].strip()
+                    in_list = not value or value.startswith("#")
+                    if in_list:
+                        continue
+                    value = value.partition(" #")[0].strip()
+                    if value.startswith("[") and value.endswith("]"):
+                        value = value[1:-1]
+                elif in_list and (raw[0].isspace() or line.startswith("-")):
+                    value = line.removeprefix("- ").partition(" #")[0].strip()
+                else:
+                    in_list = False
+                    continue
+                for item in value.split(","):
+                    tag = item.strip().strip("'\"").lstrip("#")
+                    if tag and (not re.fullmatch(r"[\w/-]+", tag) or tag.casefold() in tags):
+                        return True
+    except (OSError, UnicodeError):
+        return True
+    return True  # No closing fence.
+
+
+def _protected_settings(vault: Path, tags: set[str]) -> dict:
+    # Walk explicitly so an unreadable directory fails the save instead of
+    # silently leaving holes in the per-run list. Never follow links out.
+    deny = []
+    vault = vault.resolve()
+    inbox = vault / "Inbox"
+    try:
+        inbox.lstat()
+    except FileNotFoundError:
+        pending = []
+    else:
+        pending = [inbox]
+    while pending:
+        folder = pending.pop()
+        if folder.is_symlink() or folder.resolve() != folder:
+            raise OSError("Linked Inbox directory")
+        for path in folder.iterdir():
+            if path.is_dir():
+                pending.append(path)
+            elif path.suffix.lower() == ".md" and (path.is_symlink() or _protected_capture(path, tags)):
+                name = path.relative_to(vault).as_posix()
+                if "\\" in name or not name.isprintable():
+                    raise OSError("Cannot represent note path in an edit rule")
+                literal = re.sub(r"([*?\[\]()])", r"\\\1", name)
+                deny.append(f"Edit(./{literal})")
+    return {"disableAllHooks": True, "permissions": {
+        "allow": ["Read", "Glob", "Grep", "Edit(./**)"], "deny": sorted(deny)}}
+
+
 def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | str:
     claude = shutil.which("claude")
     if not claude:
@@ -522,8 +667,7 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
     # disableAllHooks: the save is a Claude run of its own, so without it every
     # hook the user has (sounds, loggers, reply checks that can block a Stop)
     # would fire on every save, and this hook would fire on itself.
-    cmd = [claude, "--dangerously-skip-permissions", "--strict-mcp-config",
-           "--no-session-persistence", "--settings", NO_HOOKS, "--tools", TOOLS]
+    cmd = [claude, "--strict-mcp-config", "--no-session-persistence", "--tools", TOOLS]
     model = osb_env.env_value("OBSIDIAN_IDLE_SAVE_MODEL", "sonnet")
     if model.lower() != "default":
         cmd += ["--model", model]
@@ -531,14 +675,38 @@ def run_claude(prompt: str, vault: Path, log_path: Path, timeout: int) -> int | 
     # The prompt goes on stdin, never as an argument: a long one passes the
     # Windows command-line limit and dies silently (see obsidian-bg-agent.sh).
     env = {**os.environ, CHILD_KEY: "1"}
-    fd = _private_append(log_path)
     try:
-        with os.fdopen(fd, "a", encoding="utf-8") as log:
+        with ExitStack() as stack:
+            raw = osb_env.env_value("OBSIDIAN_IDLE_SAVE_PROTECT_TAGS")
+            if raw:
+                tags = {item.strip().lstrip("#").casefold() for item in raw.split(",")}
+                if not all(re.fullmatch(r"[\w/-]+", tag) for tag in tags):
+                    return "invalid_protected_tags"
+                # Use a file so a large Inbox cannot overflow the command line.
+                folder = stack.enter_context(tempfile.TemporaryDirectory())
+                settings = Path(folder) / "settings.json"
+                rules = json.dumps(_protected_settings(vault, tags))
+                if len(rules) > 2 * 1024 * 1024:
+                    return "settings_too_large"
+                settings.write_text(rules, encoding="utf-8")
+                cmd[1:1] = ["--permission-mode", "dontAsk", "--settings", str(settings)]
+                prompt += (
+                    "\nInbox notes with any of these frontmatter tags are link-only: "
+                    + ", ".join(sorted(tags))
+                    + ". Leave the originals and their catalog entries unchanged. "
+                    "Link to them and record updates in an editable note instead.\n"
+                )
+            else:
+                cmd[1:1] = ["--dangerously-skip-permissions", "--settings", NO_HOOKS]
+            fd = _private_append(log_path)
+            log = stack.enter_context(os.fdopen(fd, "a", encoding="utf-8"))
             log.write(f"\n--- idle save {datetime.now().isoformat(timespec='seconds')} ---\n")
             log.flush()
             proc = subprocess.run(cmd, input=prompt, text=True, cwd=vault, env=env,
                                   stdout=log, stderr=log, timeout=timeout)
             return proc.returncode
+    except (OSError, RuntimeError):
+        return "save_io_error"  # Give the turns back. Never retry without protection.
     except subprocess.TimeoutExpired:
         return "timeout"
 
