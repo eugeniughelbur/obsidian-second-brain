@@ -237,3 +237,77 @@ def test_table_leads_with_the_official_headline(data_file, capsys):
     lme.main(["--data", str(data_file), "--k", "5"])
     head = capsys.readouterr().out.splitlines()[0]
     assert head.index("recall_all@5") < head.index("ndcg@10") < head.index("recall_any@5")
+
+
+# --- embedding modes, with a fake embedder: no Ollama, no network -----------------
+
+def _fake_vec(text, *_, **__):
+    """Bag of words hashed into 64 dims: enough for a word overlap to show as meaning."""
+    import zlib
+    v = [0.0] * 64
+    for w in "".join(c.lower() if c.isalnum() else " " for c in str(text)).split():
+        v[zlib.crc32(w.encode()) % 64] += 1.0
+    return v
+
+
+@pytest.fixture()
+def fake_embed(monkeypatch):
+    calls = []
+
+    def embed(text, *a, **k):
+        calls.append(text)
+        return _fake_vec(text)
+
+    monkeypatch.setattr(lme.semantic_search, "embed", embed)
+    monkeypatch.setattr(lme.vault_ops, "_embed_query", lambda text, model=None: _fake_vec(text))
+    return calls
+
+
+@pytest.mark.parametrize("mode", ["semantic", "default"])
+def test_embedding_modes_end_to_end(data_file, fake_embed, mode):
+    s = lme.evaluate(lme.load_dataset(data_file), (5,), mode=mode)
+    assert s["mode"] == mode
+    assert s["scored"] == 2
+    assert s["notes_not_embedded"] == 0
+    assert s["by_type"]["single-session-user"]["recall_all@5"] == 1.0
+    if mode == "default":
+        assert s["semantic_fallbacks"] == 0
+
+
+def test_vector_cache_reuses_recurring_sessions(data_file, fake_embed):
+    cache = lme.VectorCache(None)
+    lme.evaluate(lme.load_dataset(data_file), (5,), mode="semantic", cache=cache)
+    first = len(fake_embed)
+    assert first > 0
+    lme.evaluate(lme.load_dataset(data_file), (5,), mode="semantic", cache=cache)
+    # Only the question embeddings run again; every note vector comes from the cache.
+    assert len(fake_embed) - first == 2
+    assert cache.misses == cache.hits
+
+
+def test_vector_cache_on_disk_round_trip_and_torn_line(tmp_path):
+    path = tmp_path / "vectors.jsonl"
+    cache = lme.VectorCache(path)
+    cache.put("k1", [[0.5, -1.25, 2.0]])
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write('{"k": "k2", "v": ["AAA')  # an interrupted write
+    again = lme.VectorCache(path)
+    assert again.get("k1") == [[0.5, -1.25, 2.0]]
+    assert again.get("k2") is None
+
+
+def test_content_names_hide_dataset_ids_and_stay_stable(tmp_path):
+    q = FIXTURE[0]
+    a = lme.build_vault(tmp_path / "a", q, user_only=True, name_by_content=True)
+    b = lme.build_vault(tmp_path / "b", dict(q, haystack_session_ids=q["haystack_session_ids"][::-1],
+                                             haystack_sessions=q["haystack_sessions"][::-1]),
+                        user_only=True, name_by_content=True)
+    names = sorted(p.split("/")[1] for p in a)
+    assert names == sorted(p.split("/")[1] for p in b)  # position does not change the name
+    for name in names:
+        assert name.startswith("h") and "sA" not in name and "answer" not in name
+
+
+def test_evaluate_rejects_unknown_mode(data_file):
+    with pytest.raises(ValueError):
+        lme.evaluate(lme.load_dataset(data_file), (5,), mode="bogus")

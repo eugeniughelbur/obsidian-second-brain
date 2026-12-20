@@ -2,12 +2,22 @@
 # SPDX-License-Identifier: MIT
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
-"""Score OSB's lexical search on LongMemEval, a public long-term memory benchmark.
+"""Score OSB's search on LongMemEval, a public long-term memory benchmark.
 
 Retrieval only: no LLM calls, no API keys, no cost. For each question the script
 builds a throwaway vault with one markdown note per haystack session, runs the
-shipped lexical search with the question text, and checks whether the sessions
-that hold the evidence (answer_session_ids) come back in the top k.
+search with the question text, and checks whether the sessions that hold the
+evidence (answer_session_ids) come back in the top k.
+
+Three modes (--mode), the same labels as retrieval_eval.py:
+  lexical   the shipped keyword search, semantic arm off (default)
+  semantic  meaning-based search only: best-chunk cosine over local embeddings
+            (semantic_search.py, model OBSIDIAN_EMBED_MODEL, default bge-m3)
+  default   what search() ships: keyword search fused with the semantic arm
+The two embedding modes need a local Ollama. Vectors are cached on disk by
+model and text, so a session that recurs across questions is embedded once
+and a second run reuses every vector. Expect about 90 minutes for split S on
+a laptop the first time; M is roughly ten times that.
 
 Data: LongMemEval, "LongMemEval: Benchmarking Chat Assistants on Long-Term
 Interactive Memory" (ICLR 2025), MIT license.
@@ -47,6 +57,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import math
 import os
@@ -55,6 +67,7 @@ import shutil
 import sys
 import tempfile
 import urllib.request
+from array import array
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from itertools import islice
@@ -67,12 +80,16 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import vault_ops  # noqa: E402  (depends on sys.path insert above)
 
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
+import semantic_search  # noqa: E402  (depends on sys.path insert above)
+
 DATA_BASE = "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/"
 SPLITS = {"s": "longmemeval_s_cleaned.json", "m": "longmemeval_m_cleaned.json"}
 DATA_NAME = SPLITS["s"]
 DATA_URL = DATA_BASE + DATA_NAME
 _CHUNK = 1 << 22  # 4 MB reads while streaming the dataset
 PROTOCOLS = ("official", "osb")
+MODES = ("lexical", "semantic", "default")
 DEFAULT_KS = (5, 10)
 NDCG_K = 10
 _DATE_RE = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})")
@@ -197,12 +214,18 @@ def gold_sessions(q: dict[str, Any], protocol: str = "official") -> list[str]:
     return gold
 
 
-def build_vault(folder: Path, q: dict[str, Any], user_only: bool = False) -> dict[str, str]:
+def build_vault(folder: Path, q: dict[str, Any], user_only: bool = False,
+                name_by_content: bool = False) -> dict[str, str]:
     """Write one note per haystack session under `folder`.
 
     Note names and frontmatter ids are neutral (n000, s000) so that dataset ids
     such as "answer_xxx" cannot leak the gold sessions into the search text.
     `user_only` keeps only the user turns' text, as the official protocol does.
+    `name_by_content` names each note after a hash of its body (h + 12 hex)
+    instead of its position. The embedding modes use it: the note name goes
+    into the embedded text, so a session that recurs at another position in
+    another question keeps the same text and hits the vector cache. A hash of
+    the body says nothing about which session holds the answer.
     Returns {vault-relative path: dataset session id}.
     """
     folder.mkdir(parents=True, exist_ok=True)
@@ -217,9 +240,103 @@ def build_vault(folder: Path, q: dict[str, Any], user_only: bool = False) -> dic
             body = "\n\n".join(_turn_text(t) for t in turns)
         text = f"---\ndate: {date}\nsession_id: s{i:03d}\n---\n\n{body}\n"
         name = f"n{i:03d}.md"
+        if name_by_content:
+            stem = "h" + hashlib.sha1(body.encode("utf-8", "ignore")).hexdigest()[:12]
+            name, dup = f"{stem}.md", 1
+            while (folder / name).exists():  # the same session twice in one haystack
+                dup += 1
+                name = f"{stem}-{dup}.md"
         (folder / name).write_text(text, encoding="utf-8")
         mapping[f"{folder.name}/{name}"] = str(sid)
     return mapping
+
+
+class VectorCache:
+    """Note vectors on disk, keyed by model and the exact text embedded.
+
+    One JSON line per note: {"k": key, "v": [base64 float32 chunk vectors]}.
+    Append-only, so an interrupted run keeps what it embedded. Pass path=None
+    for a cache that lives in memory only (the tests use that).
+    """
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = path
+        self.vecs: dict[str, list[list[float]]] = {}
+        self.hits = self.misses = 0
+        if path is not None and path.exists():
+            with path.open(encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        row = json.loads(line)
+                        self.vecs[row["k"]] = [_unpack(v) for v in row["v"]]
+                    except (ValueError, KeyError, TypeError):
+                        continue  # a torn last line from an interrupted run
+
+    @staticmethod
+    def key(model: str, header: str, text: str) -> str:
+        return hashlib.sha1(f"{model}\0{header}\0{text}".encode("utf-8", "ignore")).hexdigest()
+
+    def get(self, key: str) -> list[list[float]] | None:
+        got = self.vecs.get(key)
+        if got is None:
+            self.misses += 1
+        else:
+            self.hits += 1
+        return got
+
+    def put(self, key: str, vecs: list[list[float]]) -> None:
+        self.vecs[key] = vecs
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"k": key, "v": [_pack(v) for v in vecs]}) + "\n")
+
+
+def _pack(vec: list[float]) -> str:
+    return base64.b64encode(array("f", vec).tobytes()).decode("ascii")
+
+
+def _unpack(raw: str) -> list[float]:
+    out = array("f")
+    out.frombytes(base64.b64decode(raw))
+    return out.tolist()
+
+
+def note_vectors(stem: str, text: str, cache: VectorCache) -> list[list[float]]:
+    """Chunk vectors for one note, made the way semantic_search.build_index makes
+    them (identity header, best-chunk vectors, identity-only fallback). An empty
+    list means the note could not be embedded and stays out of the index."""
+    header, body = semantic_search.prepare_note_text(stem, text)
+    embed_text = body if body else header.strip()
+    if not embed_text.strip():
+        return []
+    key = VectorCache.key(semantic_search.EMBED_MODEL, header, embed_text)
+    vecs = cache.get(key)
+    if vecs is not None:
+        return vecs
+    try:
+        vecs = semantic_search.embed_note_chunks(embed_text, header=header)
+    except Exception:
+        try:
+            vecs = [[round(x, 6) for x in semantic_search.embed(header.strip() or stem)]]
+        except Exception:
+            return []
+    cache.put(key, vecs)
+    return vecs
+
+
+def build_semantic_index(folder: Path, cache: VectorCache) -> dict[str, Any]:
+    """A semantic index for the notes in `folder`, in the shape build_index writes
+    (format 2), with paths relative to the folder's parent (the vault root)."""
+    notes: dict[str, Any] = {}
+    for md in sorted(folder.glob("*.md")):
+        text = md.read_text(encoding="utf-8")
+        vecs = note_vectors(md.stem, text, cache)
+        if vecs:
+            notes[f"{folder.name}/{md.name}"] = {
+                "hash": semantic_search._content_hash(text), "title": md.stem, "vecs": vecs,
+            }
+    return {"model": semantic_search.EMBED_MODEL, "format": 2, "notes": notes}
 
 
 def rank_sessions(results: list[dict[str, Any]], mapping: dict[str, str]) -> list[str]:
@@ -277,14 +394,22 @@ def summarize(scored: list[tuple[str, dict[str, float]]], abstentions: int,
 
 def evaluate(data: Iterable[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
              limit: int | None = None, progress: bool = False,
-             protocol: str = "official") -> dict[str, Any]:
-    """Run lexical search over the first `limit` questions and score them.
+             protocol: str = "official", mode: str = "lexical",
+             cache: VectorCache | None = None) -> dict[str, Any]:
+    """Run search over the first `limit` questions and score them.
 
     protocol "official" matches LongMemEval's own scoring (see the module
-    docstring); "osb" keeps every turn and every answer session.
+    docstring); "osb" keeps every turn and every answer session. mode is one
+    of MODES; the embedding modes take vectors from `cache` (in memory if None).
     """
     if protocol not in PROTOCOLS:
         raise ValueError(f"protocol must be one of {', '.join(PROTOCOLS)}")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}")
+    embedded = mode != "lexical"
+    if embedded and cache is None:
+        cache = VectorCache(None)
+    fallbacks = dropped = 0
     official = protocol == "official"
     if limit is not None:
         data = islice(data, limit)
@@ -309,13 +434,33 @@ def evaluate(data: Iterable[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
                     no_user_evidence += 1
                     continue
             for old in root.iterdir():
-                shutil.rmtree(old, ignore_errors=True)
-            mapping = build_vault(root / f"q{n:04d}", q, user_only=official)
-            results = vault_ops.search(q["question"], limit=limit_k, semantic=False)
+                if old.is_dir():
+                    shutil.rmtree(old, ignore_errors=True)
+                else:
+                    old.unlink()
+            folder = root / f"q{n:04d}"
+            mapping = build_vault(folder, q, user_only=official, name_by_content=embedded)
+            if not embedded:
+                results = vault_ops.search(q["question"], limit=limit_k, semantic=False)
+            else:
+                index = build_semantic_index(folder, cache)
+                dropped += len(mapping) - len(index["notes"])
+                if mode == "semantic":
+                    results = semantic_search.semantic_search(q["question"], index, limit=limit_k)
+                else:
+                    (root / semantic_search.INDEX_FILE).write_text(
+                        json.dumps(index), encoding="utf-8")
+                    vault_ops._INDEX_CACHE.clear()  # never serve the last question's index
+                    fell: list[str] = []
+                    results = vault_ops.search(q["question"], limit=limit_k, semantic=True,
+                                               on_semantic_fallback=fell.append)
+                    fallbacks += bool(fell)
             ranked = rank_sessions(results, mapping)
             scored.append((str(q["question_type"]), score_question(ranked, gold, ks)))
             if progress and (n + 1) % 25 == 0:
-                print(f"  {n + 1} questions", file=sys.stderr)
+                extra = (f", vectors cached {cache.hits} / embedded {cache.misses}"
+                         if embedded else "")
+                print(f"  {n + 1} questions{extra}", file=sys.stderr, flush=True)
     finally:
         if old_env is None:
             os.environ.pop("OBSIDIAN_VAULT_PATH", None)
@@ -324,6 +469,12 @@ def evaluate(data: Iterable[dict[str, Any]], ks: tuple[int, ...] = DEFAULT_KS,
         shutil.rmtree(root, ignore_errors=True)
     summary = summarize(scored, abstentions, no_gold, ks, no_user_evidence)
     summary["protocol"] = protocol
+    summary["mode"] = mode
+    if embedded:
+        summary["embed_model"] = semantic_search.EMBED_MODEL
+        summary["notes_not_embedded"] = dropped
+    if mode == "default":
+        summary["semantic_fallbacks"] = fallbacks
     return summary
 
 
@@ -344,6 +495,12 @@ def format_table(summary: dict[str, Any], ks: tuple[int, ...]) -> str:
     )
     lines.append(f"protocol: {summary.get('protocol', 'official')}. Headline, as in LongMemEval's "
                  "own scoring: recall_all@k and ndcg@10.")
+    mode = summary.get("mode", "lexical")
+    if mode != "lexical":
+        lines.append(f"mode: {mode}, embeddings {summary.get('embed_model')}; notes not "
+                     f"embedded: {summary.get('notes_not_embedded', 0)}"
+                     + (f"; questions where fusion fell back to keywords: "
+                        f"{summary.get('semantic_fallbacks', 0)}" if mode == "default" else ""))
     return "\n".join(lines)
 
 
@@ -359,7 +516,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--k", type=int, nargs="+", default=list(DEFAULT_KS), dest="ks",
                     help="recall cutoffs (default: 5 10)")
     ap.add_argument("--json", type=Path, dest="json_out", help="write the summary as JSON")
-    ap.add_argument("--mode", choices=["lexical"], default="lexical")
+    ap.add_argument("--mode", choices=MODES, default="lexical",
+                    help="lexical: keyword search (default); semantic: local embeddings only; "
+                         "default: keywords fused with embeddings, as search() ships")
     args = ap.parse_args(argv)
     if any(k < 1 or k > 20 for k in args.ks):
         ap.error("--k values must be between 1 and 20 (the search cap)")
@@ -369,14 +528,24 @@ def main(argv: list[str] | None = None) -> int:
             ap.error(f"no such file: {path}")
         download(path, DATA_BASE + SPLITS[args.split])
     ks = tuple(sorted(set(args.ks)))
+    cache = None
+    if args.mode != "lexical":
+        if not semantic_search.ollama_available():
+            ap.error(f"--mode {args.mode} needs the local embedding runtime "
+                     f"(Ollama at {semantic_search.OLLAMA_URL} with {semantic_search.EMBED_MODEL})")
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", semantic_search.EMBED_MODEL)
+        cache = VectorCache(cache_dir() / f"vectors-{safe}.jsonl")
     summary = evaluate(iter_dataset(path), ks, args.limit, progress=True,
-                       protocol=args.protocol)
-    summary["mode"] = args.mode
+                       protocol=args.protocol, mode=args.mode, cache=cache)
     summary["split"] = "custom" if args.data else args.split
     summary["ks"] = list(ks)
     print(format_table(summary, ks))
     if args.json_out:
         args.json_out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if summary.get("semantic_fallbacks"):
+        print(f"warning: fusion fell back to keywords on {summary['semantic_fallbacks']} "
+              "questions; this row is not a clean default-mode number", file=sys.stderr)
+        return 1
     return 0
 
 

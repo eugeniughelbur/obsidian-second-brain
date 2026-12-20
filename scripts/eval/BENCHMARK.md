@@ -146,7 +146,7 @@ says.
 
 ## Public benchmark
 
-OSB's lexical search can also be scored on LongMemEval, a public benchmark of
+OSB's search can also be scored on LongMemEval, a public benchmark of
 long-term conversational memory, so the result can be compared with other
 memory tools. Data: https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned
 (MIT license). It is retrieval only: no LLM calls, no API keys, no cost.
@@ -158,7 +158,20 @@ uv run python scripts/eval/longmemeval_bench.py --protocol osb  # every turn, as
 uv run python scripts/eval/longmemeval_bench.py --limit 50      # quick check
 uv run python scripts/eval/longmemeval_bench.py --json out.json
 uv run python scripts/eval/longmemeval_bench.py --data my_copy.json
+uv run python scripts/eval/longmemeval_bench.py --mode semantic  # meaning-based search only
+uv run python scripts/eval/longmemeval_bench.py --mode default   # keywords fused with meaning, as shipped
 ```
+
+`--mode` takes the same three labels as `retrieval_eval.py`. `lexical`, the
+default, needs nothing installed. `semantic` and `default` need a local Ollama
+with the embedding model (`OBSIDIAN_EMBED_MODEL`, default `bge-m3`). They embed
+each note the way `semantic_search.py --build` does, and cache the vectors in
+`vectors-<model>.jsonl` next to the dataset, keyed by model and text. A session
+that recurs across questions is embedded once, and a second run reuses every
+vector. The first S run took about an hour on a laptop; M is about ten times
+bigger. In these two modes each note is named after a hash of its text, not its
+position, so the cache can match it. A `default` run that falls back to keyword
+search on any question says so and exits 1.
 
 Two splits, each 500 questions:
 
