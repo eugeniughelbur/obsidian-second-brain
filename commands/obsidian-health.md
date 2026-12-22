@@ -6,6 +6,7 @@ triggers_de: ["Vault-Gesundheit", "Vault prüfen", "Vault auditieren", "Vault-Di
 triggers_es: ["salud del vault", "revisa el vault", "audita el vault", "diagnóstico del vault"]
 triggers_pt: ["saúde do vault", "verifique o vault", "audite o vault", "diagnóstico do vault"]
 triggers_ru: ["проверь хранилище", "здоровье хранилища", "аудит заметок", "диагностика хранилища"]
+triggers_ko: ["보관함 상태 점검해줘", "볼트 건강 검진", "노트 감사해줘", "보관함 진단해줘", "옵시디언 볼트 건강검진해줘", "깨진 링크나 고아 노트 점검해줘", "볼트 린트 돌려줘"]
 triggers_zh: ["检查知识库健康状况", "给我的知识库做体检", "审计我的笔记库", "诊断知识库问题"]
 ---
 

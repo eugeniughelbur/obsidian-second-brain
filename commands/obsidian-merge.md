@@ -6,6 +6,7 @@ triggers_de: ["diese Notizen zusammenführen", "doppelte Notizen zusammenführen
 triggers_es: ["fusiona estas notas", "combina estas notas duplicadas", "une estas dos notas"]
 triggers_pt: ["mescle estas notas", "combine estas notas duplicadas", "una estas duas notas"]
 triggers_ru: ["объедини эти заметки", "объедини дубликаты", "объедини похожие заметки", "склей две заметки"]
+triggers_ko: ["이 노트 두 개 합쳐줘", "중복 노트 병합해줘", "비슷한 노트 합치자"]
 triggers_zh: ["合并这两篇笔记", "合并重复笔记", "把这些近似重复的笔记合并"]
 ---
 

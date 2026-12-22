@@ -6,6 +6,7 @@ triggers_de: ["diesen Ablauf festhalten", "schreib auf, wie ich das mache", "mei
 triggers_es: ["documenta este flujo de trabajo", "apunta cómo hago esto", "documenta mi proceso", "guarda este flujo de trabajo"]
 triggers_pt: ["mapeie este fluxo de trabalho", "anote como eu faço isso", "documente meu processo", "salve este fluxo de trabalho"]
 triggers_ru: ["опиши этот процесс", "опиши по шагам как я это делаю", "задокументируй мой процесс", "запиши этот рабочий процесс", "разложи эту работу по шагам"]
+triggers_ko: ["이 업무 프로세스 정리해줘", "내가 이 일 하는 방식 적어줘", "작업 절차 문서화해줘", "워크플로 만들어줘"]
 triggers_zh: ["把这个流程记下来", "记录我是怎么做这件事的", "整理我的工作流程", "保存这个工作流"]
 ---
 

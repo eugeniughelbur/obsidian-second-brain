@@ -231,6 +231,6 @@ def test_missing_vault_and_missing_claude_md(tmp_path):
 def test_guard_command_declares_all_trigger_languages_and_ascii():
     text = (ROOT / "commands" / "obsidian-upgrade.md").read_text(encoding="utf-8")
     head = text.split("---")[1]
-    for code in ("en", "de", "es", "pt", "ru", "zh"):
+    for code in ("en", "de", "es", "pt", "ru", "zh", "ko"):
         assert re.search(rf"^triggers_{code}: \[.+\]", head, re.M)
     assert "category: meta" in head

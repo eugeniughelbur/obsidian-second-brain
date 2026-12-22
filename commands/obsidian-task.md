@@ -7,6 +7,7 @@ triggers_de: ["Aufgabe hinzufügen", "neues To-do", "das verfolgen", "erinnere m
 triggers_es: ["añade una tarea", "nuevo pendiente", "haz seguimiento de esto", "recuérdamelo"]
 triggers_pt: ["adicione uma tarefa", "novo a fazer", "acompanhe isto", "me lembre disto"]
 triggers_ru: ["добавь задачу", "новая задача", "поставь это в задачи", "напомни мне", "закинь это на доску"]
+triggers_ko: ["할 일 추가해줘", "새 투두", "이거 챙겨야 해", "나중에 리마인드해줘", "태스크 등록해줘"]
 triggers_zh: ["添加一个任务", "记个待办", "跟踪这件事", "提醒我处理这个", "把这件事放到看板"]
 ---
 

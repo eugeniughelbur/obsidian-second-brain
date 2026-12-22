@@ -6,6 +6,7 @@ triggers_de: ["Wochenrückblick", "Monatsrückblick", "meine Woche durchgehen", 
 triggers_es: ["revisión semanal", "revisión mensual", "revisa mi semana", "revisa mi mes"]
 triggers_pt: ["revisão semanal", "revisão mensal", "revise minha semana", "revise meu mês"]
 triggers_ru: ["недельный обзор", "месячный обзор", "напиши обзор недели", "напиши обзор месяца"]
+triggers_ko: ["주간 회고 써줘", "월간 회고 써줘", "주간 리뷰 작성해줘", "월간 리뷰 작성해줘"]
 triggers_zh: ["做每周复盘", "做月度复盘", "回顾我这一周的表现", "生成本月复盘"]
 ---
 

@@ -7,6 +7,7 @@ triggers_de: ["Entscheidungen herausarbeiten", "Entscheidungen festhalten", "was
 triggers_es: ["saca las decisiones de esta conversación", "registra las decisiones", "¿qué decidimos?", "anota esta decisión", "ADR", "acta de decisión formal"]
 triggers_pt: ["extraia decisões", "registre decisões", "o que decidimos", "registre esta decisão", "adr", "registrar decisão", "registro de decisão"]
 triggers_ru: ["запиши решение", "что мы решили", "вытащи решения из разговора", "зафиксируй решение", "ADR", "оформи запись о решении"]
+triggers_ko: ["결정 사항 기록해줘", "우리 뭐로 결정했지", "대화에서 결정된 것만 뽑아줘", "이 결정 남겨둬", "ADR 작성해줘", "의사결정 문서 만들어줘"]
 triggers_zh: ["记录这个决定", "我们刚才决定了什么", "把这些决策整理出来", "生成决策记录", "写一份 ADR"]
 ---
 

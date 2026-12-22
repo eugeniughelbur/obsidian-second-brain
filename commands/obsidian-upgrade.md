@@ -6,6 +6,7 @@ triggers_de: ["Skill aktualisieren", "obsidian-second-brain aktualisieren", "neu
 triggers_es: ["actualiza el skill", "actualiza obsidian-second-brain", "consigue la última versión", "actualiza el manual del vault"]
 triggers_pt: ["atualize o skill", "atualize o obsidian-second-brain", "pegue a versão mais recente", "atualize o manual do vault"]
 triggers_ru: ["обнови obsidian-second-brain", "обнови скилл second brain", "поставь последнюю версию second brain", "обнови руководство хранилища"]
+triggers_ko: ["옵시디언 세컨드 브레인 업데이트해줘", "이 스킬 업데이트해줘", "세컨드 브레인 최신 버전 받아줘", "보관함 매뉴얼 업그레이드해줘"]
 triggers_zh: ["升级这个技能", "更新 obsidian-second-brain", "获取最新版本", "更新知识库操作手册"]
 ---
 

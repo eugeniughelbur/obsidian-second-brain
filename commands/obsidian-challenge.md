@@ -6,6 +6,7 @@ triggers_de: ["stell das infrage", "nimm mich dazu in die Mangel", "prüfe meine
 triggers_es: ["cuestiona esta idea", "ponme a prueba con esto", "haz de abogado del diablo con mi idea", "pon esto a prueba", "dime por qué esto no funcionaría"]
 triggers_pt: ["desafie isto", "questione minha ideia", "faça um red team da minha ideia", "teste esta ideia"]
 triggers_ru: ["оспорь это", "разнеси мою идею", "найди слабые места", "проверь идею на прочность", "раскритикуй мою идею"]
+triggers_ko: ["이거 반박해봐", "내 아이디어 까줘", "허점 찾아줘", "이 생각 검증해줘", "냉정하게 비판해줘", "과거 결정 기준으로 반박해줘", "이 선택의 약점 짚어줘", "내 세컨드 브레인 입장에서 까줘", "기존 기록이랑 충돌하는 점 찾아줘"]
 triggers_zh: ["挑战一下这个想法", "帮我找这个方案的问题", "站在反方审视它", "给这个想法做压力测试", "别客气地质疑我"]
 ---
 

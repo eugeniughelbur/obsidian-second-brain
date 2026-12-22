@@ -6,6 +6,7 @@ triggers_de: ["mein Board aufräumen", "mein Board priorisieren", "Board-Pflege"
 triggers_es: ["limpia mi tablero", "haz triaje de mi tablero", "ordena el tablero", "archiva las tareas viejas", "mi tablero es un desastre"]
 triggers_pt: ["limpe meu board", "faça a triagem do meu board", "higiene do board", "arquive tarefas paradas", "meu board está uma bagunça"]
 triggers_ru: ["разбери мою доску", "почисти доску", "на доске бардак", "убери в архив старые задачи", "наведи порядок на доске"]
+triggers_ko: ["보드 정리해줘", "보드가 엉망이야", "오래된 할 일 치워줘", "밀린 카드 한꺼번에 처리하자", "칸반 청소해줘"]
 triggers_zh: ["整理我的看板", "清理过期任务", "帮我归档看板上的旧任务", "我的看板太乱了", "批量梳理看板"]
 ---
 

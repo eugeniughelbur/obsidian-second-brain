@@ -6,6 +6,7 @@ triggers_de: ["Widersprüche finden", "Vault abgleichen", "Konflikte lösen", "W
 triggers_es: ["busca contradicciones", "concilia el vault", "resuelve los conflictos", "contradicciones en el vault"]
 triggers_pt: ["encontre contradições", "reconcilie o vault", "corrija conflitos", "contradições do vault"]
 triggers_ru: ["найди противоречия", "устрани противоречия", "заметки спорят друг с другом", "сведи заметки к одной правде"]
+triggers_ko: ["모순 찾아줘", "노트끼리 충돌하는 거 해결해줘", "서로 안 맞는 내용 바로잡아줘", "보관함 내용 일관되게 맞춰줘", "볼트 내 모순되는 내용 정리해줘", "충돌하는 노트들 맞춰줘", "오래된 사실이랑 새 기록 정합성 맞춰줘"]
 triggers_zh: ["找出知识库里的矛盾", "解决笔记之间的冲突", "核对相互矛盾的说法", "让知识库里的事实保持一致"]
 ---
 

@@ -6,6 +6,7 @@ triggers_de: ["Erkenntnisse durchgehen", "was habe ich gelernt", "Lerneffekte ze
 triggers_es: ["revisa los aprendizajes", "qué he aprendido", "muéstrame las lecciones", "poda los aprendizajes"]
 triggers_pt: ["revise aprendizados", "o que eu aprendi", "mostre lições", "reduza aprendizados"]
 triggers_ru: ["покажи уроки", "чему я научился", "пересмотри выводы", "убери устаревшие уроки"]
+triggers_ko: ["배운 점 보여줘", "내가 뭘 배웠지", "교훈 다시 훑어보자", "낡은 교훈 정리해줘"]
 triggers_zh: ["回顾我学到的东西", "我最近学到了什么", "整理知识库里的经验", "清理过时的学习记录"]
 ---
 
