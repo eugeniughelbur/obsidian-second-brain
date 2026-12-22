@@ -133,7 +133,11 @@ fi
 # path as a symlink, since macOS does not enable protected_symlinks.
 BG_LOG="${TMPDIR:-/tmp}/obsidian-bg-agent-$(id -u).log"
 ( umask 077; : >> "$BG_LOG" ) 2>/dev/null || true
-PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/obsidian-bg-XXXXXX.txt")
+# The Xs must come last: BSD mktemp (macOS) substitutes only trailing Xs, so
+# "XXXXXX.txt" was one fixed path and an overlapping run got no prompt.
+if ! PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/obsidian-bg-XXXXXX"); then
+  log_run "tmpfile_failed"; exit 0
+fi
 
 cat > "$PROMPT_FILE" << HEADER
 You are an autonomous Obsidian vault agent. The Claude session was just compacted.
