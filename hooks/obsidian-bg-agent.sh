@@ -79,6 +79,15 @@ log_run() {
     || printf '{"run_id":"%s","status":"_log_run_error","for":"%s"}\n' "$RUN_ID" "$status" >> "$file"
 }
 
+# A subagent compaction fires PostCompact too, but its transcript_path is the main
+# session's, so the lookup below would find the main summary and propagate it
+# again. agent_id is only set inside a subagent. Checked before the lock, so a
+# subagent never makes a real compaction lose to lock_contention.
+INPUT=$(cat)
+if [[ -n "$(printf '%s' "$INPUT" | jq -r '.agent_id // ""' 2>/dev/null || true)" ]]; then
+  log_run "subagent_compaction"; exit 0
+fi
+
 # --- Burst-dedup lock --------------------------------------------------------
 # Two sessions compacting within seconds of each other fire two hooks at the
 # same vault. A short-TTL lock drops the second. The trap releases on hook exit,
@@ -98,7 +107,6 @@ trap 'rm -f "$LOCK"' EXIT
 # PostCompact stdin includes `transcript_path`; the compaction summary itself
 # is written into the transcript JSONL as entries with `isCompactSummary: true`.
 # We read the most recent one here.
-INPUT=$(cat)
 TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // ""' 2>/dev/null || true)
 if [[ -z "$TRANSCRIPT" || ! -f "$TRANSCRIPT" ]]; then
   log_run "no_transcript"; exit 0
