@@ -6,6 +6,7 @@ triggers_de: ["Vault neu indexieren", "semantischen Index neu erstellen", "seman
 triggers_es: ["reindexa el vault", "reconstruye el índice semántico", "actualiza la búsqueda semántica", "actualiza los embeddings del vault"]
 triggers_pt: ["reindexe o vault", "reconstrua o índice semântico", "atualize a busca semântica", "atualize os embeddings do vault"]
 triggers_ru: ["переиндексируй хранилище", "пересобери поисковый индекс", "обнови смысловой поиск", "обнови эмбеддинги"]
+triggers_ko: ["보관함 재색인해줘", "시맨틱 인덱스 다시 만들어", "의미 검색 갱신해줘", "임베딩 업데이트해줘"]
 triggers_zh: ["重建知识库索引", "刷新语义搜索", "更新笔记向量", "重新索引我的知识库"]
 ---
 

@@ -6,6 +6,7 @@ triggers_de: ["Vault exportieren", "eine Vault-Momentaufnahme erstellen", "Vault
 triggers_es: ["exporta el vault", "haz una foto del vault", "vuelca el vault", "exportación del vault"]
 triggers_pt: ["exporte o vault", "gere um snapshot do vault", "despeje o vault", "exportação do vault"]
 triggers_ru: ["экспортируй хранилище", "сделай снимок хранилища", "выгрузи заметки", "экспорт хранилища"]
+triggers_ko: ["보관함 내보내기", "볼트 스냅샷 만들어줘", "노트 전체 덤프해줘", "보관함 익스포트해줘"]
 triggers_zh: ["导出知识库", "给知识库做个快照", "把笔记导成 JSON", "生成 OKF 知识包", "导出一份可移植的数据"]
 ---
 

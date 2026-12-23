@@ -6,6 +6,7 @@ triggers_de: ["Vault visualisieren", "Vault-Karte", "Vault als Canvas", "zeige m
 triggers_es: ["visualiza el vault", "mapa del vault", "canvas del vault", "muéstrame la forma de mi vault"]
 triggers_pt: ["visualize o vault", "mapa do vault", "canvas do vault", "mostre a forma do vault"]
 triggers_ru: ["визуализируй хранилище", "карта хранилища", "нарисуй связи между заметками", "покажи как связаны мои заметки"]
+triggers_ko: ["보관함 시각화해줘", "지식 지도 그려줘", "캔버스로 보여줘", "노트 연결 구조 보여줘"]
 triggers_zh: ["把知识库可视化", "生成知识图谱画布", "画出我的笔记关系", "看看知识库的整体结构"]
 ---
 

@@ -6,6 +6,7 @@ triggers_de: ["Rückstand aufarbeiten", "kurz auf den neuesten Stand bringen", "
 triggers_es: ["ponme al día", "qué mandé por telegram", "procesa mis capturas", "revisa lo que capturé desde el móvil", "hay algo nuevo del móvil", "repasa mi cola de capturas"]
 triggers_pt: ["coloque em dia", "catchup", "o que eu despejei do telegram", "processe minhas capturas", "passe pelas minhas capturas do telegram", "tem algo novo do telefone", "processe meu catchup", "revise o que capturei", "o que capturei na correria"]
 triggers_ru: ["что я накидал с телефона", "разбери мои записи из телеграма", "что нового с телефона", "разбери входящие из телеграма", "разбери что я надиктовал", "что я записал на ходу"]
+triggers_ko: ["텔레그램에 던져둔 거 처리해줘", "폰에서 보낸 거 정리해줘", "폰에서 새로 온 거 있어", "이동 중에 남긴 메모 확인하자", "밀린 캡처 처리해줘"]
 triggers_zh: ["看看我从手机记了什么", "处理 Telegram 收集箱", "整理我路上记的东西", "整理待处理的随手记录", "把最近随手记的内容过一遍"]
 ---
 

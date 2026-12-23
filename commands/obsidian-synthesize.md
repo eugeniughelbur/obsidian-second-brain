@@ -6,6 +6,7 @@ triggers_de: ["synthetisieren", "automatische Synthese", "Synthesenotizen erstel
 triggers_es: ["sintetiza", "síntesis automática", "crea notas de síntesis", "busca patrones nuevos", "saca conclusiones de mis notas"]
 triggers_pt: ["sintetize", "auto-síntese", "crie notas de síntese", "encontre padrões sem nome"]
 triggers_ru: ["сделай обобщающие заметки", "запиши выводы которые я не сформулировал", "напиши синтез по хранилищу", "собери обобщения из заметок"]
+triggers_ko: ["종합 노트 만들어줘", "자동으로 종합해줘", "아직 이름 없는 패턴을 글로 써줘", "노트들에서 통찰 뽑아 정리해줘", "흩어진 노트들 패턴으로 묶어줘", "관련 메모 종합해서 인사이트 뽑아줘", "주제별 요약 노트 합성해줘"]
 triggers_zh: ["自动综合我的知识库", "生成综合笔记", "把未命名的模式写成总结", "扫描知识库并形成综合结论"]
 ---
 

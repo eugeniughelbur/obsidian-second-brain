@@ -215,6 +215,7 @@ _lang_label() {
     ru) echo "Русский" ;;
     ja) echo "日本語" ;;
     zh) echo "简体中文" ;;
+    ko) echo "한국어" ;;
     *)  echo "${1^^}" ;;
   esac
 }

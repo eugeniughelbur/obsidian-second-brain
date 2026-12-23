@@ -6,6 +6,7 @@ triggers_de: ["im Vault suchen", "meine Notizen durchsuchen", "wo ist", "was hab
 triggers_es: ["busca en el vault", "busca en mis notas", "dónde está", "qué escribí sobre", "tengo algo sobre"]
 triggers_pt: ["encontre no vault", "pesquise minhas notas", "onde está", "o que eu escrevi sobre"]
 triggers_ru: ["найди в заметках", "поищи в хранилище", "где у меня в заметках", "что я писал про"]
+triggers_ko: ["노트에서 찾아줘", "보관함 검색해줘", "그거 어디에 적었더라", "내가 뭐라고 써놨지", "볼트에서 관련 노트 찾아줘", "예전에 정리한 메모 검색해줘", "이 주제 뭐라고 적어놨지", "옵시디언에서 키워드 찾아줘"]
 triggers_zh: ["在知识库里找一下", "搜索我的笔记", "我之前在哪篇笔记里写过", "我写过关于这个吗"]
 ---
 

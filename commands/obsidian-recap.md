@@ -6,6 +6,7 @@ triggers_de: ["heute zusammenfassen", "Wochenrückblick", "die Woche zusammenfas
 triggers_es: ["resumen de hoy", "resumen de la semana", "resume la semana", "resumen del mes"]
 triggers_pt: ["recapitule hoje", "recapitule a semana", "resuma a semana", "recap do mês"]
 triggers_ru: ["итоги дня", "итоги недели", "что было за неделю", "итоги месяца"]
+triggers_ko: ["오늘 뭐 했는지 요약해줘", "이번 주 요약해줘", "이번 달 요약해줘", "지난 한 주 돌아보자"]
 triggers_zh: ["总结今天发生的事", "汇总本周记录", "总结这一周发生了什么", "生成本月摘要"]
 ---
 

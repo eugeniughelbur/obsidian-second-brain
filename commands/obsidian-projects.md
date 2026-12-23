@@ -6,6 +6,7 @@ triggers_de: ["Projektübersicht", "Projektstatus", "woran arbeite ich gerade", 
 triggers_es: ["resumen de proyectos", "estado de los proyectos", "en qué estoy trabajando", "muéstrame los proyectos"]
 triggers_pt: ["visão geral de projetos", "status dos projetos", "em que estou trabalhando", "mostre os projetos"]
 triggers_ru: ["обзор проектов", "статус проектов", "над чем я работаю", "покажи проекты"]
+triggers_ko: ["프로젝트 현황 알려줘", "전체 프로젝트 훑어줘", "내가 지금 뭘 하고 있지", "프로젝트 목록 보여줘"]
 triggers_zh: ["看看所有项目的状态", "我现在在做哪些项目", "项目进展怎么样", "显示项目总览"]
 ---
 

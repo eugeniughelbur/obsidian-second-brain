@@ -6,6 +6,7 @@ triggers_de: ["Vault einrichten", "Vault initialisieren", "Vault konfigurieren",
 triggers_es: ["inicializa el vault", "arranca el vault", "configura el vault", "escanea el vault", "inicia el vault", "deja listo el vault"]
 triggers_pt: ["inicialize o vault", "bootstrap do vault", "configure o vault", "escaneie o vault"]
 triggers_ru: ["инициализируй хранилище", "настрой хранилище", "просканируй хранилище", "подготовь хранилище к работе"]
+triggers_ko: ["보관함 초기화해줘", "볼트 처음 세팅해줘", "보관함 스캔해줘", "보관함 부트스트랩해줘", "옵시디언 볼트 초기화해줘", "세컨드 브레인 세팅해줘", "볼트 구조 잡아줘", "초기 노트는 어떻게 만들어"]
 triggers_zh: ["初始化知识库", "为这个知识库生成初始配置", "扫描并配置我的知识库", "生成知识库操作手册"]
 ---
 
