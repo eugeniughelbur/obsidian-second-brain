@@ -13,10 +13,17 @@ Use the obsidian-second-brain skill. Execute `/obsidian-reconcile $ARGUMENTS`:
 
 The optional argument is a topic or entity to focus on. If not provided, scan the whole vault.
 
+**Report-only mode.** `/obsidian-reconcile --report-only [topic]` finds and proves contradictions, prints them, and leaves every file in the vault as it was. The flag is not part of the topic. A request in words counts too ("only report", "do not change anything"), and so do `--preview` and `--dry-run`. Without one of these, it is a normal run. In report-only mode:
+
+- Run steps 1, 2, 3 and 4. Skip 2b, 5, 6 and 6b: no checkpoint, no rewrite, no conflict note, no `index.md` rebuild, no operation-log entry, no daily note. Then go to **Report-only output** in step 7.
+- Create, edit, move or delete nothing inside the vault, scratch files included. Tell every subagent the same: read, return findings, write nothing.
+- This beats any standing rule in `_CLAUDE.md` to log each operation or save each run.
+- Do not offer to apply the fixes inside this run. Applying them is a separate `/obsidian-reconcile` run that the user starts.
+
 1. Read `_CLAUDE.md` first if it exists in the vault root
 2. Read `index.md` to understand the full vault landscape (when it is over about 20 KB, search first and read only the sections this step needs)
 
-2b. **Checkpoint (before the first write).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-reconcile`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
+2b. **Checkpoint (before the first write; not in report-only mode).** Take a checkpoint so the run can be undone: `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> begin --label obsidian-reconcile`, and keep the `id` from its JSON. If it prints `"skipped": true` or `"ok": false`, carry on without one: a checkpoint failure never blocks this command.
 
 3. Spawn parallel subagents to find contradictions:
    - **Claims agent**: scan the concepts and projects folders (resolved per `references/folder-map.md`) for factual claims - find pairs that contradict each other
@@ -44,23 +51,32 @@ The optional argument is a topic or entity to focus on. If not provided, scan th
    - **Which source is more authoritative?** (peer-reviewed > blog post > transcript > opinion)
    - **Is this a genuine contradiction or an evolution?** (someone changing their mind is not a contradiction - it's growth)
 
-5. Resolve each contradiction:
+5. Resolve each contradiction (not in report-only mode):
    - **Clear winner**: rewrite the outdated page with current info. Add a `## History` section noting what changed and why, with the proven quote it replaced: "Previously stated X (source: raw/articles/old-article.md, 2025-11-01). Updated to Y based on newer evidence (source: raw/articles/new-article.md, 2026-03-15)."
    - **Genuinely ambiguous**: create `Conflict - Topic.md` in the decisions folder (resolved per `references/folder-map.md`; `type: conflict`, schema in `references/ai-first-rules.md`) documenting both sides with their verbatim quotes and `path:line`, the evidence for each, and mark as `status: open` for the user to decide
    - **Evolution**: update the entity/concept page to reflect the current state and add the historical context
 
-6. After all resolutions:
+6. After all resolutions (not in report-only mode):
    - Rebuild affected sections of `index.md`
    - Append to the operation log: if `Logs/` exists write `**HH:MM** - reconcile | X contradictions reported, P proven, D dropped as unproven, Y auto-resolved, Z flagged for user` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] reconcile | X contradictions reported, P proven, D dropped as unproven, Y auto-resolved, Z flagged for user` to `log.md`
    - Update today's daily note with a reconciliation summary
 
-6b. **Checkpoint (after the last write).** Close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
+6b. **Checkpoint (after the last write; not in report-only mode).** Close the checkpoint (skip if you have no `id`): `uv run --directory "SKILL_ROOT" scripts/vault_checkpoint.py --vault <vault> end <id>`. Mention the id in the report so `/obsidian-undo` can roll the run back.
 
 7. Report back:
    - **Auto-resolved** (list with old claim → new claim and why)
    - **Flagged for user** (genuinely ambiguous - needs human judgment)
    - **Stale pages updated** (pages rewritten with fresher sources)
    - **Dropped as unproven** (each claim, its `path`, and the checker's `reason`)
+
+   **Report-only output.** Print this in the chat instead of the list above, and save it nowhere:
+   - First line: `Report only: no vault files were changed.` Say this only if it is true. If anything was written, name the file and say so first.
+   - **Would rewrite** (clear winner): both quotes, each with its `path:found_line` and date, which one holds and why, and the replacement text a normal run would write
+   - **Needs your decision** (genuinely ambiguous): both quotes with `path:found_line`, and the evidence for each side
+   - **Would update as evolution**: the old state, the new state, and the note that changes
+   - **Stale pages**: each wiki page, the older source it cites, and the newer source it misses
+   - **Dropped as unproven**: same as above
+   - Last line: the counts, `X reported, P proven, D dropped as unproven`, and that running `/obsidian-reconcile` without the flag scans again and applies the fixes. The checker proves that each quote is in its note. It does not prove that the two claims conflict, so the user should read both quotes before running it.
 
 The vault should never contain two pages that disagree without knowing they disagree. Contradictions are either resolved or explicitly documented as open questions. A contradiction nobody can quote is not resolved at all: rewriting a note to fix a disagreement that is not there puts a new error into the vault.
 

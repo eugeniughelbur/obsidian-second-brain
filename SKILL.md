@@ -223,7 +223,7 @@ The vault should never contain two pages that disagree without knowing they disa
 - Resolve them: rewrite the outdated page, preserve history
 - Document them: create an explicit conflict page marked as an open question
 
-Use `/obsidian-reconcile` for vault-wide truth maintenance.
+Use `/obsidian-reconcile` for vault-wide truth maintenance, or `/obsidian-reconcile --report-only` to list the contradictions without changing a note.
 
 ### Proactive save reminders
 Unsaved conversations are lost knowledge. Claude should proactively remind the user to save:
@@ -669,9 +669,11 @@ Steps: run the check, show a short summary, ask once. Take a vault checkpoint (`
 
 ---
 
-### `/obsidian-reconcile`
+### `/obsidian-reconcile [--report-only] [topic]`
 
 **Finds and resolves contradictions across the vault.**
+
+With `--report-only`, or when the user asks to only report, find and prove the contradictions, print them with both quotes and the fix a normal run would make, and write nothing to the vault: no rewrite, conflict note, index, log, daily note or checkpoint. Full rules in `commands/obsidian-reconcile.md`.
 
 Steps:
 1. Read `index.md` to understand the full vault landscape (when it is over about 20 KB, search first and read only the sections this step needs)

@@ -349,7 +349,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 | `/obsidian-save` | Saves everything from the conversation -- decisions, tasks, people, ideas |
 | `/obsidian-ingest` | Ingest a URL, file, or resumable folder batch (text, PDFs, `.docx`/`.doc`/`.odt` via LibreOffice, audio, images). The vault REWRITES itself. 5-15 pages touched per source. |
 | `/obsidian-synthesize` | Auto-finds patterns across sources and writes synthesis pages |
-| `/obsidian-reconcile` | Finds contradictions and resolves them. The vault maintains its own truth. |
+| `/obsidian-reconcile` | Finds contradictions and resolves them. The vault maintains its own truth. Add `--report-only` to list them with both quotes and change nothing. |
 | `/obsidian-checkin` | Asks you whether old people and project notes still hold. Shows what each says, re-asks until you answer, saves the news. |
 | `/obsidian-export` | Clean JSON/markdown snapshot any AI tool can read |
 | `/obsidian-daily` | Creates or updates today's daily note |
