@@ -185,6 +185,29 @@ def test_subagent_compaction_does_not_repeat_the_main_summary(tmp_path):
     assert "starting" in [e["status"] for e in _read_run_log(vault)]
 
 
+def test_new_summary_comes_from_stdin_not_the_stale_transcript(tmp_path):
+    """When PostCompact fires, the transcript may not hold the new summary yet;
+    its newest entry is then from the previous compaction."""
+    vault = tmp_path / "vault"; vault.mkdir()
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(
+        json.dumps({"isCompactSummary": True, "message": {"content": "OLD-SUMMARY"}}) + "\n",
+        encoding="utf-8",
+    )
+    _run_hook(json.dumps({"transcript_path": str(transcript),
+                          "compact_summary": "NEW-SUMMARY,\nsecond line"}), {
+        "OBSIDIAN_VAULT_PATH": str(vault), "OBSIDIAN_BG_AGENT_ENABLED": "1",
+    }, tmp_path)
+    record = tmp_path / "claude-invocation.txt"
+    for _ in range(50):
+        if record.exists() and record.read_text(encoding="utf-8").strip():
+            break
+        time.sleep(0.1)
+    body = record.read_text(encoding="utf-8")
+    assert "NEW-SUMMARY,\nsecond line" in body
+    assert "OLD-SUMMARY" not in body
+
+
 def test_project_hints_injected_only_when_opted_in(tmp_path):
     vault = tmp_path / "vault"; vault.mkdir()
     project = tmp_path / "project"; project.mkdir()
