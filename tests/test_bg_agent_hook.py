@@ -161,6 +161,29 @@ def test_early_exit_is_logged_not_silent(tmp_path):
     assert "no_summary" in statuses, "a decision not to propagate must be recorded"
 
 
+def test_subagent_compaction_does_not_repeat_the_main_summary(tmp_path):
+    """A subagent compaction also fires PostCompact, with the main session's
+    transcript_path, so the hook used to propagate the main summary again."""
+    vault = tmp_path / "vault"; vault.mkdir()
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(
+        json.dumps({"isCompactSummary": True,
+                    "message": {"content": "shipped the widget"}}) + "\n",
+        encoding="utf-8",
+    )
+    env = {"OBSIDIAN_VAULT_PATH": str(vault), "OBSIDIAN_BG_AGENT_ENABLED": "1"}
+    main = {"transcript_path": str(transcript)}
+
+    _run_hook(json.dumps({**main, "agent_id": "a1b2c3", "agent_type": "general-purpose"}),
+              env, tmp_path)
+    assert [e["status"] for e in _read_run_log(vault)] == ["subagent_compaction"]
+    assert not (tmp_path / "claude-invocation.txt").exists()
+
+    # agent_type alone means a main session started with --agent; that one runs.
+    _run_hook(json.dumps({**main, "agent_type": "reviewer"}), env, tmp_path)
+    assert "starting" in [e["status"] for e in _read_run_log(vault)]
+
+
 def test_project_hints_injected_only_when_opted_in(tmp_path):
     vault = tmp_path / "vault"; vault.mkdir()
     project = tmp_path / "project"; project.mkdir()
