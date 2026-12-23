@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-23
+
 ### Fixed
 
 - **The PostCompact background agent saves the current summary, not the previous one (by @NyxAren).** When the hook fires, the new summary is not always in the transcript yet, so the hook read the one from the previous compaction, or logged `no_summary` on the first. The repeated subagent runs removed in #501 used to save the right summary later. The hook now reads `compact_summary` from its input and keeps the transcript as a fallback. One new test in `tests/test_bg_agent_hook.py`.
