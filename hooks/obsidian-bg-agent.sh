@@ -104,17 +104,20 @@ fi
 touch "$LOCK"
 trap 'rm -f "$LOCK"' EXIT
 
-# PostCompact stdin includes `transcript_path`; the compaction summary itself
-# is written into the transcript JSONL as entries with `isCompactSummary: true`.
-# We read the most recent one here.
-TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // ""' 2>/dev/null || true)
-if [[ -z "$TRANSCRIPT" || ! -f "$TRANSCRIPT" ]]; then
-  log_run "no_transcript"; exit 0
+# The new summary arrives on stdin as `compact_summary`. Prefer it: when this hook
+# fires, the new summary may not be in the transcript yet, and then the newest entry
+# there is from the previous compaction (or missing on the first one). Claude Code versions
+# that do not send the field fall back to the transcript's `isCompactSummary` entry.
+SUMMARY=$(printf '%s' "$INPUT" | jq -r '.compact_summary // ""' 2>/dev/null || true)
+if [[ -z "$SUMMARY" ]]; then
+  TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // ""' 2>/dev/null || true)
+  if [[ -z "$TRANSCRIPT" || ! -f "$TRANSCRIPT" ]]; then
+    log_run "no_transcript"; exit 0
+  fi
+  # Stream the JSONL (transcripts can be 100MB+). base64-encode each match so the
+  # multi-line content stays on one line, then decode the most recent one.
+  SUMMARY=$(jq -rc 'select(.isCompactSummary == true) | .message.content // "" | @base64' "$TRANSCRIPT" 2>/dev/null | tail -n 1 | base64 -d 2>/dev/null || true)
 fi
-
-# Stream the JSONL (transcripts can be 100MB+). base64-encode each match so the
-# multi-line content stays on one line, then decode the most recent one.
-SUMMARY=$(jq -rc 'select(.isCompactSummary == true) | .message.content // "" | @base64' "$TRANSCRIPT" 2>/dev/null | tail -n 1 | base64 -d 2>/dev/null || true)
 if [[ -z "$SUMMARY" ]]; then
   log_run "no_summary"; exit 0
 fi
