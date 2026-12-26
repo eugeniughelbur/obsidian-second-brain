@@ -139,6 +139,13 @@ def run_free(
     from .lib.result import encode_results
 
     sources = _free_sources(academic, objective, client_model)
+    # Context.dev is paid, so it joins only ordinary free mode, never --academic.
+    # _free_sources is shared with /research-deep, so the paid source is added here.
+    if not academic:
+        from .lib.sources import contextdev
+
+        if contextdev.is_enabled():
+            sources.append(contextdev.ContextDevSource())
     label = "academic" if academic else "default"
     print(
         f"[/research] No Perplexity key (or --free): aggregating {len(sources)} free "
