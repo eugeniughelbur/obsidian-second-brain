@@ -29,6 +29,7 @@ def test_library_imports_without_vault_path():
     assert "OBSIDIAN_VAULT_PATH" not in os.environ or True  # documents intent
     # Importing every real source must not raise (and must not need a vault).
     from scripts.research.lib.sources.arxiv import ArxivSource
+    from scripts.research.lib.sources.contextdev import ContextDevSource
     from scripts.research.lib.sources.crossref import CrossRefSource
     from scripts.research.lib.sources.devto import DevToSource
     from scripts.research.lib.sources.duckduckgo import DuckDuckGoSource
@@ -46,9 +47,9 @@ def test_library_imports_without_vault_path():
         ArxivSource.name, CrossRefSource.name, DevToSource.name, DuckDuckGoSource.name,
         HackerNewsSource.name, KeenableSource.name, LobstersSource.name, OpenAlexSource.name,
         ParallelSource.name, RedditSource.name, SemanticScholarSource.name, TavilySource.name,
-        WikipediaSource.name,
+        WikipediaSource.name, ContextDevSource.name,
     }
-    assert len(names) == 13  # all source names distinct
+    assert len(names) == 14  # all source names distinct
 
 
 def test_result_json_roundtrip():
@@ -1358,3 +1359,528 @@ def test_youtube_without_tapline_key_matches_main(monkeypatch, tmp_path):
     assert wire.sent == []
     assert _ledger(ledger) == []
     assert "Transcript was extracted via youtube-transcript-api" in saved["body"]
+
+
+class _ContextWire(requests.adapters.BaseAdapter):
+    """Stand-in for api.context.dev, mounted on the toolkit sessions. It records each
+    prepared request and answers with a canned status, headers and body, or raises,
+    so the tests see the exact wire request and nothing leaves the machine."""
+
+    def __init__(self, status=200, body=None, headers=None, raise_exc=None):
+        super().__init__()
+        self.status = status
+        self.body = {"results": []} if body is None else body
+        self.extra_headers = headers or {}
+        self.raise_exc = raise_exc
+        self.sent = []
+
+    def send(self, request, **kwargs):
+        self.sent.append(request)
+        if self.raise_exc is not None:
+            raise self.raise_exc
+        resp = requests.Response()
+        resp.status_code = self.status
+        resp.reason = "OK" if self.status == 200 else "Error"
+        resp._content = self.body if isinstance(self.body, bytes) else json.dumps(self.body).encode()
+        resp.headers["Content-Type"] = "application/json"
+        resp.headers.update(self.extra_headers)
+        resp.url = request.url
+        resp.request = request
+        return resp
+
+    def close(self):
+        pass
+
+
+CONTEXTDEV_KEY = "cdv-test-key-123"
+_REAL_GET_SESSION = http.get_session
+_LAUNCH_BODY = {"results": [
+    {"title": "Launch", "url": "https://a.example/launch", "description": "Launch  notes.",
+     "published_at": "2026-11-02T00:00:00.000Z"},
+]}
+# Pool sizes before Context.dev: the default free pool has 6 sources, the academic pool 4.
+POOL_SIZE = 6
+ACADEMIC_POOL_SIZE = 4
+
+
+def _no_results(self, query, n=10):
+    return []
+
+
+def _no_network(*args, **kwargs):
+    raise OSError("network is blocked in this test")
+
+
+def _set_or_unset(monkeypatch, name, value):
+    if value is None:
+        monkeypatch.delenv(name, raising=False)
+    else:
+        monkeypatch.setenv(name, value)
+
+
+def _quiet_pool(monkeypatch):
+    """Every other free source searches nothing, so only Context.dev can reach the wire."""
+    from scripts.research.lib.sources import (
+        arxiv,
+        crossref,
+        duckduckgo,
+        hackernews,
+        openalex,
+        reddit,
+        semantic_scholar,
+        wikipedia,
+    )
+
+    for module, name in (
+        (duckduckgo, "DuckDuckGoSource"),
+        (wikipedia, "WikipediaSource"),
+        (hackernews, "HackerNewsSource"),
+        (reddit, "RedditSource"),
+        (arxiv, "ArxivSource"),
+        (semantic_scholar, "SemanticScholarSource"),
+        (crossref, "CrossRefSource"),
+        (openalex, "OpenAlexSource"),
+    ):
+        monkeypatch.setattr(getattr(module, name), "search", _no_results)
+
+
+def _synthetic_env(monkeypatch, tmp_path):
+    """research_deep reads OBSIDIAN_VAULT_PATH when it is first imported, so these tests set a
+    synthetic vault and an absent env file before their imports."""
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "no-such.env"))
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path / "vault"))
+
+
+def _route(monkeypatch, tmp_path, wire, flag="1", key=CONTEXTDEV_KEY, perplexity=False):
+    """One free-mode run in isolation: a temporary HOME, cache and vault, no .env file,
+    no keyed extras, the quiet pool, no socket, and every toolkit session on the wire."""
+    import socket
+
+    home = tmp_path / uuid.uuid4().hex
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("OBSIDIAN_ENV_FILE", str(tmp_path / "no-such.env"))
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path / "vault"))
+    (tmp_path / "vault").mkdir(exist_ok=True)
+    for name in ("RESEARCH_CACHE_TTL_HOURS", "RESEARCH_CONTACT_EMAIL", "TAVILY_API_KEY",
+                 "BRAVE_API_KEY", "RESEARCH_KEENABLE", "RESEARCH_PARALLEL"):
+        monkeypatch.delenv(name, raising=False)
+    _set_or_unset(monkeypatch, "RESEARCH_CONTEXTDEV", flag)
+    _set_or_unset(monkeypatch, "CONTEXT_DEV_API_KEY", key)
+    _set_or_unset(monkeypatch, "PERPLEXITY_API_KEY", "pplx-test-key" if perplexity else None)
+    monkeypatch.setattr(source_config, "_CACHE", None)
+    monkeypatch.setattr(socket.socket, "connect", _no_network)
+    monkeypatch.setattr(socket, "getaddrinfo", _no_network)
+    _quiet_pool(monkeypatch)
+
+    def routed_session(retries=3, backoff=1.0):
+        session = _REAL_GET_SESSION(retries=retries, backoff=backoff)
+        session.mount("https://", wire)
+        return session
+
+    monkeypatch.setattr(http, "get_session", routed_session)
+
+
+def _contextdev(monkeypatch, tmp_path, wire, key=CONTEXTDEV_KEY, flag="1", email=None):
+    """An opted-in ContextDevSource on the real toolkit session with the fake
+    wire mounted, an isolated disk cache and freshly loaded source config."""
+    from scripts.research.lib.sources.contextdev import ContextDevSource
+
+    monkeypatch.setenv("RESEARCH_CONTEXTDEV", flag)
+    if key is None:
+        monkeypatch.delenv("CONTEXT_DEV_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("CONTEXT_DEV_API_KEY", key)
+    if email:
+        monkeypatch.setenv("RESEARCH_CONTACT_EMAIL", email)
+    else:
+        monkeypatch.delenv("RESEARCH_CONTACT_EMAIL", raising=False)
+    monkeypatch.delenv("RESEARCH_CACHE_TTL_HOURS", raising=False)
+    monkeypatch.setattr(source_config, "_CACHE", None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+    src = ContextDevSource()
+    src._session.mount("https://", wire)
+    return src
+
+
+def test_contextdev_needs_exact_flag_and_nonblank_key(monkeypatch):
+    """ContextDevSource is refused unless RESEARCH_CONTEXTDEV is exactly "1" and
+    CONTEXT_DEV_API_KEY is nonblank, so no path sends a request with one missing."""
+    from scripts.research.lib.sources.contextdev import ContextDevSource
+
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", CONTEXTDEV_KEY)
+    monkeypatch.delenv("RESEARCH_CONTEXTDEV", raising=False)
+    with pytest.raises(RuntimeError):
+        ContextDevSource()
+    for flag in ("0", "true", "yes", "on", " 1", "1 ", "01", ""):
+        monkeypatch.setenv("RESEARCH_CONTEXTDEV", flag)
+        with pytest.raises(RuntimeError):
+            ContextDevSource()
+
+    monkeypatch.setenv("RESEARCH_CONTEXTDEV", "1")
+    for key in ("", "   ", "\t\n"):
+        monkeypatch.setenv("CONTEXT_DEV_API_KEY", key)
+        with pytest.raises(RuntimeError):
+            ContextDevSource()
+    monkeypatch.delenv("CONTEXT_DEV_API_KEY")
+    with pytest.raises(RuntimeError):
+        ContextDevSource()
+
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", CONTEXTDEV_KEY)
+    assert ContextDevSource().name == "contextdev"
+
+
+def test_contextdev_takes_its_key_only_from_the_environment():
+    """The constructor takes no key argument, so no caller can pass a key in."""
+    import inspect
+
+    from scripts.research.lib.sources.contextdev import ContextDevSource
+
+    assert list(inspect.signature(ContextDevSource).parameters) == []
+
+
+def test_free_sources_never_include_contextdev(monkeypatch):
+    """_free_sources is shared with /research-deep, so it never adds Context.dev, whatever
+    the settings. run_free adds the source for ordinary free mode only."""
+    from scripts.research import research
+
+    monkeypatch.setenv("RESEARCH_CONTEXTDEV", "1")
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", CONTEXTDEV_KEY)
+    for academic in (False, True):
+        names = {type(s).__name__ for s in research._free_sources(academic=academic)}
+        assert "ContextDevSource" not in names
+
+
+def test_run_free_adds_contextdev_only_when_both_settings_are_set(monkeypatch, tmp_path, capsys):
+    """Ordinary free mode sends one search when RESEARCH_CONTEXTDEV is exactly 1 and the key
+    is nonblank. Each other combination sends nothing."""
+    from scripts.research import research
+
+    wire = _ContextWire(body=_LAUNCH_BODY)
+    _route(monkeypatch, tmp_path, wire)
+    assert research.run_free("launch notes", academic=False) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(wire.sent) == 1
+    assert payload["stats"]["sources_attempted"] == POOL_SIZE + 1
+    assert [(r["source"], r["url"], r["snippet"], r["posted_at"]) for r in payload["results"]] == [
+        ("contextdev", "https://a.example/launch", "Launch notes.", "2026-11-02T00:00:00.000Z"),
+    ]
+
+    for flag, key in ((None, CONTEXTDEV_KEY), ("1", None), ("1", "   "), ("true", CONTEXTDEV_KEY),
+                      (" 1", CONTEXTDEV_KEY), ("0", CONTEXTDEV_KEY)):
+        wire = _ContextWire(body=_LAUNCH_BODY)
+        _route(monkeypatch, tmp_path, wire, flag=flag, key=key)
+        assert research.run_free("launch notes", academic=False) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert wire.sent == [], (flag, key)
+        assert payload["stats"]["sources_attempted"] == POOL_SIZE
+        assert payload["results"] == []
+
+
+def test_run_free_academic_never_adds_contextdev(monkeypatch, tmp_path, capsys):
+    """--academic keeps scholarly sources only, so it never sends a Context.dev search."""
+    from scripts.research import research
+
+    wire = _ContextWire(body=_LAUNCH_BODY)
+    _route(monkeypatch, tmp_path, wire)
+    assert research.run_free("launch notes", academic=True) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert wire.sent == []
+    assert payload["stats"]["sources_attempted"] == ACADEMIC_POOL_SIZE
+
+
+def test_research_deep_free_route_never_reaches_contextdev(monkeypatch, tmp_path, capsys):
+    """/research-deep builds its pool through _free_sources, so both settings send nothing
+    on either its ordinary or its academic free route."""
+    _synthetic_env(monkeypatch, tmp_path)
+    from scripts.research import research_deep
+
+    wire = _ContextWire(body=_LAUNCH_BODY)
+    _route(monkeypatch, tmp_path, wire)
+    monkeypatch.setattr(research_deep, "vault_scan", lambda topic: [])
+    for academic, size in ((False, POOL_SIZE), (True, ACADEMIC_POOL_SIZE)):
+        assert research_deep.run_free_deep("launch notes", academic) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["mode"] == "free-sources-deep"
+        assert payload["stats"]["sources_attempted"] == size
+        assert payload["sources"] == []
+    assert wire.sent == []
+
+
+def test_research_routes_contextdev_to_ordinary_free_mode_only(monkeypatch, tmp_path, capsys):
+    """Ordinary free mode (explicit --free or the automatic fallback) reaches Context.dev.
+    The paid routes, --academic and /research-deep never build the source or send a request."""
+    _synthetic_env(monkeypatch, tmp_path)
+    from scripts.research import research, research_deep
+    from scripts.research.lib.sources import contextdev
+
+    built = []
+    real_init = contextdev.ContextDevSource.__init__
+
+    def counting_init(self):
+        built.append(1)
+        real_init(self)
+
+    monkeypatch.setattr(contextdev.ContextDevSource, "__init__", counting_init)
+    paid = []
+    monkeypatch.setattr(research, "run_paid", lambda topic: paid.append(topic) or 0)
+    paid_deep = []
+    monkeypatch.setattr(research_deep, "run_paid_deep", lambda topic: paid_deep.append(topic) or 0)
+    monkeypatch.setattr(research_deep, "vault_scan", lambda topic: [])
+
+    def run(entry, argv, perplexity):
+        built.clear()
+        paid.clear()
+        paid_deep.clear()
+        wire = _ContextWire(body=_LAUNCH_BODY)
+        _route(monkeypatch, tmp_path, wire, perplexity=perplexity)
+        assert entry(argv) == 0
+        capsys.readouterr()
+        return len(wire.sent), len(built), len(paid) + len(paid_deep)
+
+    # (requests sent, source built, paid route taken)
+    assert run(research.main, ["research", "launch notes"], True) == (0, 0, 1)
+    assert run(research.main, ["research", "launch notes"], False) == (1, 1, 0)
+    assert run(research.main, ["research", "launch notes", "--free"], True) == (1, 1, 0)
+    assert run(research.main, ["research", "launch notes", "--academic"], False) == (0, 0, 0)
+    assert run(research.main, ["research", "launch notes", "--free", "--academic"], True) == (0, 0, 0)
+    assert run(research_deep.main, ["research-deep", "launch notes"], False) == (0, 0, 0)
+    assert run(research_deep.main, ["research-deep", "launch notes", "--free"], True) == (0, 0, 0)
+    assert run(research_deep.main, ["research-deep", "launch notes", "--academic"], False) == (0, 0, 0)
+    assert run(research_deep.main, ["research-deep", "launch notes"], True) == (0, 0, 1)
+
+
+def test_contextdev_sends_one_post_with_the_key_only_in_the_bearer_header(monkeypatch, tmp_path):
+    """One POST to /v1/search with the web index, a limit of 10 and no highlights.
+    The key travels only in the bearer header, and the toolkit's bare User-Agent
+    goes out in place of the contact email."""
+    wire = _ContextWire(body={"results": []})
+    src = _contextdev(monkeypatch, tmp_path, wire, key="  " + CONTEXTDEV_KEY + "  ", email="me@x.io")
+    assert src.search("rust async", n=10) == []
+
+    assert len(wire.sent) == 1
+    request = wire.sent[0]
+    assert (request.method, request.url) == ("POST", "https://api.context.dev/v1/search")
+    assert json.loads(request.body) == {"query": "rust async", "index": {"id": "web"}, "limit": 10}
+    assert request.headers["Authorization"] == f"Bearer {CONTEXTDEV_KEY}"
+    assert request.headers["User-Agent"] == "obsidian-second-brain/1.0"
+    assert CONTEXTDEV_KEY.encode() not in request.body
+    assert CONTEXTDEV_KEY not in request.url
+
+
+def test_contextdev_non_positive_n_returns_before_lookup_or_send(monkeypatch, tmp_path):
+    """A count of zero or less asks for nothing, so it neither reads the cache nor sends
+    a billed request."""
+    wire = _ContextWire(body=_LAUNCH_BODY)
+    src = _contextdev(monkeypatch, tmp_path, wire)
+
+    def lookup_must_not_run(*args, **kwargs):
+        raise AssertionError("cache consulted for a non-positive n")
+
+    monkeypatch.setattr(cache, "get", lookup_must_not_run)
+    for n in (0, -1, -50):
+        assert src.search("launch notes", n=n) == []
+    assert wire.sent == []
+
+
+def test_contextdev_maps_title_url_description_and_date(monkeypatch, tmp_path):
+    """title, url and description map to title, url and snippet; a published_at
+    date maps to posted_at, and null stays None. Items without a usable url are dropped."""
+    wire = _ContextWire(body={"results": [
+        {"title": "  Launch   day ", "url": "https://a.example/launch",
+         "description": "Line one.\n\n  Line   two.",
+         "published_at": "2026-11-02T00:00:00.000Z", "entities": []},
+        {"title": "Undated", "url": "https://b.example/old",
+         "description": "No date.", "published_at": None},
+        {"title": "No url", "url": "", "description": "dropped"},
+        "not an object",
+    ]})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    results = src.search("launch")
+    assert [(r.source, r.title, r.url, r.snippet, r.posted_at) for r in results] == [
+        ("contextdev", "Launch day", "https://a.example/launch", "Line one. Line two.",
+         "2026-11-02T00:00:00.000Z"),
+        ("contextdev", "Undated", "https://b.example/old", "No date.", None),
+    ]
+    assert all(r.abstract is None and r.points is None and r.authors is None for r in results)
+
+
+def test_contextdev_drops_blank_result_urls(monkeypatch, tmp_path):
+    """Whitespace-only and non-text urls are not sources. A url with edge spaces is kept, trimmed."""
+    wire = _ContextWire(body={"results": [
+        {"title": "blank", "url": "   ", "description": "x"},
+        {"title": "tabs", "url": "\t\n", "description": "x"},
+        {"title": "number", "url": 123, "description": "x"},
+        {"title": "padded", "url": "  https://ok.example/page \n", "description": "x"},
+    ]})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    assert [r.url for r in src.search("urls")] == ["https://ok.example/page"]
+
+
+def test_contextdev_snippet_is_collapsed_and_capped(monkeypatch, tmp_path):
+    from scripts.research.lib.sources.contextdev import MAX_SNIPPET_CHARS
+
+    long_text = "word " * 2000
+    wire = _ContextWire(body={"results": [
+        {"title": "t", "url": "https://x.y", "description": long_text},
+    ]})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    (result,) = src.search("long")
+    collapsed = " ".join(long_text.split())
+    assert result.snippet == collapsed[:MAX_SNIPPET_CHARS].rstrip()
+    assert len(result.snippet) <= MAX_SNIPPET_CHARS
+
+
+def test_contextdev_asks_for_ten_and_returns_at_most_n(monkeypatch, tmp_path):
+    body = {"results": [
+        {"title": f"t{i}", "url": f"https://x.y/{i}", "description": "s"} for i in range(12)
+    ]}
+    wire = _ContextWire(body=body)
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    assert len(src.search("cap", n=50)) == 10
+    assert len(src.search("cap again", n=3)) == 3
+    assert [json.loads(r.body)["limit"] for r in wire.sent] == [10, 10]
+
+
+def test_contextdev_never_retries_a_failed_search(monkeypatch, tmp_path):
+    """The toolkit session has no retries, and a failed search is sent once. A retry could be
+    billed a second time, because a timeout can come after Context.dev has charged."""
+    from scripts.research.lib.sources.contextdev import ContextDevSource
+
+    monkeypatch.setenv("RESEARCH_CONTEXTDEV", "1")
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", CONTEXTDEV_KEY)
+    monkeypatch.setattr(source_config, "_CACHE", None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    adapter = ContextDevSource()._session.get_adapter("https://api.context.dev/v1/search")
+    assert adapter.max_retries.total == 0
+
+    for status in (402, 408, 429, 500, 503):
+        wire = _ContextWire(status=status, body={"error": "x"})
+        src = _contextdev(monkeypatch, tmp_path, wire)
+        with pytest.raises(RuntimeError):
+            src.search("retry check")
+        assert len(wire.sent) == 1, status
+
+    wire = _ContextWire(raise_exc=requests.exceptions.ReadTimeout("read timed out"))
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    with pytest.raises(RuntimeError, match="ReadTimeout"):
+        src.search("retry check")
+    assert len(wire.sent) == 1
+
+
+def test_contextdev_does_not_follow_redirects(monkeypatch, tmp_path):
+    """A redirect is reported, not followed, so the bearer key never reaches another host."""
+    wire = _ContextWire(status=307, headers={"Location": "https://elsewhere.example/v1/search"})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    with pytest.raises(RuntimeError, match="HTTP 307"):
+        src.search("redirect check")
+    assert len(wire.sent) == 1
+    assert wire.sent[0].url == "https://api.context.dev/v1/search"
+
+
+def test_contextdev_sends_the_toolkit_timeout_and_no_redirects(monkeypatch, tmp_path):
+    """Each search carries the toolkit's default timeout and allow_redirects=False."""
+    wire = _ContextWire(body={"results": []})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    calls = []
+    real_post = src._session.post
+
+    def recording_post(*args, **kwargs):
+        calls.append(kwargs)
+        return real_post(*args, **kwargs)
+
+    monkeypatch.setattr(src._session, "post", recording_post)
+    src.search("timeouts")
+    assert len(calls) == 1
+    assert calls[0]["timeout"] == http.DEFAULT_TIMEOUT
+    assert calls[0]["allow_redirects"] is False
+    assert calls[0]["json"] == {"query": "timeouts", "index": {"id": "web"}, "limit": 10}
+
+
+def test_contextdev_rejects_malformed_responses(monkeypatch, tmp_path):
+    wire = _ContextWire(body=b"<html>gateway</html>")
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    with pytest.raises(RuntimeError, match="not JSON"):
+        src.search("html")
+
+    wire = _ContextWire(body={"error": "no results key"})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    with pytest.raises(RuntimeError, match="no results list"):
+        src.search("shape")
+
+
+def test_contextdev_failures_become_warnings_and_never_show_the_key(monkeypatch, tmp_path, capsys):
+    """Failures reach the aggregator's warnings with a short reason. The key appears
+    in neither the warnings, the JSON payload nor stderr, even when the provider
+    echoes it back or the transport error contains it."""
+    from scripts.research.lib.aggregator import aggregate
+
+    wire = _ContextWire(status=402, body={"error": {"message": f"bad {CONTEXTDEV_KEY}"}})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    out = aggregate("topic", [src], n_per_source=10)
+    assert out["warnings"] == [
+        "contextdev: out of Context.dev credits (HTTP 402, USAGE_EXCEEDED); not retried",
+    ]
+
+    cases = (
+        (401, "key rejected"),
+        (403, "key not allowed"),
+        (408, "search timed out"),
+        (429, "rate limited"),
+        (500, "server error"),
+    )
+    for status, reason in cases:
+        wire = _ContextWire(status=status, body={"error": f"bad {CONTEXTDEV_KEY}"})
+        src = _contextdev(monkeypatch, tmp_path, wire)
+        out = aggregate("topic", [src], n_per_source=10)
+        assert out["results"] == [] and out["stats"]["sources_succeeded"] == 0
+        assert any(w.startswith("contextdev: ") and reason in w and "not retried" in w
+                   for w in out["warnings"]), out["warnings"]
+        captured = capsys.readouterr()
+        assert CONTEXTDEV_KEY not in json.dumps(out) + captured.out + captured.err
+
+    wire = _ContextWire(raise_exc=requests.exceptions.ConnectionError(f"refused {CONTEXTDEV_KEY}"))
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    out = aggregate("topic", [src], n_per_source=10)
+    assert out["warnings"] == ["contextdev: request failed (ConnectionError); not retried"]
+    captured = capsys.readouterr()
+    assert CONTEXTDEV_KEY not in json.dumps(out) + captured.out + captured.err
+
+
+def test_contextdev_results_use_the_shared_cache(monkeypatch, tmp_path):
+    """A repeat search is served from the disk cache with no new request, so it
+    sends no second billed search. Empty and failed searches are not cached."""
+    body = {"results": [{"title": "t", "url": "https://x.y", "description": "s"}]}
+    wire = _ContextWire(body=body)
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    first = src.search("Rust  Async")
+    second = src.search("rust async")
+    assert len(wire.sent) == 1
+    assert [r.url for r in first] == [r.url for r in second] == ["https://x.y"]
+    cached_file = cache._key("contextdev", "rust async")
+    assert cached_file.exists()
+    assert CONTEXTDEV_KEY not in cached_file.read_text()
+
+    wire = _ContextWire(body={"results": []})
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    assert src.search("nothing indexed") == []
+    assert src.search("nothing indexed") == []
+    assert len(wire.sent) == 2
+    assert not cache._key("contextdev", "nothing indexed").exists()
+
+
+def test_contextdev_skips_blank_and_oversize_queries(monkeypatch, tmp_path):
+    from scripts.research.lib.sources.contextdev import MAX_QUERY_CHARS
+
+    wire = _ContextWire()
+    src = _contextdev(monkeypatch, tmp_path, wire)
+    assert src.search("   ") == []
+    with pytest.raises(RuntimeError, match=str(MAX_QUERY_CHARS)):
+        src.search("x" * (MAX_QUERY_CHARS + 1))
+    assert wire.sent == []
+    assert src.search("x" * MAX_QUERY_CHARS) == []
+    assert len(wire.sent) == 1
