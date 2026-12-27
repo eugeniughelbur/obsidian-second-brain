@@ -12,6 +12,12 @@
 </p>
 
 <p align="center">
+  Built by <b>Eugeniu Ghelbur</b>. I build AI agents that do real work.
+  <a href="https://theaioperator.io/subscribe?utm_source=github&utm_medium=readme&utm_campaign=built-by">Newsletter</a> &middot;
+  <a href="https://www.linkedin.com/in/eugeniu-ghelbur/">LinkedIn</a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Install</a> &middot;
   <a href="#see-it-work">See it work</a> &middot;
   <a href="#53-commands">All commands</a> &middot;

@@ -1307,9 +1307,9 @@ def update_note(
 
     Deliberately conservative: it appends a section and/or merges scalar
     frontmatter fields, preserving the rest of the note verbatim. It never
-    creates a note (use save_note), never rewrites the body, never touches list
-    frontmatter (e.g. `tags:` blocks), and refuses paths outside the vault or in
-    protected dirs. Every update stamps `updated: <today>` for provenance.
+    creates a note (use save_note) or rewrites the body. Block values are
+    protected. Replacing an inline list requires another flat inline list.
+    Every update stamps `updated: <today>` for provenance.
     """
     vault = resolve_vault()
     rel = (rel or "").strip()
@@ -1328,8 +1328,12 @@ def update_note(
 
     fm_lines, body, _ = _split_frontmatter(text)
     fields = {str(k): str(v) for k, v in (set_fields or {}).items()}
+    # Even an append-only edit replaces this field, so check it with the others.
     fields.setdefault("updated", datetime.now().strftime("%Y-%m-%d"))
-    fm_lines = _apply_fields(fm_lines, fields)
+    try:
+        fm_lines = _apply_fields(fm_lines, fields)
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     new_body = body
     if append:
@@ -2094,15 +2098,108 @@ def _split_frontmatter(text: str):
     return [], text, False
 
 
+# YAML single quotes escape by doubling. Double quotes allow backslash escapes.
+_QUOTED_SCALAR_RE = re.compile(
+    r"'(?:[^']|'')*'"
+    r'|"(?:[^"\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}))*"'
+)
+# A flow item cannot start with ':' or contain another collection or a '?'.
+_PLAIN_ITEM_RE = re.compile(r"[^,:\[\]{}?][^,\[\]{}?]*")
+_EDIT_KEY_RE = re.compile(r"""^(?P<quote>['"]?)(?P<key>[A-Za-z0-9_-]+)(?P=quote)[ \t]*:""")
+
+
+def _needs_quotes(value: str) -> bool:
+    return (not value or bool(re.match(r"[\[\]{}#&*!|>'\"%@`,]|[-?:](?:\s|$)", value))
+            or ": " in value or value.endswith(":") or " #" in value)
+
+
+def _inline_list_end(value: str) -> int:
+    """End of a flat YAML list of scalars, or zero for unsupported syntax.
+
+    Consume quoted items whole: commas, brackets and hashes in a quoted
+    wikilink are data. A bare `[Issue #42]` would comment out the closing ].
+    """
+    if not value.startswith("["):
+        return 0
+    i = 1
+    while i < len(value):
+        if value[i] == "]":  # empty list or trailing comma
+            return i + 1
+        if value[i] == " ":
+            i += 1
+            continue
+        item = _QUOTED_SCALAR_RE.match(value, i)
+        if not item:
+            item = _PLAIN_ITEM_RE.match(value, i)
+            if not item or _needs_quotes(item.group().rstrip()):
+                return 0
+        i = item.end()
+        while i < len(value) and value[i] == " ":
+            i += 1
+        if i == len(value) or value[i] not in ",]":
+            return 0
+        if value[i] == "]":
+            return i + 1
+        i += 1
+    return 0
+
+
+def _yaml_value(value: str) -> str:
+    """`value` as it can stand after `key: `, quoted only when YAML needs it.
+
+    Bare numbers, dates, booleans, inline lists and values that are already
+    quoted stay as they are."""
+    v = value.strip()
+    if any(ord(c) < 32 for c in v):
+        return json.dumps(v, ensure_ascii=False)
+    if _QUOTED_SCALAR_RE.fullmatch(v) or (v.startswith("[") and _inline_list_end(v) == len(v)):
+        return v
+    if not _needs_quotes(v):
+        return v
+    if '"' in v or "\\" in v:
+        return "'" + v.replace("'", "''") + "'"
+    return f'"{v}"'
+
+
+def _field_continues(lines: List[str], start: int) -> bool:
+    """A blank or comment line can separate a key from its block value."""
+    for i in range(start, len(lines)):
+        line = lines[i]
+        if line.strip() and not line.lstrip().startswith("#"):
+            return bool(re.match(r"[ \t]|-(?:[ \t]|$)", line))
+    return False
+
+
 def _apply_fields(fm_lines: List[str], fields: Dict[str, str]) -> List[str]:
-    """Set/replace scalar frontmatter keys, preserving every other line as-is."""
+    """Prepare the whole edit on a copy. Refuse unsafe replacements before any write."""
     lines = list(fm_lines)
-    remaining = dict(fields)
+    remaining = {key: _yaml_value(value) for key, value in fields.items()}
+    blocked = []
     for i, line in enumerate(lines):
-        m = re.match(r"^([A-Za-z0-9_-]+):", line)
-        if m and m.group(1) in remaining:
-            key = m.group(1)
-            lines[i] = f"{key}: {remaining.pop(key)}"
+        m = _EDIT_KEY_RE.match(line)
+        if not m or m["key"] not in remaining:
+            continue
+        key = m["key"]
+        value = remaining.pop(key)
+        raw = line[m.end():].lstrip()
+        suffix = ""
+        # Replacing an anchor could also break aliases in unrelated fields.
+        if raw.startswith(("{", "|", ">", "&", "*", "!")) or _field_continues(lines, i + 1):
+            blocked.append(key)
+            continue
+        if raw.startswith("["):
+            end = _inline_list_end(raw)
+            suffix = raw[end:]
+            # Only a recognized list can replace a list. Keep any trailing comment.
+            if not end or not value.startswith("[") or not re.fullmatch(r"[ \t]*(?:#.*)?", suffix):
+                blocked.append(key)
+                continue
+        lines[i] = f"{m.group()} {value}{suffix}"
+    if blocked:
+        raise ValueError(
+            f"Cannot safely replace {', '.join(blocked)}. Inline lists require a flat list. "
+            "Use obsidian_replace_text for other complex values. Nothing was changed."
+        )
     for k, v in remaining.items():
         lines.append(f"{k}: {v}")
     return lines

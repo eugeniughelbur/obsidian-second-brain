@@ -236,12 +236,17 @@ def run_paid(topic: str) -> int:
 
 
 def _take_value(args: list[str], flag: str) -> tuple[str | None, list[str]]:
-    """Remove `flag VALUE` (or `flag=VALUE`) from args and return the value."""
+    """Remove `flag VALUE` (or `flag=VALUE`) from args and return the value.
+
+    Raises ValueError when the value is missing. Taking the next option as the
+    value would drop it: `--objective --academic` ran without --academic."""
     value = None
     rest: list[str] = []
     i = 0
     while i < len(args):
-        if args[i] == flag and i + 1 < len(args):
+        if args[i] == flag:
+            if i + 1 >= len(args) or args[i + 1].startswith("--"):
+                raise ValueError(f"{flag} needs a value; to start one with --, use {flag}=VALUE")
             value = args[i + 1]
             i += 2
         elif args[i].startswith(flag + "="):
@@ -255,8 +260,12 @@ def _take_value(args: list[str], flag: str) -> tuple[str | None, list[str]]:
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    objective, args = _take_value(args, "--objective")
-    client_model, args = _take_value(args, "--client-model")
+    try:
+        objective, args = _take_value(args, "--objective")
+        client_model, args = _take_value(args, "--client-model")
+    except ValueError as e:
+        print(f"[/research] {e}", file=sys.stderr)
+        return 2
     force_free = "--free" in args
     academic = "--academic" in args
     topic = " ".join(a for a in args if not a.startswith("--")).strip()
