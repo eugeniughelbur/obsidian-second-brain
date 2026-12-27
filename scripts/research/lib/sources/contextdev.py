@@ -100,9 +100,15 @@ class ContextDevSource:
                 cache.put(self.name, query, results)
         return results[: min(n, RESULT_CAP)]
 
+    def _bearer_auth(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
+        # Requests can replace a raw Authorization header with .netrc credentials.
+        value = f"Bearer {self._key}"
+        requests.utils.check_header_validity(("Authorization", value))
+        request.headers["Authorization"] = value
+        return request
+
     def _request(self, query: str) -> list[Result]:
         headers = {
-            "Authorization": f"Bearer {self._key}",
             # The toolkit's bare name. The shared session would otherwise send the contact email.
             "User-Agent": http.USER_AGENT_BASE,
             "Accept": "application/json",
@@ -113,6 +119,7 @@ class ContextDevSource:
             resp = self._session.post(
                 API_URL,
                 json=body,
+                auth=self._bearer_auth,
                 headers=headers,
                 timeout=http.DEFAULT_TIMEOUT,
                 allow_redirects=False,

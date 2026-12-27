@@ -446,17 +446,20 @@ def handle_link(url, chat_id, when):
     """Dispatch a shared link to the matching obsidian-second-brain research command,
     which reads its own config (keys + vault) and saves the AI-first note itself."""
     host = url.lower()
+    env = os.environ
     if "youtube.com" in host or "youtu.be" in host:
         module, label = "scripts.research.youtube_extract", "youtube"
     elif "x.com/" in host or "twitter.com/" in host:
         module, label = "scripts.research.x_read", "x-read"
     else:
         module, label = "scripts.research.research", "research"
+        # The bot discards free-mode JSON, so don't spend Context.dev credits on it.
+        env = {**os.environ, "RESEARCH_CONTEXTDEV": "0"}
     reply(chat_id, f"got the link - running {label}...")
     try:
         proc = subprocess.run(
             [UV_BIN, "run", "-m", module, url],
-            cwd=str(SKILL_REPO), capture_output=True, text=True, timeout=300, env=os.environ,
+            cwd=str(SKILL_REPO), capture_output=True, text=True, timeout=300, env=env,
         )
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
         saved = re.search(r"((?:Research|research)/[^\n]+\.md)", out)

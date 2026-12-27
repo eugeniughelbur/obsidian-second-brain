@@ -1562,7 +1562,10 @@ def test_run_free_adds_contextdev_only_when_both_settings_are_set(monkeypatch, t
     wire = _ContextWire(body=_LAUNCH_BODY)
     _route(monkeypatch, tmp_path, wire)
     assert research.run_free("launch notes", academic=False) == 0
-    payload = json.loads(capsys.readouterr().out)
+    output = capsys.readouterr()
+    assert f"aggregating {POOL_SIZE + 1} default sources" in output.err
+    assert "Context.dev may use credits" in output.err
+    payload = json.loads(output.out)
     assert len(wire.sent) == 1
     assert payload["stats"]["sources_attempted"] == POOL_SIZE + 1
     assert [(r["source"], r["url"], r["snippet"], r["posted_at"]) for r in payload["results"]] == [
@@ -1574,7 +1577,9 @@ def test_run_free_adds_contextdev_only_when_both_settings_are_set(monkeypatch, t
         wire = _ContextWire(body=_LAUNCH_BODY)
         _route(monkeypatch, tmp_path, wire, flag=flag, key=key)
         assert research.run_free("launch notes", academic=False) == 0
-        payload = json.loads(capsys.readouterr().out)
+        output = capsys.readouterr()
+        assert "Context.dev" not in output.err
+        payload = json.loads(output.out)
         assert wire.sent == [], (flag, key)
         assert payload["stats"]["sources_attempted"] == POOL_SIZE
         assert payload["results"] == []
@@ -1653,10 +1658,18 @@ def test_research_routes_contextdev_to_ordinary_free_mode_only(monkeypatch, tmp_
     assert run(research_deep.main, ["research-deep", "launch notes"], True) == (0, 0, 1)
 
 
-def test_contextdev_sends_one_post_with_the_key_only_in_the_bearer_header(monkeypatch, tmp_path):
+@pytest.mark.parametrize("entry", [None, "machine api.context.dev", "default"])
+def test_contextdev_sends_one_post_with_the_key_only_in_the_bearer_header(
+    monkeypatch, tmp_path, entry,
+):
     """One POST to /v1/search with the web index, a limit of 10 and no highlights.
     The key travels only in the bearer header, and the toolkit's bare User-Agent
     goes out in place of the contact email."""
+    netrc = tmp_path / ".netrc"
+    monkeypatch.setenv("NETRC", str(netrc))
+    if entry:
+        netrc.write_text(f"{entry} login test-user password test-password\n", encoding="utf-8")
+        netrc.chmod(0o600)
     wire = _ContextWire(body={"results": []})
     src = _contextdev(monkeypatch, tmp_path, wire, key="  " + CONTEXTDEV_KEY + "  ", email="me@x.io")
     assert src.search("rust async", n=10) == []

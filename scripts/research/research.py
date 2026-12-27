@@ -146,9 +146,10 @@ def run_free(
 
         if contextdev.is_enabled():
             sources.append(contextdev.ContextDevSource())
+            print("[/research] Context.dev may use credits.", file=sys.stderr)
     label = "academic" if academic else "default"
     print(
-        f"[/research] No Perplexity key (or --free): aggregating {len(sources)} free "
+        f"[/research] No Perplexity key (or --free): aggregating {len(sources)} "
         f"{label} sources for '{topic}'...",
         file=sys.stderr,
     )
