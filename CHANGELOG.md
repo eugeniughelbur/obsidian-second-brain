@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **`obsidian_update_note` no longer breaks a note's frontmatter (#508).** `set_fields` on a key that holds a block list, such as `tags`, replaced only the first line and left the old items under it, so YAML read one string and the tags were gone. Such a key is now refused and the note stays unchanged, as the tool description already said. A value YAML cannot read bare, such as `Decision: move to Stripe`, is now quoted; before, it made the whole block invalid. New tests in `tests/test_mcp_update_note_fields.py`.
+
 ## [0.24.1] - 2026-12-23
 
 ### Fixed
