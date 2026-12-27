@@ -129,6 +129,17 @@ class MergeResult:
     alias_added: str | None = None
 
 
+def _as_aliases(val) -> list:
+    """Normalize frontmatter aliases to a list without splitting a scalar string."""
+    if val is None:
+        return []
+    if isinstance(val, list):
+        return list(val)
+    if isinstance(val, str):
+        return [val] if val.strip() else []
+    return [val]
+
+
 def merge_frontmatter(canonical_fm: dict, retired_fm: dict, retired_title: str, canonical_title: str) -> tuple:
     """Union of fields; canonical wins on conflict, loser goes under merged_from.
 
@@ -141,7 +152,15 @@ def merge_frontmatter(canonical_fm: dict, retired_fm: dict, retired_title: str, 
     merged = dict(canonical_fm)
     conflicts = {}
     for k, v in retired_fm.items():
-        if k not in canonical_fm:
+        if k == "aliases":
+            canon_aliases = _as_aliases(canonical_fm.get("aliases"))
+            seen = {str(x).lower() for x in canon_aliases}
+            combined = canon_aliases + [
+                x for x in _as_aliases(v) if str(x).lower() not in seen and not seen.add(str(x).lower())
+            ]
+            if combined:
+                merged["aliases"] = combined
+        elif k not in canonical_fm:
             merged[k] = v
         elif isinstance(canonical_fm[k], list) and isinstance(v, list):
             # Two lists (tags, aliases, related-*) are a union, not a conflict:
@@ -159,7 +178,7 @@ def merge_frontmatter(canonical_fm: dict, retired_fm: dict, retired_title: str, 
     # Fold the retired title into aliases (#220) - unless it IS the canonical
     # title (same-name notes in different folders, e.g. two "Project Alpha.md"),
     # where an alias identical to the note's own filename is dead weight.
-    aliases = list(merged.get("aliases") or [])
+    aliases = _as_aliases(merged.get("aliases"))
     alias_added = None
     if retired_title.lower() != canonical_title.lower() and not any(
         str(a).lower() == retired_title.lower() for a in aliases
