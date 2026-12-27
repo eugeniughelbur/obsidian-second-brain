@@ -97,6 +97,38 @@ def test_cache_roundtrip(tmp_path, monkeypatch):
     assert cache.get("hackernews", "rust async", ttl_hours=0) is None
 
 
+@pytest.fixture()
+def blocked_cache(tmp_path, monkeypatch):
+    """A home folder where the cache folder cannot be created: a file is in its place."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    (tmp_path / ".cache").write_text("not a folder")
+
+
+def test_cache_write_is_skipped_when_its_folder_cannot_be_created(blocked_cache):
+    cache.put("hackernews", "rust async", [Result(source="hackernews", title="t", url="u")])
+
+
+def test_cache_read_is_a_miss_when_its_folder_cannot_be_created(blocked_cache):
+    assert cache.get("hackernews", "rust async", ttl_hours=24) is None
+
+
+@pytest.mark.parametrize("ttl_hours", ["0", "24"])
+def test_a_source_keeps_its_results_when_the_cache_folder_cannot_be_created(
+    blocked_cache, monkeypatch, tmp_path, ttl_hours
+):
+    """The request is already sent, and on a paid source already billed."""
+    wire = _KeenableWire(body={"results": [{"title": "t", "url": "https://x.y", "snippet": "s"}]})
+    _keenable(monkeypatch, tmp_path, wire)  # resets the environment, so the TTL is set after it
+    monkeypatch.setenv("RESEARCH_CACHE_TTL_HOURS", ttl_hours)
+    from scripts.research.lib.sources.keenable import KeenableSource
+
+    src = KeenableSource()
+    src._session.mount("https://", wire)
+    assert [r.url for r in src.search("rust async", n=5)] == ["https://x.y"]
+    assert len(wire.sent) == 1
+
+
 @pytest.mark.parametrize("ttl_hours", [0, -1])
 def test_cache_zero_ttl_is_a_miss_without_consulting_the_clock(tmp_path, monkeypatch, ttl_hours):
     """test_cache_roundtrip uses ttl_hours=0 to mean "expired", and get() decided
@@ -551,6 +583,31 @@ def test_research_main_passes_context_flags_only_to_keenable(monkeypatch):
 
     assert research.main(["research", "rust", "--free"]) == 0
     assert seen == {"topic": "rust", "objective": None, "client_model": None}
+
+
+@pytest.mark.parametrize("flag", ["--objective", "--client-model"])
+@pytest.mark.parametrize("after", [["--academic"], []])
+def test_research_main_refuses_a_context_flag_without_a_value(monkeypatch, capsys, flag, after):
+    """`--objective --academic` took --academic as the objective, so the run left
+    academic mode and could reach a paid source."""
+    from scripts.research import research
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("no search may start when an option has no value")
+
+    monkeypatch.setattr(research, "run_free", must_not_run)
+    monkeypatch.setattr(research, "run_paid", must_not_run)
+    assert research.main(["research", "rust", "--free", flag, *after]) == 2
+    assert f"{flag} needs a value" in capsys.readouterr().err
+
+
+def test_research_main_takes_a_value_that_starts_with_dashes_after_an_equals_sign(monkeypatch):
+    from scripts.research import research
+
+    seen = {}
+    monkeypatch.setattr(research, "run_free", lambda *a: seen.update(args=a) or 0)
+    assert research.main(["research", "rust", "--free", "--academic", "--objective=--fast flag"]) == 0
+    assert seen["args"] == ("rust", True, "--fast flag", None)
 
 
 class _ParallelWire(requests.adapters.BaseAdapter):
