@@ -10,6 +10,8 @@ parallel wiki/ tree forked into it.
 from __future__ import annotations
 
 import datetime
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,6 +21,30 @@ sys.path.insert(0, str(REPO_ROOT / "integrations" / "telegram-journal"))
 import telegram_journal as tj  # noqa: E402
 
 WHEN = datetime.datetime(2026, 7, 11, 14, 30)
+
+
+def test_only_article_imports_disable_contextdev(monkeypatch):
+    monkeypatch.setenv("RESEARCH_CONTEXTDEV", "1")
+    monkeypatch.setenv("CONTEXT_DEV_API_KEY", "test-key")
+    monkeypatch.delenv("PERPLEXITY_API_KEY", raising=False)
+    monkeypatch.setattr(tj, "reply", lambda *args: None)
+    monkeypatch.setattr(tj, "queue_catchup", lambda *args: None)
+    calls = []
+
+    def run(cmd, *, env, **kwargs):
+        calls.append((cmd[-2], env.get("RESEARCH_CONTEXTDEV")))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(tj.subprocess, "run", run)
+    tj.handle_link("https://example.org/article", 1, WHEN)
+    assert os.environ["RESEARCH_CONTEXTDEV"] == "1"
+    tj.handle_link("https://youtu.be/example", 1, WHEN)
+    tj.handle_link("https://x.com/example", 1, WHEN)
+    assert calls == [
+        ("scripts.research.research", "0"),
+        ("scripts.research.youtube_extract", "1"),
+        ("scripts.research.x_read", "1"),
+    ]
 
 
 def test_wiki_style_vault_routes_to_wiki_daily(tmp_path, monkeypatch):
