@@ -44,21 +44,23 @@ def get(source: str, query: str, ttl_hours: int) -> list[dict[str, Any]] | None:
     # steps), and no comparison against it can implement "expire at once".
     if ttl_hours <= 0:
         return None
-    path = _key(source, query)
-    if not path.exists():
-        return None
-    age_s = time.time() - path.stat().st_mtime
-    if age_s > ttl_hours * 3600:
-        return None
     try:
+        path = _key(source, query)  # creates the cache folder, which can fail too
+        if not path.exists():
+            return None
+        age_s = time.time() - path.stat().st_mtime
+        if age_s > ttl_hours * 3600:
+            return None
         return json.loads(path.read_text())
     except (json.JSONDecodeError, OSError):
         return None
 
 
 def put(source: str, query: str, results: list[Any]) -> None:
-    path = _key(source, query)
     try:
+        # Inside the try: a cache folder that cannot be created must not cost the
+        # caller results it already fetched, and may have paid for.
+        path = _key(source, query)
         # results may contain Result objects; pass through encode_results
         from .result import encode_results
         path.write_text(json.dumps(results, default=encode_results))
