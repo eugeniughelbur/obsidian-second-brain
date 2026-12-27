@@ -6,12 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-29
+
 ### Fixed
 
-- **`obsidian_update_note` protects lists even when comments precede the first item (follow-up to #509).** The same check now covers the automatic `updated` stamp. Quoted wikilinks stay in a list. Bracketed text such as `[a, @b]` is quoted in scalar fields and refused as a replacement for a list.
-- **`obsidian_update_note` no longer breaks a note's frontmatter (#508).** `set_fields` on a key that holds a block list, such as `tags`, replaced only the first line and left the old items under it, so YAML read one string and the tags were gone. Such a key is now refused and the note stays unchanged, as the tool description already said. A value YAML cannot read bare, such as `Decision: move to Stripe`, is now quoted; before, it made the whole block invalid. New tests in `tests/test_mcp_update_note_fields.py`.
-- **`/research` keeps its results when the cache folder cannot be created.** The cache treats its own failures as non-fatal, but creating the folder happened outside that guard, so each source threw away results it had already fetched. On a paid source those were already billed. A folder that cannot be created is now a cache miss on read and a skipped write.
-- **`/research --objective --academic` no longer drops `--academic`.** An `--objective` or `--client-model` without a value took the next option as its value, so an academic search ran on the full pool, which can include paid sources. The command now stops with exit code 2 and names the option before any search starts. A value that starts with `--` still works as `--objective=VALUE`.
+- **`obsidian_update_note` no longer breaks a note's frontmatter (#508, by @kresnapandu).** `set_fields` on a key that holds a block list, such as `tags`, replaced only the first line and left the old items under it, so YAML read one string and the tags were gone. Such a key is now refused and the note stays unchanged, as the tool description already said. A value YAML cannot read bare, such as `Decision: move to Stripe`, is now quoted; before, it made the whole block invalid. New tests in `tests/test_mcp_update_note_fields.py`.
+- **`obsidian_update_note` protects lists even when comments precede the first item (follow-up to #509, by @motkoning).** The same check now covers the automatic `updated` stamp. Quoted wikilinks stay in a list. Bracketed text such as `[a, @b]` is quoted in scalar fields and refused as a replacement for a list.
+- **`/research` keeps its results when the cache folder cannot be created (found by @motkoning).** The cache treats its own failures as non-fatal, but creating the folder happened outside that guard, so each source threw away results it had already fetched. On a paid source those were already billed. A folder that cannot be created is now a cache miss on read and a skipped write.
+- **`/research --objective --academic` no longer drops `--academic` (found by @motkoning).** An `--objective` or `--client-model` without a value took the next option as its value, so an academic search ran on the full pool, which can include paid sources. The command now stops with exit code 2 and names the option before any search starts. A value that starts with `--` still works as `--objective=VALUE`.
 
 ## [0.24.1] - 2026-12-23
 
