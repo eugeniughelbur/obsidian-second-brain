@@ -23,7 +23,7 @@ Curator tools (guarded mutation + graph + health, per Issue #79):
 
 | Tool | What it does |
 |---|---|
-| `obsidian_update_note(path, append, heading, set_fields)` | Guarded edit of an existing note: append a section and/or merge scalar frontmatter; preserves the rest verbatim, never creates, never touches `tags:` blocks, stamps `updated` |
+| `obsidian_update_note(path, append, heading, set_fields)` | Append a section or edit frontmatter on an existing note. Every edit stamps `updated`. Replacing an inline list requires another flat inline list. The whole edit is refused if it would overwrite a block list, mapping or multiline value. |
 | `obsidian_validate_note(path)` | Check a note for AI-first compliance (frontmatter keys, `## For future agent` preamble) and unresolved `[[wikilinks]]` |
 | `obsidian_backlinks(target)` | List every note that links to `target` via `[[wikilink]]` |
 | `obsidian_query(type, tags, status, fields, date_from, date_to, changed_since, folder, sort, limit, include_faded)` | Filter notes by frontmatter instead of words. Filters combine; faded statuses (superseded, archived, done...) are hidden unless `status` names one or `include_faded` is true; `limit` max 100. Recently changed notes: `obsidian_query(changed_since="2026-12-01")` returns them newest first. Same skip set as search (`_export/`, `.trash/`, backups never appear) |
