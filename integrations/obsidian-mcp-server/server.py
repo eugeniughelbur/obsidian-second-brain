@@ -145,11 +145,13 @@ def obsidian_update_note(
 ) -> str:
     """Guarded edit of an EXISTING vault note (curator mode).
 
-    Appends a section (`append`, optionally under a `## heading`) and/or merges
-    scalar frontmatter fields (`set_fields`, e.g. {"owner": "alex"}). Preserves
-    the rest of the note verbatim, never creates a note, never touches list
-    frontmatter like `tags:`, and refuses paths outside the vault. Stamps
-    `updated` with today's date. To create a new note, use obsidian_save_note.
+    Appends a section (`append`, optionally under a `## heading`) and/or sets
+    frontmatter fields (`set_fields`, e.g. {"owner": "alex"}). Stamps `updated`
+    with today's date, even on append. Replacing an inline list requires
+    another flat inline list. If any edit would overwrite a block list, mapping
+    or multiline value, the entire update is refused. For those edits use
+    obsidian_replace_text. Paths must stay inside the vault. To create a new
+    note, use obsidian_save_note.
 
     `status` is not a free-form label: the values superseded, declined,
     rejected, archived, obsolete, cancelled, closed, parked, inactive and done

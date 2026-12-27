@@ -26,6 +26,7 @@ tags:
 aliases:
 - Old Billing
 topics: [money, tools]
+related-people: ["[[People/Alex]]"]
 relations:
   part-of: "[[Finance]]"
 summary: >
@@ -57,18 +58,81 @@ def _frontmatter(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8").split("---\n")[1])
 
 
-@pytest.mark.parametrize("key", ["tags", "aliases", "topics", "relations", "summary"])
+@pytest.mark.parametrize("key", [
+    "tags", "aliases", "topics", "related-people", "relations", "summary",
+])
 def test_a_key_that_is_not_a_scalar_is_refused(note, key):
     path, vault_ops = note
+    before = path.read_bytes()
     result = vault_ops.update_note("Billing.md", set_fields={key: "urgent", "owner": "alex"})
     assert key in result["error"]
-    assert path.read_text(encoding="utf-8") == NOTE
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("tags", [
+    "tags:\n# note\n- a",
+    "tags:\n  # team labels\n  - project\n  - billing",
+    "tags: # team labels\n\n# also used by search\n- project\n- billing",
+    "tags: [project, billing] # team labels",
+])
+def test_comments_do_not_hide_a_list(note, tags):
+    path, vault_ops = note
+    path.write_text(NOTE.replace("tags:\n  - project\n  - billing", tags), encoding="utf-8")
+    before = path.read_bytes()
+    result = vault_ops.update_note("Billing.md", set_fields={"tags": "urgent"})
+    assert "tags" in result["error"]
+    assert path.read_bytes() == before
+
+
+def test_a_comment_after_a_scalar_does_not_block_the_edit(note):
+    path, vault_ops = note
+    text = NOTE.replace("status: active", "status: active\n  # keep this comment")
+    path.write_text(text, encoding="utf-8")
+    result = vault_ops.update_note("Billing.md", set_fields={"status": "review"})
+    assert "error" not in result
+    assert _frontmatter(path)["status"] == "review"
+    assert "  # keep this comment" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("updated", [
+    "updated:\n  - 2026-12-01\n  - 2026-12-02",
+    "updated: [2026-12-01, 2026-12-02] # history",
+    '"updated": [2026-12-01, 2026-12-02]',
+    "'updated':\n  # history\n  - 2026-12-01",
+    "updated: &history [2026-12-01, 2026-12-02]\ndates: *history",
+    "dates: &history [2026-12-01, 2026-12-02]\nupdated: *history",
+])
+def test_append_refuses_to_stamp_a_list_valued_updated(note, updated):
+    path, vault_ops = note
+    text = NOTE.replace("status: active", updated)
+    path.write_text(text, encoding="utf-8")
+    before = path.read_bytes()
+    result = vault_ops.update_note("Billing.md", append="New information")
+    assert "updated" in result["error"]
+    assert path.read_bytes() == before
+    assert not (path.parent / "log.md").exists()
+
+
+def test_quoted_scalar_key_is_edited_in_place(note):
+    path, vault_ops = note
+    text = NOTE.replace("status: active", '"status": active')
+    path.write_text(text, encoding="utf-8")
+    result = vault_ops.update_note("Billing.md", set_fields={"status": "review"})
+    assert "error" not in result
+    after = path.read_text(encoding="utf-8")
+    assert '"status": review' in after
+    assert "\nstatus:" not in after
 
 
 @pytest.mark.parametrize("value", [
     "Decision: move to Stripe",
     "Next:",
     "Pay #42 first",
+    "[a, @b]",
+    "[Issue #42]",
+    "[#508]",
+    "[Decision: move to Stripe]",
+    '["[[Kim]]", :guest]',
     "[[Alex Kim]]",
     "[draft] plan [v2]",
     "- not a list",
@@ -97,7 +161,40 @@ def test_a_value_yaml_can_already_read_is_not_touched(note, value):
     assert f"\nnote: {value}\n" in path.read_text(encoding="utf-8")
 
 
-def test_an_inline_list_can_be_replaced_by_an_inline_list(note):
+@pytest.mark.parametrize("value, expected", [
+    ("[money, billing]", ["money", "billing"]),
+    ('[a, "@b"]', ["a", "@b"]),
+])
+def test_an_inline_list_can_be_replaced_by_an_inline_list(note, value, expected):
     path, vault_ops = note
-    vault_ops.update_note("Billing.md", set_fields={"topics": "[money, billing]"})
-    assert _frontmatter(path)["topics"] == ["money", "billing"]
+    result = vault_ops.update_note("Billing.md", set_fields={"topics": value})
+    assert "error" not in result
+    assert _frontmatter(path)["topics"] == expected
+
+
+def test_an_inline_list_of_quoted_wikilinks_stays_a_list(note):
+    path, vault_ops = note
+    value = '["[[People/Patel, Sam]]", "[[People/Kim]]"]'
+    result = vault_ops.update_note("Billing.md", set_fields={"related-people": value})
+    assert "error" not in result
+    assert _frontmatter(path)["related-people"] == ["[[People/Patel, Sam]]", "[[People/Kim]]"]
+
+
+def test_inline_list_replacement_keeps_quoted_hashes_and_the_trailing_comment(note):
+    path, vault_ops = note
+    text = NOTE.replace("[money, tools]", "[money, tools]  # keep [this]")
+    path.write_text(text, encoding="utf-8")
+    value = """['Sam''s #1', "[[Billing#Status]]", project]"""
+    result = vault_ops.update_note("Billing.md", set_fields={"topics": value})
+    assert "error" not in result
+    assert _frontmatter(path)["topics"] == ["Sam's #1", "[[Billing#Status]]", "project"]
+    assert f"topics: {value}  # keep [this]" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("value", ["[a, @b]", "[Issue #42]", '["[[Kim]]", :guest]'])
+def test_bracketed_text_cannot_replace_a_list(note, value):
+    path, vault_ops = note
+    before = path.read_bytes()
+    result = vault_ops.update_note("Billing.md", set_fields={"topics": value})
+    assert "topics" in result["error"]
+    assert path.read_bytes() == before
