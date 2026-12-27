@@ -1328,6 +1328,10 @@ def update_note(
 
     fm_lines, body, _ = _split_frontmatter(text)
     fields = {str(k): str(v) for k, v in (set_fields or {}).items()}
+    blocked = _non_scalar_fields(fm_lines, fields)
+    if blocked:
+        return {"error": f"set_fields only sets scalar fields; {', '.join(blocked)} holds a list or a "
+                         "multi-line value in this note. Edit it with obsidian_replace_text. Nothing was changed."}
     fields.setdefault("updated", datetime.now().strftime("%Y-%m-%d"))
     fm_lines = _apply_fields(fm_lines, fields)
 
@@ -2094,6 +2098,48 @@ def _split_frontmatter(text: str):
     return [], text, False
 
 
+_INLINE_LIST_RE = re.compile(r"\[[^\[\]{}]*\]")
+
+
+def _non_scalar_fields(fm_lines: List[str], fields: Dict[str, str]) -> List[str]:
+    """Keys in `fields` whose current value a single `key: value` line can't replace.
+
+    That is a block list, a nested mapping or a multi-line string (its other
+    lines would stay behind), and an inline list unless the new value is one."""
+    blocked = []
+    for i, line in enumerate(fm_lines):
+        m = _FM_KEY_RE.match(line)
+        if not m or m.group(1) not in fields:
+            continue
+        key, raw = m.group(1), m.group(2)
+        rest = next((x for x in fm_lines[i + 1:] if x.strip()), "")
+        continued = re.match(r"[ \t]+[^\s#]|-[ \t]", rest)
+        if continued or (_INLINE_LIST_RE.fullmatch(raw)
+                         and not _INLINE_LIST_RE.fullmatch(fields[key].strip())):
+            blocked.append(key)
+    return blocked
+
+
+def _yaml_value(value: str) -> str:
+    """`value` as it can stand after `key: `, quoted only when YAML needs it.
+
+    Bare numbers, dates, booleans, inline lists and values that are already
+    quoted stay as they are."""
+    v = value.strip()
+    if any(ord(c) < 32 for c in v):
+        return json.dumps(v, ensure_ascii=False)
+    if (_INLINE_LIST_RE.fullmatch(v)
+            or re.fullmatch(r'"(?:[^"\\]|\\.)*"', v)
+            or re.fullmatch(r"'(?:[^']|'')*'", v)):
+        return v
+    if not (re.match(r"[\[\]{}#&*!|>'\"%@`,]|[-?:](?:\s|$)", v)
+            or ": " in v or v.endswith(":") or " #" in v):
+        return v
+    if '"' in v or "\\" in v:
+        return "'" + v.replace("'", "''") + "'"
+    return f'"{v}"'
+
+
 def _apply_fields(fm_lines: List[str], fields: Dict[str, str]) -> List[str]:
     """Set/replace scalar frontmatter keys, preserving every other line as-is."""
     lines = list(fm_lines)
@@ -2102,9 +2148,9 @@ def _apply_fields(fm_lines: List[str], fields: Dict[str, str]) -> List[str]:
         m = re.match(r"^([A-Za-z0-9_-]+):", line)
         if m and m.group(1) in remaining:
             key = m.group(1)
-            lines[i] = f"{key}: {remaining.pop(key)}"
+            lines[i] = f"{key}: {_yaml_value(remaining.pop(key))}"
     for k, v in remaining.items():
-        lines.append(f"{k}: {v}")
+        lines.append(f"{k}: {_yaml_value(v)}")
     return lines
 
 
