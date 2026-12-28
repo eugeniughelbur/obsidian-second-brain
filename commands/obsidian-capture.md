@@ -3,6 +3,7 @@ description: Quick idea capture - zero friction, saves to your ideas folder and 
 category: vault
 trigger-mode: proactive
 triggers_en: ["capture this idea", "save this idea", "quick note", "drop a thought"]
+triggers_fr: ["note-moi cette idée", "garde cette idée sous le coude", "j'ai une idée à noter", "note ça vite fait"]
 triggers_de: ["diese Idee festhalten", "diese Idee speichern", "kurze Notiz", "einen Gedanken notieren"]
 triggers_es: ["captura esta idea", "guarda esta idea", "nota rápida", "apunta esto"]
 triggers_pt: ["capture esta ideia", "salve esta ideia", "anotação rápida", "registre um pensamento"]

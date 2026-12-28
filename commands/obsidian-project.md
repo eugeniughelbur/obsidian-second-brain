@@ -2,6 +2,7 @@
 description: Create or update a project note - adds to board and daily note automatically
 category: vault
 triggers_en: ["new project", "create project note", "project setup", "start a project"]
+triggers_fr: ["nouveau projet", "crée une fiche projet", "ouvre une note de projet", "mets à jour la fiche du projet"]
 triggers_de: ["neues Projekt", "Projektnotiz erstellen", "Projekt einrichten", "ein Projekt starten"]
 triggers_es: ["nuevo proyecto", "crea una nota de proyecto", "configura el proyecto", "arranca un proyecto", "crea un proyecto nuevo"]
 triggers_pt: ["novo projeto", "crie uma nota de projeto", "configuração de projeto", "inicie um projeto"]

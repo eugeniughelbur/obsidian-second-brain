@@ -2,6 +2,7 @@
 description: Automatic synthesis - scans the vault for unnamed patterns and writes synthesis pages without being asked
 category: thinking
 triggers_en: ["synthesize", "auto-synthesis", "make synthesis notes", "find unnamed patterns"]
+triggers_fr: ["écris les notes de synthèse", "fais des synthèses à partir du vault", "lance la synthèse automatique", "croise mes notes et écris les synthèses"]
 triggers_de: ["synthetisieren", "automatische Synthese", "Synthesenotizen erstellen", "unbenannte Muster finden"]
 triggers_es: ["sintetiza", "síntesis automática", "crea notas de síntesis", "busca patrones nuevos", "saca conclusiones de mis notas"]
 triggers_pt: ["sintetize", "auto-síntese", "crie notas de síntese", "encontre padrões sem nome"]

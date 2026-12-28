@@ -2,6 +2,7 @@
 description: Live project status from git + local docs - infers all context from vault notes, no config required
 category: vault
 triggers_en: ["projects overview", "project status", "what am I working on", "show projects"]
+triggers_fr: ["où en sont mes projets", "fais le point sur mes projets", "montre-moi mes projets en cours", "je travaille sur quoi en ce moment"]
 triggers_de: ["Projektübersicht", "Projektstatus", "woran arbeite ich gerade", "Projekte anzeigen"]
 triggers_es: ["resumen de proyectos", "estado de los proyectos", "en qué estoy trabajando", "muéstrame los proyectos"]
 triggers_pt: ["visão geral de projetos", "status dos projetos", "em que estou trabalhando", "mostre os projetos"]

@@ -2,6 +2,7 @@
 description: Scan X for what's trending in a topic - themes, voices, hooks, and post ideas powered by Grok x_search
 category: research
 triggers_en: ["x pulse", "what is trending on twitter", "scan x for", "twitter pulse"]
+triggers_fr: ["ça parle de quoi sur x", "les tendances du moment sur x", "qu'est-ce qui buzze sur twitter", "qu'est-ce qui se dit sur twitter à propos de"]
 triggers_de: ["X-Puls", "was ist auf Twitter im Trend", "X durchsuchen nach", "Twitter-Puls"]
 triggers_es: ["x pulse", "qué es tendencia en twitter", "escanea x en busca de", "pulso de twitter"]
 triggers_pt: ["x pulse", "o que está em alta no x", "escaneie o x em busca de", "pulso do twitter"]

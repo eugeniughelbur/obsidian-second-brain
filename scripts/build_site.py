@@ -111,6 +111,7 @@ LANGS = [
     ("ru", "Русский"),
     ("zh", "简体中文"),
     ("ko", "한국어"),
+    ("fr", "Français"),
 ]
 
 FM_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.S)

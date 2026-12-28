@@ -3,6 +3,7 @@ description: Multi-turn Socratic brainstorm - one question per turn until the id
 category: thinking
 trigger-mode: explicit
 triggers_en: ["brainstorm this", "brainstorm with me", "think this through with me", "help me design this", "interview me about this idea"]
+triggers_fr: ["on brainstorme", "réfléchis avec moi", "aide-moi à creuser cette idée", "pose-moi des questions pour affiner mon idée"]
 triggers_de: ["lass uns dazu brainstormen", "brainstorme mit mir", "denk das mit mir durch", "hilf mir, das zu entwerfen", "stell mir Fragen zu dieser Idee"]
 triggers_es: ["haz una lluvia de ideas conmigo", "piensa esto conmigo", "ayúdame a diseñar esto", "entrevístame sobre esta idea", "dale vueltas a esto conmigo"]
 triggers_pt: ["faça um brainstorm comigo", "pense nisso comigo", "me ajude a desenhar isto", "me entreviste sobre esta ideia"]

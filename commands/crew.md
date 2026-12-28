@@ -3,6 +3,7 @@ description: "Share a plain-folder logbook across Claude Code, Codex, Cursor, an
 category: meta
 argument-hint: "setup | add | lesson | show | show --id L1 | digest | keep L1 | drop L1 | archive | prune"
 triggers_en: ["crew setup", "set up crew", "check the crew", "crew logbook"]
+triggers_fr: ["mets en place le crew", "regarde le journal du crew", "quoi de neuf dans le crew", "qu'ont fait les autres agents"]
 triggers_de: ["Crew einrichten", "Crew-Logbuch anzeigen"]
 triggers_es: ["configurar Crew", "ver el registro de Crew"]
 triggers_pt: ["configurar o Crew", "ver o registro do Crew"]

@@ -2,6 +2,7 @@
 description: Web research with citations - Perplexity's Agent API when an API key is set, free key-less sources (Wikipedia, HackerNews, arXiv, Reddit, and more) otherwise. Deep dossier with summary, facts, timeline, players, contrarian views, open questions
 category: research
 triggers_en: ["research this", "look up", "find information about", "perplexity research"]
+triggers_fr: ["fais une recherche sur", "renseigne-toi sur", "trouve-moi des infos sur", "cherche sur le web"]
 triggers_de: ["recherchiere das", "schlag das nach", "finde Informationen über", "Perplexity-Recherche"]
 triggers_es: ["investiga esto", "búscalo", "busca información sobre", "investigación con perplexity"]
 triggers_pt: ["pesquise isto", "procure", "encontre informações sobre", "pesquisa perplexity"]

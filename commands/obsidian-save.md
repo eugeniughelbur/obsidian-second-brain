@@ -3,6 +3,7 @@ description: Save everything worth keeping from this conversation to the vault
 category: vault
 trigger-mode: proactive
 triggers_en: ["save this", "save the conversation", "save to vault", "obsidian save"]
+triggers_fr: ["enregistre la conversation", "enregistre tout ça dans le vault", "garde l'essentiel de cette conversation", "mets tout ça dans obsidian"]
 triggers_de: ["speichere das", "speichere die Unterhaltung", "in meinem Vault speichern", "Obsidian speichern"]
 triggers_es: ["guarda esto", "guarda la conversación", "guarda al vault", "guarda todo esto"]
 triggers_pt: ["salve isto", "salve a conversa", "salve no vault", "obsidian save"]

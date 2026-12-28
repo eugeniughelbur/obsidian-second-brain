@@ -2,6 +2,7 @@
 description: Generate a visual canvas map of your vault - see the shape of your second brain and how knowledge connects
 category: meta
 triggers_en: ["visualize vault", "vault map", "canvas of vault", "show me the vault shape"]
+triggers_fr: ["fais une carte du vault", "dessine-moi le vault", "montre-moi à quoi ressemble mon vault", "fais un canvas de mes notes"]
 triggers_de: ["Vault visualisieren", "Vault-Karte", "Vault als Canvas", "zeige mir die Struktur meines Vaults"]
 triggers_es: ["visualiza el vault", "mapa del vault", "canvas del vault", "muéstrame la forma de mi vault"]
 triggers_pt: ["visualize o vault", "mapa do vault", "canvas do vault", "mostre a forma do vault"]

@@ -3,6 +3,7 @@ description: Add a task to the right kanban board with inferred priority and due
 category: vault
 trigger-mode: proactive
 triggers_en: ["add task", "new todo", "track this", "remind me"]
+triggers_fr: ["ajoute une tâche", "nouvelle tâche", "mets ça dans mes tâches", "rappelle-moi de", "fais-moi penser à"]
 triggers_de: ["Aufgabe hinzufügen", "neues To-do", "das verfolgen", "erinnere mich"]
 triggers_es: ["añade una tarea", "nuevo pendiente", "haz seguimiento de esto", "recuérdamelo"]
 triggers_pt: ["adicione uma tarefa", "novo a fazer", "acompanhe isto", "me lembre disto"]

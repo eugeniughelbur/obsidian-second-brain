@@ -2,6 +2,7 @@
 description: Vault-first deep research - scans the vault, fills gaps (Perplexity + Grok when keyed, free key-less sources otherwise), synthesizes a delta, then propagates updates across people/projects/ideas via /obsidian-save
 category: research
 triggers_en: ["deep research", "thorough research", "vault-first research", "research gaps"]
+triggers_fr: ["fais une recherche approfondie", "creuse ce sujet à fond", "pars de mes notes et complète avec le web", "qu'est-ce qui manque dans mes notes sur"]
 triggers_de: ["gründliche Recherche", "umfassende Recherche", "Recherche mit dem Vault zuerst", "Recherchelücken"]
 triggers_es: ["investigación profunda", "investiga a fondo", "investigación basada en mi vault", "rellena los huecos de información"]
 triggers_pt: ["pesquisa profunda", "pesquisa completa", "pesquisa com base no vault", "lacunas de pesquisa"]

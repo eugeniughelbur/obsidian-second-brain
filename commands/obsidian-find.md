@@ -2,6 +2,7 @@
 description: Smart vault search - returns results with context, not just filenames
 category: vault
 triggers_en: ["find in vault", "search my notes", "where is", "what did I write about"]
+triggers_fr: ["cherche dans le vault", "cherche dans mes notes", "où est-ce que j'ai noté", "retrouve la note sur", "j'ai écrit quoi sur"]
 triggers_de: ["im Vault suchen", "meine Notizen durchsuchen", "wo ist", "was habe ich über ... geschrieben"]
 triggers_es: ["busca en el vault", "busca en mis notas", "dónde está", "qué escribí sobre", "tengo algo sobre"]
 triggers_pt: ["encontre no vault", "pesquise minhas notas", "onde está", "o que eu escrevi sobre"]

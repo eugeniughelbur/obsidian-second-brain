@@ -2,6 +2,7 @@
 description: Run a vault health check - grouped by severity, detects contradictions, concept gaps, stale claims, and structural issues
 category: meta
 triggers_en: ["vault health", "check vault", "audit vault", "vault diagnostics"]
+triggers_fr: ["vérifie l'état du vault", "fais un check-up du vault", "audite le vault", "il y a des problèmes dans le vault"]
 triggers_de: ["Vault-Gesundheit", "Vault prüfen", "Vault auditieren", "Vault-Diagnose"]
 triggers_es: ["salud del vault", "revisa el vault", "audita el vault", "diagnóstico del vault"]
 triggers_pt: ["saúde do vault", "verifique o vault", "audite o vault", "diagnóstico do vault"]

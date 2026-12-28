@@ -3,6 +3,7 @@ description: Create or update a person note from conversation context
 category: vault
 trigger-mode: proactive
 triggers_en: ["save this person", "add person", "new contact note", "create person note"]
+triggers_fr: ["crée une fiche pour cette personne", "ajoute cette personne à mes notes", "nouvelle fiche contact", "mets à jour sa fiche"]
 triggers_de: ["diese Person speichern", "Person hinzufügen", "neue Kontaktnotiz", "Personennotiz erstellen"]
 triggers_es: ["guarda a esta persona", "añade una persona", "nueva nota de contacto", "crea una nota de persona"]
 triggers_pt: ["salve esta pessoa", "adicione uma pessoa", "nova nota de contato", "crie uma nota de pessoa"]

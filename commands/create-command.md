@@ -2,6 +2,7 @@
 description: Create a new obsidian-second-brain command via interview - zero markdown editing required
 category: meta
 triggers_en: ["create command", "new command", "add a command", "scaffold a command"]
+triggers_fr: ["crée une commande slash", "nouvelle commande slash", "ajoute une commande au skill", "fabrique-moi une commande slash"]
 triggers_de: ["erstelle einen Befehl", "neuer Befehl", "Befehl hinzufügen", "Befehl-Gerüst erstellen"]
 triggers_es: ["crea un comando", "nuevo comando", "añade un comando", "hazme un comando nuevo", "arma un comando"]
 triggers_pt: ["crie um comando", "novo comando", "adicione um comando", "gere um comando"]

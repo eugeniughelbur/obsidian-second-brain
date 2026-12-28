@@ -2,6 +2,7 @@
 description: Surface unnamed patterns from your recent notes - recurring themes, hidden connections, and conclusions you haven't explicitly stated
 category: thinking
 triggers_en: ["find patterns", "what is emerging", "surface themes", "unnamed patterns"]
+triggers_fr: ["qu'est-ce qui revient dans mes notes", "quels sujets reviennent en ce moment", "qu'est-ce qui se dessine dans mes notes", "qu'est-ce que je n'ai pas vu dans mes notes"]
 triggers_de: ["Muster finden", "was zeichnet sich ab", "Themen sichtbar machen", "unbenannte Muster"]
 triggers_es: ["busca patrones", "qué está emergiendo", "patrones que no he nombrado", "qué patrones ves aquí", "qué se repite en mis notas"]
 triggers_pt: ["encontre padrões", "o que está emergindo", "mostre temas", "padrões sem nome"]

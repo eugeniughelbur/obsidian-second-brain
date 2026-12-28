@@ -2,6 +2,7 @@
 description: Bulk-triage a kanban board - surface stale items and archive, reschedule, or mark them done in one pass
 category: vault
 triggers_en: ["clean up my board", "triage my board", "board hygiene", "archive stale tasks", "my board is a mess"]
+triggers_fr: ["fais le ménage dans mon kanban", "fais le tri dans le kanban", "archive les tâches qui traînent", "mon kanban est en vrac"]
 triggers_de: ["mein Board aufräumen", "mein Board priorisieren", "Board-Pflege", "veraltete Aufgaben archivieren", "mein Board ist ein Chaos"]
 triggers_es: ["limpia mi tablero", "haz triaje de mi tablero", "ordena el tablero", "archiva las tareas viejas", "mi tablero es un desastre"]
 triggers_pt: ["limpe meu board", "faça a triagem do meu board", "higiene do board", "arquive tarefas paradas", "meu board está uma bagunça"]
