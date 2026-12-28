@@ -98,7 +98,7 @@ def sandbox(tmp_path_factory):
 
 
 def test_an_unclaimed_platform_ships_no_credit_line(sandbox):
-    assert "maintained by" not in _build("hermes", sandbox)
+    assert "maintained by" not in _build("grok-bot", sandbox)
 
 
 def test_a_claimed_platform_ships_its_owner_inside_the_build(sandbox):
