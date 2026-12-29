@@ -378,31 +378,79 @@ def test_substitution_check_passes_on_repo():
         cwd=REPO_ROOT,
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_substitution_check_flags_prose_em_dash(tmp_path):
+def test_substitution_check_reads_git_paths_as_utf8(tmp_path, monkeypatch, capsys):
+    """Force the Windows cp936 default for implicit text reads even on UTF-8 CI (#515)."""
+    from scripts import sweep_non_ascii
+
+    monkeypatch.chdir(tmp_path)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    note = tmp_path / "笔记.md"
+    note.write_text("a\u2014b\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "add", "-N", "--", note.name], check=True)
+
+    run = subprocess.run
+
+    def cp936_run(*args, **kwargs):
+        if kwargs.get("text") and not kwargs.get("encoding"):
+            kwargs["encoding"] = "cp936"
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(sys, "argv", ["sweep_non_ascii.py", "--check"])
+    monkeypatch.setattr(subprocess, "run", cp936_run)
+    assert sweep_non_ascii.main() == 1
+    out, err = capsys.readouterr()
+    assert note.name in out and "CHECK FAILED" in out, err
+
+
+def test_substitution_check_rejects_invalid_git_paths(monkeypatch, capsys):
+    from scripts import sweep_non_ascii
+
+    result = subprocess.CompletedProcess(["git"], 0, stdout=b"\xff.md\0")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: result)
+    monkeypatch.setattr(sys, "argv", ["sweep_non_ascii.py", "--check"])
+    assert sweep_non_ascii.main() == 1
+    out, err = capsys.readouterr()
+    assert "utf-8" in err and "CHECK PASSED" not in out
+
+
+def test_substitution_check_fails_when_git_cannot_list_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "missing"))
+    result = subprocess.run(
+        [sys.executable, "scripts/sweep_non_ascii.py", "--check"],
+        cwd=REPO_ROOT, capture_output=True, encoding="utf-8",
+    )
+    assert result.returncode != 0
+    assert "git ls-files" in result.stderr and "CHECK PASSED" not in result.stdout
+
+
+def test_substitution_check_flags_prose_em_dash(tmp_path, monkeypatch):
     """--check must fail (exit 1) when a banned character appears in prose, and
     must NOT fail when it only appears inside an inline code span."""
-    # Build the em-dash from its code point so this test's own source stays
-    # ASCII (the CI gate scans .py files too); the written fixtures get the
-    # real character.
+    # Build the em-dash from its code point: the gate scans .py files too.
     em = "\u2014"
-    bad = tmp_path / "bad.md"
+    # An older Windows pipe cannot encode the filename in the diagnostic.
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    bad = tmp_path / "笔记.md"
     bad.write_text(f"A prose line with an em{em}dash.\n", encoding="utf-8")
     flagged = subprocess.run(
         [sys.executable, "scripts/sweep_non_ascii.py", "--check", str(bad)],
-        cwd=REPO_ROOT, check=False, capture_output=True, text=True,
+        cwd=REPO_ROOT, check=False, capture_output=True, encoding="utf-8",
     )
     assert flagged.returncode == 1, flagged.stdout
+    assert bad.name in flagged.stdout
 
     ok = tmp_path / "ok.md"
     ok.write_text(f"A filename in code: `2026-01-01 {em} note.md` is fine.\n", encoding="utf-8")
     passed = subprocess.run(
         [sys.executable, "scripts/sweep_non_ascii.py", "--check", str(ok)],
-        cwd=REPO_ROOT, check=False, capture_output=True, text=True,
+        cwd=REPO_ROOT, check=False, capture_output=True, encoding="utf-8",
     )
     assert passed.returncode == 0, passed.stdout
 
