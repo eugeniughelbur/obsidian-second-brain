@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Optional Context.dev web search for `/research` free mode (#496).** `scripts/research/lib/sources/contextdev.py` joins the free pool only when `RESEARCH_CONTEXTDEV` is exactly `1` and `CONTEXT_DEV_API_KEY` is nonblank. It runs in ordinary free mode only (`--free`, and the automatic fallback when no Perplexity key is set), never with `--academic` and never in `/research-deep`. Context.dev is paid at 1 credit per 10 web results. A cache miss sends the query and may be billed, even if the search times out. The source asks for 10 results per search, sends no highlights, makes no retries and follows no redirects, and never shows the key in warnings or logs. A dated result carries `posted_at` when Context.dev knows the date. With the settings unset, nothing changes. Covered by new tests in `tests/test_research_sources.py`.
 
+### Fixed
+
+- **`merge_notes.py` preserves scalar `aliases:` values instead of splitting them into characters (#512, by @daTuzzo).** A note with a single scalar alias (`aliases: Old Name`) was passed to `list()`, turning it into `['O', 'l', 'd', ...]` (and raising `TypeError` on numeric scalars such as `aliases: 2026`) and failing to union with the other note's aliases. Scalar and list aliases now normalize before unioning. New tests in `tests/test_merge_notes.py`.
+
 ## [0.24.2] - 2026-12-29
 
 ### Fixed

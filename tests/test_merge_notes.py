@@ -436,3 +436,51 @@ def test_a_bom_on_the_retired_note_stays_on_its_redirect_stub(tmp_path):
     assert not canonical.startswith(codecs.BOM_UTF8)  # it had none
     fm = yaml.safe_load(canonical.decode("utf-8").split("---")[1])
     assert fm["merged_from"]["status"] == "captured"  # read through the retired note's BOM
+
+
+def test_scalar_aliases_are_not_split_into_characters(tmp_path):
+    """Obsidian allows a single scalar alias (`aliases: Old Name`); merging must
+    keep it whole and union it with the other note's aliases instead of passing
+    the string to list() and splitting it into individual characters."""
+    vault = _vault(tmp_path)
+    canonical = CANONICAL.replace("aliases:\n  - Canon", "aliases: Old Canon")
+    retired = RETIRED.replace(
+        "ai-first: true",
+        "aliases: Old Retired\nai-first: true",
+    )
+    _write_pair(vault, canonical=canonical, retired=retired)
+    body_file = tmp_path / "body.md"
+    body_file.write_text(MERGED_BODY, encoding="utf-8")
+
+    result = _run(
+        "--path", str(vault),
+        "--canonical", "Canonical.md",
+        "--retire", "Retired.md",
+        "--merged-body-file", str(body_file),
+        "--apply",
+    )
+    assert result.returncode == 0, result.stderr
+    fm = yaml.safe_load((vault / "Canonical.md").read_text(encoding="utf-8").split("---")[1])
+    assert fm["aliases"] == ["Old Canon", "Old Retired", "Retired"]
+    assert "aliases" not in fm.get("merged_from", {})
+
+
+def test_numeric_scalar_alias_does_not_crash_merge(tmp_path):
+    """A numeric scalar alias (e.g. `aliases: 2026` parsed by YAML as int) must
+    not raise TypeError from list(2026)."""
+    vault = _vault(tmp_path)
+    canonical = CANONICAL.replace("aliases:\n  - Canon", "aliases: 2026")
+    _write_pair(vault, canonical=canonical, retired=RETIRED)
+    body_file = tmp_path / "body.md"
+    body_file.write_text(MERGED_BODY, encoding="utf-8")
+
+    result = _run(
+        "--path", str(vault),
+        "--canonical", "Canonical.md",
+        "--retire", "Retired.md",
+        "--merged-body-file", str(body_file),
+        "--apply",
+    )
+    assert result.returncode == 0, result.stderr
+    fm = yaml.safe_load((vault / "Canonical.md").read_text(encoding="utf-8").split("---")[1])
+    assert fm["aliases"] == [2026, "Retired"]
