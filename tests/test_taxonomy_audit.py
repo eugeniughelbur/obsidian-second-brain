@@ -74,6 +74,18 @@ def test_known_synonym_is_flagged_with_its_canonical(tmp_path):
     assert synonyms[0]["files"] == ["note.md"]
 
 
+def test_a_single_tag_without_a_list_is_audited(tmp_path):
+    vault = tmp_path / "vault"
+    (vault / "_meta").mkdir(parents=True)
+    (vault / "_meta" / "taxonomy.md").write_text(TAXONOMY, encoding="utf-8")
+    (vault / "note.md").write_text(
+        "---\ntype: concept\ntags: containerization\n---\n\n# note\n", encoding="utf-8",
+    )
+
+    synonyms = _issues(_health(vault), "tag_synonym")
+    assert [s["tag"] for s in synonyms] == ["containerization"]
+
+
 def test_tag_absent_from_taxonomy_is_informational_not_a_synonym_fold(tmp_path):
     vault = tmp_path / "vault"
     (vault / "_meta").mkdir(parents=True)

@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **`vault_health.py` reads a single tag written without a list (#525, by @daTuzzo).** `tags: concept` gave no tag, so the taxonomy and tag syntax checks skipped it. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_taxonomy_audit.py`.
+- **`link_graph.py` stops reading aliases at the end of the alias list (#525, by @daTuzzo).** The next key and its values became aliases too: with `tags:` and `- concept` below the list, `[[concept]]` linked to that note. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_link_graph_mirror.py`.
 - **`vault_health.py` and `link_graph.py` read a single alias written without a list (#524, by @daTuzzo).** `aliases: Old Name` gave no alias at all, so `[[Old Name]]` counted as a link to a missing note. `heal_links.py` takes its aliases from `vault_health.py` and is fixed with it. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_link_graph_mirror.py`.
 - **`export_okf.py` reads a single scalar alias as one name (#518, by @daTuzzo).** `aliases: Old Name` was indexed letter by letter, so `[[O]]` linked to the note and `[[Old Name]]` was exported as plain text. A numeric alias such as `aliases: 2026` stopped the export with a `TypeError`. New tests in `tests/test_export_okf.py`.
 - **The character check reads Git filenames as UTF-8 on Windows (#515, by @IT-coder-Yy).** `scripts/sweep_non_ascii.py --check` now handles non-ASCII paths on legacy code pages and reports a failure if Git cannot list the files.

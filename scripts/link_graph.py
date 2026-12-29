@@ -55,7 +55,7 @@ CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 # [[links]] disappear from the graph and their targets look like orphans.
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
 TYPE_RE = re.compile(r"(?m)^type:\s*[\"']?([A-Za-z0-9_-]+)")
-ALIAS_BLOCK_RE = re.compile(r"(?ms)^aliases:\s*\n((?:\s*-\s*.+\n?)+)")
+ALIAS_BLOCK_RE = re.compile(r"(?m)^aliases:\s*\n((?:\s*-\s*.+\n?)+)")
 ALIAS_INLINE_RE = re.compile(r"(?m)^aliases:\s*\[(.+)\]")
 # One alias without a list, `aliases: Old Name`, as in vault_health.py.
 ALIAS_SCALAR_RE = re.compile(r"(?m)^aliases:[ \t]+([^\s\[{|>#].*)$")
