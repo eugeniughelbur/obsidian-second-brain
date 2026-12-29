@@ -5,6 +5,7 @@ These drive both CLIs the way the command does."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -81,6 +82,21 @@ def test_reminders_repeat_the_full_card_until_answered(vault):
     again = checkin(vault, "message", today="2026-10-25")[1]
     assert again.startswith("Reminder 1: still waiting on 2 notes")
     assert "- Lives in Porto" in again and "- Lives in Lisbon" in again
+
+
+def test_broken_pipe_does_not_count_a_send(vault):
+    assert checkin(vault, "ask", "--note", "people/Ana.md", "--fact", "Lives in Lisbon")[0] == 0
+    state = vault / ".checkin.json"
+    before = state.read_bytes()
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as pipe:
+        r = subprocess.run(
+            [sys.executable, str(CHECKIN), "--path", str(vault), "message"],
+            stdout=pipe, stderr=subprocess.PIPE,
+        )
+    assert r.returncode != 0
+    assert state.read_bytes() == before
 
 
 def test_peek_renders_without_counting_a_send(vault):
