@@ -340,7 +340,11 @@ def main():
         stem = pathlib.PurePath(rel).stem
         name_to_rel.setdefault(_nfc(stem).lower(), rel)
         fm = notes[rel][1]
-        for a in (fm.get("aliases") or []):
+        aliases = fm.get("aliases")
+        # Obsidian also takes one alias without a list: `aliases: Old Name`.
+        if not isinstance(aliases, list):
+            aliases = [] if aliases in (None, "") else [aliases]
+        for a in aliases:
             name_to_rel.setdefault(_nfc(str(a)).lower(), rel)
 
     # 2b) index real non-note vault files (pdf, png, canvas, ...) so links to
