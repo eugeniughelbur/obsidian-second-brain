@@ -25,8 +25,9 @@ Both hooks warn and never block. Cursor passes their additionalContext reply
 to the agent, and a hook that prints nothing lets the call through (checked
 live against cursor-agent 2026.12.02). Cursor reloads hooks.json on save.
 
-Only entries this script installed are replaced. The toolkit config folder's
-cursor_hooks.json records their commands separately for each hooks.json.
+The toolkit config folder's cursor_hooks.json records commands separately for
+each hooks.json. Updating or removing an entry matches its command even if
+its matcher or timeout has changed.
 
 Usage:
     python scripts/setup_cursor_hooks.py            # install or update
@@ -44,7 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
-from setup_codex_hooks import command_for, merge_for_target, read_json, write_atomic  # noqa: E402
+from setup_codex_hooks import command_for, read_json, update_commands, write_atomic  # noqa: E402
 
 STATE_FILE = "cursor_hooks.json"
 VALIDATOR = "validate-ai-first.sh"
@@ -81,24 +82,24 @@ def _registry_has_plugin(path: Path) -> bool:
     )
 
 
-def merge(config: dict, wanted: list[str], previous: dict) -> dict:
-    """Remove only the exact entries this installer wrote."""
+def merge(config: dict, wanted: list[tuple[str, str, str, int]], previous: set[str]) -> dict:
+    """Drop entries whose command is in `previous`, then add each wanted one once."""
     if config.get("version", 1) != 1:
         raise ValueError("Unsupported Cursor hooks version; nothing changed")
     config.setdefault("version", 1)
     hooks = config.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise ValueError("Existing hooks must be a JSON object; nothing changed")
-    for event, _, _, _ in HANDLERS:
+    for event in {e for e, _, _, _ in HANDLERS}:
         entries = hooks.get(event, [])
         if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
             raise ValueError(f"Invalid {event} hooks; nothing changed")
-        entries = [e for e in entries if e not in previous.get(event, [])]
+        entries = [e for e in entries if e.get("command") not in previous]
         if entries:
             hooks[event] = entries
         else:
             hooks.pop(event, None)
-    for (event, matcher, _, timeout), command in zip(HANDLERS, wanted):
+    for event, matcher, command, timeout in wanted:
         entry = {"command": command, "matcher": matcher, "timeout": timeout}
         entries = hooks.setdefault(event, [])
         if entry not in entries:
@@ -143,15 +144,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         state = read_json(state_path)
-        commands: list[str] = []
+        wanted: list[tuple[str, str, str, int]] = []
         if not args.remove:
-            for _, _, script, _ in HANDLERS:
+            for event, matcher, script, timeout in HANDLERS:
                 path = hooks_dir / script
                 if not path.is_file():
                     print(f"error: {path} not found; nothing changed", file=sys.stderr)
                     return 1
-                commands.append(command_for(path))
-        config = merge_for_target(target, state, commands, merge)
+                wanted.append((event, matcher, command_for(path), timeout))
+        previous = update_commands(state, target, [c for _, _, c, _ in wanted])
+        config = merge(read_json(target), wanted, previous)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -166,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Removed the obsidian-second-brain entries from {target}.")
         return 0
     print(f"Wired into {target}:")
-    for (event, matcher, _, _), command in zip(HANDLERS, commands):
+    for event, matcher, command, _ in wanted:
         print(f"  {event} {matcher}: {command}")
     print("Cursor reloads hooks.json on save; restart Cursor if the hooks do not show in its Hooks tab.")
     return 0
