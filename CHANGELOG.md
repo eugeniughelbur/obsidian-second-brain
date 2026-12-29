@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`export_okf.py` reads a single scalar alias as one name (#518, by @daTuzzo).** `aliases: Old Name` was indexed letter by letter, so `[[O]]` linked to the note and `[[Old Name]]` was exported as plain text. A numeric alias such as `aliases: 2026` stopped the export with a `TypeError`. New tests in `tests/test_export_okf.py`.
 - **The character check reads Git filenames as UTF-8 on Windows (#515, by @IT-coder-Yy).** `scripts/sweep_non_ascii.py --check` now handles non-ASCII paths on legacy code pages and reports a failure if Git cannot list the files.
 - **The Hermes `INSTALL.md` now lists `uv` as a prerequisite (#171, by @tonydzi).** It only appeared inside `uv run` commands, so a machine without it found out from a failed tool call.
+- **`/obsidian-checkin` counts a reminder only after it prints successfully (#516).** The command writes UTF-8 even on older Windows code pages. A failed write or flush leaves the reminder count and reply numbers unchanged.
 - **`merge_notes.py` preserves scalar `aliases:` values instead of splitting them into characters (#512, by @daTuzzo).** A note with a single scalar alias (`aliases: Old Name`) was passed to `list()`, turning it into `['O', 'l', 'd', ...]` (and raising `TypeError` on numeric scalars such as `aliases: 2026`) and failing to union with the other note's aliases. Scalar and list aliases now normalize before unioning. New tests in `tests/test_merge_notes.py`.
 
 ## [0.24.2] - 2026-12-29

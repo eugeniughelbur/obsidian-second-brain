@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from _bash import BASH
@@ -25,7 +26,7 @@ def note(fm: str, body: str = "## For future agent\nA person.\n\n- Lives in Lisb
 def checkin(vault: Path, *args: str, today: str = TODAY) -> tuple[int, str, str]:
     r = subprocess.run(
         [sys.executable, str(CHECKIN), "--path", str(vault), "--today", today, *args],
-        capture_output=True, text=True,
+        capture_output=True, encoding="utf-8",
     )
     return r.returncode, r.stdout, r.stderr
 
@@ -86,6 +87,45 @@ def test_peek_renders_without_counting_a_send(vault):
     checkin(vault, "ask", "--note", "people/Ana.md", "--fact", "Lives in Lisbon")
     checkin(vault, "message", "--peek")
     assert checkin(vault, "message")[1].startswith("Vault check-in")
+
+
+@pytest.mark.parametrize("failure", ["write", "flush"])
+def test_failed_message_output_does_not_count_a_send(vault, monkeypatch, failure):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import checkin as cli
+
+    checkin(vault, "ask", "--note", "people/Ana.md", "--fact", "Lives in Lisbon")
+    state = vault / ".checkin.json"
+    before = state.read_bytes()
+    pipe = Mock(spec=["write", "flush"])
+    getattr(pipe, failure).side_effect = BrokenPipeError
+    monkeypatch.setattr(sys, "stdout", pipe)
+    monkeypatch.setattr(sys, "argv", [str(CHECKIN), "--path", str(vault), "message"])
+    with pytest.raises(BrokenPipeError):
+        cli.main()
+    assert state.read_bytes() == before
+
+
+@pytest.mark.parametrize(("encoding", "title"), [("cp1252", "张三"), ("cp936", "Ana")])
+def test_checkin_emits_utf8_on_legacy_pipes(tmp_path, monkeypatch, encoding, title):
+    monkeypatch.setenv("PYTHONIOENCODING", encoding)
+    rel = f"{title}.md"
+    fact = "住在上海 \U0001f98a"
+    (tmp_path / rel).write_text(note("date: 2026-01-10\ntype: person"), encoding="utf-8")
+    assert picked(tmp_path) == [rel]
+    code, out, err = checkin(tmp_path, "ask", "--note", rel, "--fact", fact)
+    assert code == 0, err
+    assert json.loads(out)["note"] == rel
+
+    peek = checkin(tmp_path, "message", "--peek")[1]
+    code, message, err = checkin(tmp_path, "message")
+    assert code == 0, err
+    assert message == peek and f"**1. {title}**" in message and fact in message
+    card = json.loads(checkin(tmp_path, "status")[1])[0]
+    assert card["sent"] == 1 and card["facts"] == [fact]
+    code, out, err = checkin(tmp_path, "done", "--number", "1", "--outcome", "same")
+    assert code == 0, err
+    assert json.loads(out) == {"note": rel, "outcome": "same", "open_left": 0}
 
 
 def test_done_same_stamps_last_checked_and_keeps_the_rest_byte_exact(vault):
