@@ -373,6 +373,11 @@ under `skills/<category>/<name>/SKILL.md` (agentskills.io-compatible).
 not a Hermes plugin (no `plugin.yaml`), and Hermes reports success while
 registering nothing (#298). Use one of the options below instead.
 
+## Prerequisites
+
+Hermes Agent, `git`, and [`uv`](https://docs.astral.sh/uv/) for the Python
+helpers under `scripts/`. The steps below do not install `uv`.
+
 ## Option A - install from this built tree
 
 ```bash
