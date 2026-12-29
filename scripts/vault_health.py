@@ -84,11 +84,12 @@ ALIAS_INLINE_RE = re.compile(r"^aliases:\s*\[(.+)\]\s*$", re.MULTILINE)
 # open a list, a mapping, a block scalar or a comment. link_graph has the same
 # pattern, for the reason above.
 ALIAS_SCALAR_RE = re.compile(r"^aliases:[ \t]+([^\s\[{|>#].*)$", re.MULTILINE)
-# Same two shapes as aliases, different key - `tags:` is at least as often a
+# Same three shapes as aliases, different key - `tags:` is at least as often a
 # block list (see references/vault-schema.md's own frontmatter examples) as
 # the inline `tags: [...]` form this project's own notes use (#221).
 TAG_RE = re.compile(r"^tags:\s*\n((?:\s*-\s*.+\n?)+)", re.MULTILINE)
 TAG_INLINE_RE = re.compile(r"^tags:\s*\[(.*)\]\s*$", re.MULTILINE)
+TAG_SCALAR_RE = re.compile(r"^tags:[ \t]+([^\s\[{|>#].*)$", re.MULTILINE)
 
 
 def parse_aliases(frontmatter: str) -> list:
@@ -111,12 +112,16 @@ def parse_aliases(frontmatter: str) -> list:
 
 
 def parse_tags(frontmatter: str) -> list:
-    """Extract tags from frontmatter text - block style AND inline style, same
+    """Extract tags from frontmatter text - block, inline and single style, same
     shape as parse_aliases. Feeds check_taxonomy (#221); lowercased to match
     this project's tag convention (see CLAUDE.md Conventions)."""
     m = TAG_INLINE_RE.search(frontmatter)
     if m:
         return [t.strip().strip('"\'').lower() for t in m.group(1).split(",") if t.strip()]
+    scalar = TAG_SCALAR_RE.search(frontmatter)
+    if scalar:
+        tag = scalar.group(1).strip().strip('"\'').lower()
+        return [] if tag in ("", "~", "null") else [tag]
     block = TAG_RE.search(frontmatter)
     if not block:
         return []

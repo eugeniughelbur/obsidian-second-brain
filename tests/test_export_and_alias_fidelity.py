@@ -82,7 +82,7 @@ def test_aliases_parse_with_the_dash_at_column_zero():
         "link_graph parses them, so the same note is an orphan to one tool and not the other"
     )
     # The two patterns must stay aligned; that divergence was the bug.
-    assert vault_health.ALIAS_RE.pattern == link_graph.ALIAS_BLOCK_RE.pattern.replace("(?ms)^", "^")
+    assert vault_health.ALIAS_RE.pattern == link_graph.ALIAS_BLOCK_RE.pattern.replace("(?m)^", "^")
 
 
 def test_indented_aliases_still_parse():
@@ -112,6 +112,32 @@ def test_a_single_alias_without_a_list_parses_in_both_tools(value, expected):
     assert vault_health.parse_aliases(fm) == expected
     assert [a.lower() for a in link_graph._aliases(fm)] == expected
     assert vault_health.ALIAS_SCALAR_RE.pattern == link_graph.ALIAS_SCALAR_RE.pattern.replace("(?m)^", "^")
+
+
+def test_an_alias_list_ends_at_the_next_key_in_both_tools():
+    """link_graph read on past the list, so `tags:` and `concept` became aliases."""
+    import link_graph
+    import vault_health
+
+    fm = "aliases:\n  - Old Name\ntags:\n  - concept\n"
+    assert vault_health.parse_aliases(fm) == ["old name"]
+    assert link_graph._aliases(fm) == ["Old Name"]
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("concept", ["concept"]),
+    ("'Area/Sub'", ["area/sub"]),
+    ("2026", ["2026"]),
+    ('""', []),
+    ("null", []),
+    ("# none yet", []),
+    ("[a, b]", ["a", "b"]),
+    ("\n  - a\n  - b", ["a", "b"]),
+])
+def test_a_single_tag_without_a_list_parses(value, expected):
+    import vault_health
+
+    assert vault_health.parse_tags(f"type: note\ntags: {value}\naliases: [x]\n") == expected
 
 
 # --- S14 -------------------------------------------------------------------
