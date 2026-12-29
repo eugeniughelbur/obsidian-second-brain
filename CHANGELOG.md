@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **`export_okf.py` reads a single scalar alias as one name (#518, by @daTuzzo).** `aliases: Old Name` was indexed letter by letter, so `[[O]]` linked to the note and `[[Old Name]]` was exported as plain text. A numeric alias such as `aliases: 2026` stopped the export with a `TypeError`. New tests in `tests/test_export_okf.py`.
 - **The Hermes `INSTALL.md` now lists `uv` as a prerequisite (#171, by @tonydzi).** It only appeared inside `uv run` commands, so a machine without it found out from a failed tool call.
 - **`merge_notes.py` preserves scalar `aliases:` values instead of splitting them into characters (#512, by @daTuzzo).** A note with a single scalar alias (`aliases: Old Name`) was passed to `list()`, turning it into `['O', 'l', 'd', ...]` (and raising `TypeError` on numeric scalars such as `aliases: 2026`) and failing to union with the other note's aliases. Scalar and list aliases now normalize before unioning. New tests in `tests/test_merge_notes.py`.
 
