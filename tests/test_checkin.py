@@ -25,7 +25,7 @@ def note(fm: str, body: str = "## For future agent\nA person.\n\n- Lives in Lisb
 def checkin(vault: Path, *args: str, today: str = TODAY) -> tuple[int, str, str]:
     r = subprocess.run(
         [sys.executable, str(CHECKIN), "--path", str(vault), "--today", today, *args],
-        capture_output=True, text=True,
+        capture_output=True, encoding="utf-8",
     )
     return r.returncode, r.stdout, r.stderr
 
@@ -80,6 +80,39 @@ def test_reminders_repeat_the_full_card_until_answered(vault):
     again = checkin(vault, "message", today="2026-10-25")[1]
     assert again.startswith("Reminder 1: still waiting on 2 notes")
     assert "- Lives in Porto" in again and "- Lives in Lisbon" in again
+
+
+@pytest.mark.parametrize("encoding, fact", [("cp1252", "\u4e0a\u6d77"), ("gbk", "\U0001f600")])
+def test_message_and_status_use_utf8_on_legacy_pipes(vault, monkeypatch, encoding, fact):
+    monkeypatch.setenv("PYTHONIOENCODING", encoding)
+    assert checkin(vault, "ask", "--note", "people/Ana.md", "--fact", fact)[0] == 0
+    code, out, err = checkin(vault, "message")
+    assert code == 0, err
+    assert out.startswith("Vault check-in") and f"- {fact}" in out
+    code, out, err = checkin(vault, "message", "--peek")
+    assert code == 0, err
+    assert out.startswith("Reminder 1:") and f"- {fact}" in out
+    code, out, err = checkin(vault, "status")
+    assert code == 0, err
+    card = json.loads(out)[0]
+    assert card["facts"] == [fact] and card["sent"] == 1
+
+
+def test_broken_pipe_does_not_count_a_send(vault):
+    import os
+
+    assert checkin(vault, "ask", "--note", "people/Ana.md", "--fact", "Lives in Lisbon")[0] == 0
+    state = vault / ".checkin.json"
+    before = state.read_bytes()
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as pipe:
+        r = subprocess.run(
+            [sys.executable, str(CHECKIN), "--path", str(vault), "message"],
+            stdout=pipe, stderr=subprocess.PIPE,
+        )
+    assert r.returncode != 0
+    assert state.read_bytes() == before
 
 
 def test_peek_renders_without_counting_a_send(vault):

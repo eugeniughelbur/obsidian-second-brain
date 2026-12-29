@@ -211,11 +211,12 @@ def _show_date(iso, today: dt.date) -> str:
     return shown if d.year == today.year else f"{shown} {d.year}"
 
 
-def message(vault: Path, today: dt.date, limit: int, peek: bool) -> str:
+def message(vault: Path, today: dt.date, limit: int, peek: bool) -> None:
     state = load_state(vault)
     cards = state["open"][:limit]
     if not cards:
-        return ""
+        print()
+        return
     total = len(state["open"])
     reminder = max(c["sent"] for c in cards)
     noun = "note" if total == 1 else "notes"
@@ -231,13 +232,13 @@ def message(vault: Path, today: dt.date, limit: int, peek: bool) -> str:
     if total > len(cards):
         lines += [f"+{total - len(cards)} more waiting.", ""]
     lines.append('Reply like "1 same", "1 <what changed>", or "skip 1".')
+    print("\n".join(lines), flush=True)
     if not peek:
         for card in cards:
             card["sent"] += 1
             card["last_sent"] = today.isoformat()
         state["last_message"] = {str(i): c["note"] for i, c in enumerate(cards, 1)}
         save_state(vault, state)
-    return "\n".join(lines)
 
 
 def stamp_checked(note: Path, today: dt.date) -> None:
@@ -297,6 +298,10 @@ def _csv(value: str) -> set:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     ap = argparse.ArgumentParser(description="Ask the owner whether old notes still hold")
     ap.add_argument("--path", required=True, help="vault root")
     ap.add_argument("--today", help="YYYY-MM-DD (tests); default: local date")
@@ -336,7 +341,7 @@ def main() -> int:
     elif args.cmd == "ask":
         out = ask(vault, today, args.note, args.fact)
     elif args.cmd == "message":
-        print(message(vault, today, args.limit, args.peek))
+        message(vault, today, args.limit, args.peek)
         return 0
     elif args.cmd == "done":
         out = done(vault, today, args.note, args.number, args.outcome)
