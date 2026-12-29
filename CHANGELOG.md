@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **The character check reads Git filenames as UTF-8 on Windows (#515).** `scripts/sweep_non_ascii.py --check` now handles non-ASCII paths on legacy code pages and reports a failure if Git cannot list the files.
 - **The Hermes `INSTALL.md` now lists `uv` as a prerequisite (#171, by @tonydzi).** It only appeared inside `uv run` commands, so a machine without it found out from a failed tool call.
 - **`merge_notes.py` preserves scalar `aliases:` values instead of splitting them into characters (#512, by @daTuzzo).** A note with a single scalar alias (`aliases: Old Name`) was passed to `list()`, turning it into `['O', 'l', 'd', ...]` (and raising `TypeError` on numeric scalars such as `aliases: 2026`) and failing to union with the other note's aliases. Scalar and list aliases now normalize before unioning. New tests in `tests/test_merge_notes.py`.
 
