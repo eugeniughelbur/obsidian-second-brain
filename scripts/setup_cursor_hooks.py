@@ -25,9 +25,9 @@ Both hooks warn and never block. Cursor passes their additionalContext reply
 to the agent, and a hook that prints nothing lets the call through (checked
 live against cursor-agent 2026.12.02). Cursor reloads hooks.json on save.
 
-Only entries this script installed are replaced: their commands are recorded
-in the toolkit config folder (cursor_hooks.json), the same way /crew setup
-records its own. Other hooks in the file are left as they are.
+The toolkit config folder's cursor_hooks.json records commands separately for
+each hooks.json. Updating or removing an entry matches its command even if
+its matcher or timeout has changed.
 
 Usage:
     python scripts/setup_cursor_hooks.py            # install or update
@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
-from setup_codex_hooks import command_for, read_json, write_atomic  # noqa: E402
+from setup_codex_hooks import command_for, read_json, update_commands, write_atomic  # noqa: E402
 
 STATE_FILE = "cursor_hooks.json"
 VALIDATOR = "validate-ai-first.sh"
@@ -139,12 +139,11 @@ def main(argv: list[str] | None = None) -> int:
     hooks_dir = Path(args.hooks_dir).expanduser() if args.hooks_dir else Path(__file__).resolve().parents[1] / "hooks"
     hooks_dir = hooks_dir.resolve()
     cursor_dir = Path(args.cursor_dir).expanduser() if args.cursor_dir else Path.home() / ".cursor"
-    target = cursor_dir / "hooks.json"
+    target = (cursor_dir / "hooks.json").resolve()
     state_path = osb_env.config_dir() / STATE_FILE
 
     try:
         state = read_json(state_path)
-        previous = set(state.get("commands", [])) if isinstance(state.get("commands", []), list) else set()
         wanted: list[tuple[str, str, str, int]] = []
         if not args.remove:
             for event, matcher, script, timeout in HANDLERS:
@@ -153,8 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"error: {path} not found; nothing changed", file=sys.stderr)
                     return 1
                 wanted.append((event, matcher, command_for(path), timeout))
-        # Also replace an identical command left by an earlier run without a state file.
-        previous |= {c for _, _, c, _ in wanted}
+        previous = update_commands(state, target, [c for _, _, c, _ in wanted])
         config = merge(read_json(target), wanted, previous)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -165,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(text)
         return 0
     write_atomic(target, text)
-    write_atomic(state_path, json.dumps({"commands": [c for _, _, c, _ in wanted]}, indent=2) + "\n")
+    write_atomic(state_path, json.dumps(state, indent=2) + "\n")
     if args.remove:
         print(f"Removed the obsidian-second-brain entries from {target}.")
         return 0

@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The Hermes `INSTALL.md` now lists `uv` as a prerequisite (#171, by @tonydzi).** It only appeared inside `uv run` commands, so a machine without it found out from a failed tool call.
 - **`/obsidian-checkin` counts a reminder only after it prints successfully (#516, by @IT-coder-Yy and @hexwander).** The command writes UTF-8 even on older Windows code pages. A failed write or flush leaves the reminder count and reply numbers unchanged.
 - **`merge_notes.py` preserves scalar `aliases:` values instead of splitting them into characters (#512, by @daTuzzo).** A note with a single scalar alias (`aliases: Old Name`) was passed to `list()`, turning it into `['O', 'l', 'd', ...]` (and raising `TypeError` on numeric scalars such as `aliases: 2026`) and failing to union with the other note's aliases. Scalar and list aliases now normalize before unioning. New tests in `tests/test_merge_notes.py`.
+- **Codex and Cursor track installed hooks separately for each `hooks.json` (#517, by @IT-coder-Yy).** Updating or removing the hooks in one Codex home or Cursor project no longer loses the record needed to remove them in another.
 
 ## [0.24.2] - 2026-12-29
 

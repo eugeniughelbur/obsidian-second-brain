@@ -20,9 +20,9 @@ wrote was never checked when it was written. This script adds two handlers:
 Both hooks warn and never block. Codex runs a new or changed hook only after
 the user trusts it: run /hooks in Codex once after this script.
 
-Only handlers this script installed are replaced: their commands are recorded
-in the toolkit config folder (codex_hooks.json), the same way /crew setup
-records its own. Other hooks in the file are left as they are.
+The toolkit config folder's codex_hooks.json records commands separately for
+each hooks.json. Updating or removing a handler matches its command even if
+its matcher or timeout has changed.
 
 Usage:
     python scripts/setup_codex_hooks.py            # install or update
@@ -88,6 +88,25 @@ def write_atomic(path: Path, content: str) -> None:
         raise
 
 
+def update_commands(state: dict, target: Path, commands: list[str]) -> set[str]:
+    """Record this file's commands in memory and return the commands to replace."""
+    key = os.path.normcase(target)
+    targets = state.setdefault("targets", {})
+    if not isinstance(targets, dict):
+        raise ValueError("Invalid hook installation records; nothing changed")
+
+    # Older installers stored one list without a path. Other files may still need it.
+    previous = targets.get(key, state.get("commands", []))
+    if not isinstance(previous, list) or not all(isinstance(c, str) for c in previous):
+        raise ValueError("Invalid hook command list; nothing changed")
+    if commands:
+        targets[key] = commands
+    else:
+        targets.pop(key, None)
+    # Also replace identical commands left by a run without a state file.
+    return set(previous).union(commands)
+
+
 def merge(config: dict, wanted: list[tuple[str, str, str]], previous: set[str]) -> dict:
     """Drop handlers whose command is in `previous`, then add each wanted one once."""
     hooks = config.setdefault("hooks", {})
@@ -133,12 +152,11 @@ def main(argv: list[str] | None = None) -> int:
 
     hooks_dir = Path(args.hooks_dir).expanduser() if args.hooks_dir else Path(__file__).resolve().parents[1] / "hooks"
     hooks_dir = hooks_dir.resolve()
-    target = codex_home(args.codex_home) / "hooks.json"
+    target = (codex_home(args.codex_home) / "hooks.json").resolve()
     state_path = osb_env.config_dir() / STATE_FILE
 
     try:
         state = read_json(state_path)
-        previous = set(state.get("commands", [])) if isinstance(state.get("commands", []), list) else set()
         wanted: list[tuple[str, str, str]] = []
         if not args.remove:
             for event, matcher, script in HANDLERS:
@@ -147,8 +165,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"error: {path} not found; nothing changed", file=sys.stderr)
                     return 1
                 wanted.append((event, matcher, command_for(path)))
-        # Also replace an identical command left by an earlier run without a state file.
-        previous |= {c for _, _, c in wanted}
+        previous = update_commands(state, target, [c for _, _, c in wanted])
         config = merge(read_json(target), wanted, previous)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -159,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(text)
         return 0
     write_atomic(target, text)
-    write_atomic(state_path, json.dumps({"commands": [c for _, _, c in wanted]}, indent=2) + "\n")
+    write_atomic(state_path, json.dumps(state, indent=2) + "\n")
     if args.remove:
         print(f"Removed the obsidian-second-brain handlers from {target}.")
         return 0
