@@ -251,22 +251,25 @@ def test_remove_restores_the_original_hooks(codex):
     assert hooks_file(codex) == CREW
 
 
-def test_remove_preserves_custom_handlers_with_the_same_command(codex):
-    config = json.loads(setup(codex, "--dry-run").stdout)
-    config["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"] = 42
-    del config["hooks"]["PreToolUse"]
-    path = codex / "codex/hooks.json"
-    path.write_text(json.dumps(config), encoding="utf-8")
+@pytest.mark.parametrize("edit", ["timeout", "old_matcher"])
+def test_reinstall_replaces_the_command_and_keeps_its_sibling(codex, edit):
     assert setup(codex).returncode == 0
-
-    # Another handler may share the matcher's list with the installed one.
-    installed = hooks_file(codex)
+    [current] = hooks_file(codex)["hooks"]["PostToolUse"]
+    config = hooks_file(codex)
+    [post] = config["hooks"]["PostToolUse"]
+    if edit == "timeout":
+        post["hooks"][0]["timeout"] = 42
+    else:
+        post["matcher"] = "^old_tool$"
     other = {"type": "command", "command": "another tool"}
-    installed["hooks"]["PostToolUse"][-1]["hooks"].append(other)
-    path.write_text(json.dumps(installed), encoding="utf-8")
+    post["hooks"].append(other)
+    (codex / "codex/hooks.json").write_text(json.dumps(config), encoding="utf-8")
+
+    sibling = {"matcher": post["matcher"], "hooks": [other]}
+    assert setup(codex).returncode == 0
+    assert hooks_file(codex)["hooks"]["PostToolUse"] == [sibling, current]
     assert setup(codex, "--remove").returncode == 0
-    config["hooks"]["PostToolUse"].append({"matcher": "^apply_patch$", "hooks": [other]})
-    assert hooks_file(codex) == config
+    assert hooks_file(codex)["hooks"] == {**CREW["hooks"], "PostToolUse": [sibling]}
 
 
 def test_codex_homes_can_be_removed_independently(codex):
@@ -285,25 +288,32 @@ def test_codex_homes_can_be_removed_independently(codex):
     assert json.loads(path.read_bytes())["hooks"] == {}
 
 
-def test_legacy_commands_require_both_installed_handlers(codex):
+@pytest.mark.parametrize("edit", ["missing", "timeout"])
+def test_upgrading_one_legacy_home_still_allows_removing_the_other(codex, edit):
     assert setup(codex).returncode == 0
-    hooks = hooks_file(codex)["hooks"]
+    original = hooks_file(codex)
+    config = hooks_file(codex)
+    hooks = config["hooks"]
     commands = [hooks[event][0]["hooks"][0]["command"] for event in ("PostToolUse", "PreToolUse")]
     state = codex / "home/.config/obsidian-second-brain/codex_hooks.json"
     state.write_text(json.dumps({"commands": commands}), encoding="utf-8")
 
-    # A single matching command in another home is not evidence of an install.
+    if edit == "missing":
+        del hooks["PreToolUse"]
+    else:
+        hooks["PostToolUse"][0]["hooks"][0]["timeout"] = 42
     other = codex / "second"
     other.mkdir()
-    manual = {"hooks": {"PostToolUse": hooks["PostToolUse"]}}
-    path = other / "hooks.json"
-    path.write_text(json.dumps(manual), encoding="utf-8")
-    result = setup(codex, "--codex-home", str(other), "--remove")
-    assert json.loads(path.read_bytes()) == manual
-    assert result.returncode == 1 and "nothing changed" in result.stderr
-    assert json.loads(state.read_bytes())["commands"] == commands
+    for home in (codex / "codex", other):
+        (home / "hooks.json").write_text(json.dumps(config), encoding="utf-8")
+
+    assert setup(codex).returncode == 0
+    assert hooks_file(codex) == original
     assert setup(codex, "--remove").returncode == 0
     assert hooks_file(codex) == CREW
+    assert json.loads(state.read_bytes())["commands"] == commands
+    assert setup(codex, "--codex-home", str(other), "--remove").returncode == 0
+    assert json.loads((other / "hooks.json").read_bytes()) == CREW
 
 
 def test_dry_run_writes_nothing(codex):
