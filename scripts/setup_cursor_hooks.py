@@ -25,9 +25,8 @@ Both hooks warn and never block. Cursor passes their additionalContext reply
 to the agent, and a hook that prints nothing lets the call through (checked
 live against cursor-agent 2026.12.02). Cursor reloads hooks.json on save.
 
-Only entries this script installed are replaced: their commands are recorded
-in the toolkit config folder (cursor_hooks.json), the same way /crew setup
-records its own. Other hooks in the file are left as they are.
+Only entries this script installed are replaced. The toolkit config folder's
+cursor_hooks.json records their commands separately for each hooks.json.
 
 Usage:
     python scripts/setup_cursor_hooks.py            # install or update
@@ -45,7 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
-from setup_codex_hooks import command_for, read_json, write_atomic  # noqa: E402
+from setup_codex_hooks import command_for, merge_for_target, read_json, write_atomic  # noqa: E402
 
 STATE_FILE = "cursor_hooks.json"
 VALIDATOR = "validate-ai-first.sh"
@@ -82,24 +81,24 @@ def _registry_has_plugin(path: Path) -> bool:
     )
 
 
-def merge(config: dict, wanted: list[tuple[str, str, str, int]], previous: set[str]) -> dict:
-    """Drop entries whose command is in `previous`, then add each wanted one once."""
+def merge(config: dict, wanted: list[str], previous: dict) -> dict:
+    """Remove only the exact entries this installer wrote."""
     if config.get("version", 1) != 1:
         raise ValueError("Unsupported Cursor hooks version; nothing changed")
     config.setdefault("version", 1)
     hooks = config.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise ValueError("Existing hooks must be a JSON object; nothing changed")
-    for event in {e for e, _, _, _ in HANDLERS}:
+    for event, _, _, _ in HANDLERS:
         entries = hooks.get(event, [])
         if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
             raise ValueError(f"Invalid {event} hooks; nothing changed")
-        entries = [e for e in entries if e.get("command") not in previous]
+        entries = [e for e in entries if e not in previous.get(event, [])]
         if entries:
             hooks[event] = entries
         else:
             hooks.pop(event, None)
-    for event, matcher, command, timeout in wanted:
+    for (event, matcher, _, timeout), command in zip(HANDLERS, wanted):
         entry = {"command": command, "matcher": matcher, "timeout": timeout}
         entries = hooks.setdefault(event, [])
         if entry not in entries:
@@ -139,23 +138,20 @@ def main(argv: list[str] | None = None) -> int:
     hooks_dir = Path(args.hooks_dir).expanduser() if args.hooks_dir else Path(__file__).resolve().parents[1] / "hooks"
     hooks_dir = hooks_dir.resolve()
     cursor_dir = Path(args.cursor_dir).expanduser() if args.cursor_dir else Path.home() / ".cursor"
-    target = cursor_dir / "hooks.json"
+    target = (cursor_dir / "hooks.json").resolve()
     state_path = osb_env.config_dir() / STATE_FILE
 
     try:
         state = read_json(state_path)
-        previous = set(state.get("commands", [])) if isinstance(state.get("commands", []), list) else set()
-        wanted: list[tuple[str, str, str, int]] = []
+        commands: list[str] = []
         if not args.remove:
-            for event, matcher, script, timeout in HANDLERS:
+            for _, _, script, _ in HANDLERS:
                 path = hooks_dir / script
                 if not path.is_file():
                     print(f"error: {path} not found; nothing changed", file=sys.stderr)
                     return 1
-                wanted.append((event, matcher, command_for(path), timeout))
-        # Also replace an identical command left by an earlier run without a state file.
-        previous |= {c for _, _, c, _ in wanted}
-        config = merge(read_json(target), wanted, previous)
+                commands.append(command_for(path))
+        config = merge_for_target(target, state, commands, merge)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -165,12 +161,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(text)
         return 0
     write_atomic(target, text)
-    write_atomic(state_path, json.dumps({"commands": [c for _, _, c, _ in wanted]}, indent=2) + "\n")
+    write_atomic(state_path, json.dumps(state, indent=2) + "\n")
     if args.remove:
         print(f"Removed the obsidian-second-brain entries from {target}.")
         return 0
     print(f"Wired into {target}:")
-    for event, matcher, command, _ in wanted:
+    for (event, matcher, _, _), command in zip(HANDLERS, commands):
         print(f"  {event} {matcher}: {command}")
     print("Cursor reloads hooks.json on save; restart Cursor if the hooks do not show in its Hooks tab.")
     return 0

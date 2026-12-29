@@ -20,9 +20,8 @@ wrote was never checked when it was written. This script adds two handlers:
 Both hooks warn and never block. Codex runs a new or changed hook only after
 the user trusts it: run /hooks in Codex once after this script.
 
-Only handlers this script installed are replaced: their commands are recorded
-in the toolkit config folder (codex_hooks.json), the same way /crew setup
-records its own. Other hooks in the file are left as they are.
+Only handlers this script installed are replaced. The toolkit config folder's
+codex_hooks.json records their commands separately for each hooks.json.
 
 Usage:
     python scripts/setup_codex_hooks.py            # install or update
@@ -39,6 +38,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -88,12 +88,56 @@ def write_atomic(path: Path, content: str) -> None:
         raise
 
 
-def merge(config: dict, wanted: list[tuple[str, str, str]], previous: set[str]) -> dict:
-    """Drop handlers whose command is in `previous`, then add each wanted one once."""
+def merge_for_target(
+    target: Path,
+    state: dict,
+    commands: list[str],
+    merge_hooks: Callable[[dict, list[str], dict], dict],
+) -> dict:
+    """Update one installation in memory. The caller skips both writes on --dry-run."""
+    config = read_json(target)
+    key = os.path.normcase(target)
+    targets = state.setdefault("targets", {})
+    if not isinstance(targets, dict):
+        raise ValueError("Invalid hook installation records; nothing changed")
+    previous = targets.get(key, [])
+    legacy = state.get("commands", [])
+    for record in (previous, legacy):
+        if not isinstance(record, list) or not all(isinstance(c, str) for c in record):
+            raise ValueError("Invalid hook command list; nothing changed")
+
+    # Older installers recorded a single pair of commands without a path. Only
+    # adopt it where both generated entries match, including their matchers.
+    if legacy and key not in targets:
+        expected = merge_hooks({}, legacy, {})["hooks"]
+        hooks = config.get("hooks", {})
+        if not isinstance(hooks, dict):
+            raise ValueError("Existing hooks must be a JSON object; nothing changed")
+        matches = sum(
+            isinstance(hooks.get(event), list) and entries[0] in hooks[event]
+            for event, entries in expected.items()
+        )
+        if matches == len(legacy) == 2:
+            previous = state.pop("commands")
+        elif matches or not commands:
+            raise ValueError(f"Cannot match the old installation to {target}; nothing changed")
+
+    if commands:
+        targets[key] = commands
+    else:
+        targets.pop(key, None)
+    # Rebuild the full entries, including options. If the record is missing,
+    # reinstalling still collapses exact duplicates of the current hooks.
+    installed = merge_hooks({}, previous or commands, {})["hooks"]
+    return merge_hooks(config, commands, installed)
+
+
+def merge(config: dict, wanted: list[str], previous: dict) -> dict:
+    """Remove the installed handlers, leaving siblings in the same matcher intact."""
     hooks = config.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise ValueError("Existing hooks must be a JSON object; nothing changed")
-    for event in {e for e, _, _ in HANDLERS}:
+    for event, _, _ in HANDLERS:
         entries = hooks.get(event, [])
         if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
             raise ValueError(f"Invalid {event} hooks; nothing changed")
@@ -101,7 +145,9 @@ def merge(config: dict, wanted: list[tuple[str, str, str]], previous: set[str]) 
             handlers = entry.get("hooks", [])
             if not isinstance(handlers, list):
                 raise ValueError(f"Invalid {event} handlers; nothing changed")
-            kept = [h for h in handlers if not (isinstance(h, dict) and h.get("command") in previous)]
+            # Compare one handler at a time, keeping its matcher and any custom fields.
+            old = previous.get(event, [])
+            kept = [h for h in handlers if {**entry, "hooks": [h]} not in old]
             if kept != handlers:
                 if kept:
                     entry["hooks"] = kept
@@ -111,7 +157,7 @@ def merge(config: dict, wanted: list[tuple[str, str, str]], previous: set[str]) 
             hooks[event] = entries
         else:
             hooks.pop(event, None)
-    for event, matcher, command in wanted:
+    for (event, matcher, _), command in zip(HANDLERS, wanted):
         entry = {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
         entries = hooks.setdefault(event, [])
         if entry not in entries:
@@ -133,23 +179,20 @@ def main(argv: list[str] | None = None) -> int:
 
     hooks_dir = Path(args.hooks_dir).expanduser() if args.hooks_dir else Path(__file__).resolve().parents[1] / "hooks"
     hooks_dir = hooks_dir.resolve()
-    target = codex_home(args.codex_home) / "hooks.json"
+    target = (codex_home(args.codex_home) / "hooks.json").resolve()
     state_path = osb_env.config_dir() / STATE_FILE
 
     try:
         state = read_json(state_path)
-        previous = set(state.get("commands", [])) if isinstance(state.get("commands", []), list) else set()
-        wanted: list[tuple[str, str, str]] = []
+        commands: list[str] = []
         if not args.remove:
-            for event, matcher, script in HANDLERS:
+            for _, _, script in HANDLERS:
                 path = hooks_dir / script
                 if not path.is_file():
                     print(f"error: {path} not found; nothing changed", file=sys.stderr)
                     return 1
-                wanted.append((event, matcher, command_for(path)))
-        # Also replace an identical command left by an earlier run without a state file.
-        previous |= {c for _, _, c in wanted}
-        config = merge(read_json(target), wanted, previous)
+                commands.append(command_for(path))
+        config = merge_for_target(target, state, commands, merge)
     except (ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -159,12 +202,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(text)
         return 0
     write_atomic(target, text)
-    write_atomic(state_path, json.dumps({"commands": [c for _, _, c in wanted]}, indent=2) + "\n")
+    write_atomic(state_path, json.dumps(state, indent=2) + "\n")
     if args.remove:
         print(f"Removed the obsidian-second-brain handlers from {target}.")
         return 0
     print(f"Wired into {target}:")
-    for event, matcher, command in wanted:
+    for (event, matcher, _), command in zip(HANDLERS, commands):
         print(f"  {event} {matcher}: {command}")
     print("Codex runs new or changed hooks only once trusted: run /hooks in Codex and trust both.")
     print("Then restart open Codex sessions.")
