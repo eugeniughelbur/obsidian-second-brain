@@ -281,3 +281,30 @@ def test_an_old_bundle_left_inside_the_vault_is_pointed_out(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "older bundle" in result.stderr
+
+
+def _export_with_alias(tmp_path: Path, aliases: str, link: str) -> tuple[subprocess.CompletedProcess, Path]:
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "Target.md").write_text(
+        f"---\ntype: concept\naliases: {aliases}\n---\n\nThe target.\n", encoding="utf-8"
+    )
+    (vault / "Linker.md").write_text(f"See [[{link}]] and [[O]].\n", encoding="utf-8")
+    return _run_export(vault), _bundle(vault) / "Linker.md"
+
+
+def test_a_single_scalar_alias_resolves_as_a_whole(tmp_path):
+    """`aliases: Old Name` is one alias. Reading it letter by letter linked
+    `[[O]]` to the note and left `[[Old Name]]` as plain text."""
+    result, linker = _export_with_alias(tmp_path, "Old Name", "Old Name")
+    assert result.returncode == 0, result.stderr
+    text = linker.read_text(encoding="utf-8")
+    assert "[Old Name](Target.md)" in text
+    assert "[O](" not in text
+
+
+def test_a_numeric_scalar_alias_does_not_crash_the_export(tmp_path):
+    """YAML reads `aliases: 2026` as an int, which is not iterable."""
+    result, linker = _export_with_alias(tmp_path, "2026", "2026")
+    assert result.returncode == 0, result.stderr
+    assert "[2026](Target.md)" in linker.read_text(encoding="utf-8")
