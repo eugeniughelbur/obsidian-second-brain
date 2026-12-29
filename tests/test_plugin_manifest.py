@@ -128,8 +128,8 @@ def test_no_documented_command_reinstalls_the_unpinned_mcp():
     # who had one. What ships is what is tracked.
     tracked = subprocess.run(
         ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
-    ).stdout.split("\0")
+        cwd=REPO_ROOT, capture_output=True, check=True,
+    ).stdout.decode("utf-8").split("\0")
 
     offenders = []
     for rel in tracked:
@@ -179,8 +179,8 @@ def test_no_documented_command_adopts_the_users_project():
     copy is a live path back to the behaviour, not merely a stale document."""
     tracked = subprocess.run(
         ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
-    ).stdout.split("\0")
+        cwd=REPO_ROOT, capture_output=True, check=True,
+    ).stdout.decode("utf-8").split("\0")
 
     offenders = []
     for rel in tracked:
