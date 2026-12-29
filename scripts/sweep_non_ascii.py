@@ -183,22 +183,19 @@ def main() -> int:
     if args.files:
         files = [Path(f) for f in args.files]
     else:
-        # core.quotepath=false: git otherwise octal-escapes and quotes non-ASCII
-        # filenames, and the quoted string is not a real path - the sweep then
-        # warns 'unreadable' on files that exist (seen on CI with the sample
-        # vault's em-dash filenames).
-        result = subprocess.run(
-            # CLAUDE.md bans substitution Unicode in "source files, docs, or
-            # commits" generally, but this only ever scanned md/py/sh, so YAML,
-            # TOML, JSON, and dotfiles were ungated. There are currently zero
-            # violations outside the original three, which is exactly when
-            # widening is cheap - it closes the gap before it opens.
-            ['git', '-c', 'core.quotepath=false', 'ls-files',
-             '*.md', '*.py', '*.sh', '*.yml', '*.yaml', '*.toml', '*.json',
-             '*.cff', '*.txt', '.env.example'],
-            capture_output=True, text=True,
-        )
-        files = [Path(f) for f in result.stdout.splitlines() if f.strip()]
+        # -z returns unquoted paths. Decode the bytes here, not on a Windows
+        # subprocess reader thread using the local code page (#515).
+        try:
+            result = subprocess.run(
+                ['git', 'ls-files', '-z', '--',
+                 '*.md', '*.py', '*.sh', '*.yml', '*.yaml', '*.toml', '*.json',
+                 '*.cff', '*.txt', '.env.example'],
+                stdout=subprocess.PIPE, check=True,
+            )
+            files = [Path(f) for f in result.stdout.decode('utf-8').split('\0') if f]
+        except (OSError, subprocess.CalledProcessError, UnicodeDecodeError) as exc:
+            print(f'git ls-files failed: {exc}', file=sys.stderr)
+            return 1
 
     total_changed = 0
     total_skipped = 0
@@ -254,4 +251,8 @@ def main() -> int:
 
 
 if __name__ == '__main__':
+    # A redirected Windows stream may not be able to print the paths we just read.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8')
     raise SystemExit(main())

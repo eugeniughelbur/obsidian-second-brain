@@ -178,16 +178,15 @@ Same as commits - imperative + WHY-focused. Examples that ship fast:
 
 ## Testing locally
 
-Right now the project has no formal test suite (planned post-v1.0). Until then:
+For Python changes, run the test suite and the character check from the repository root.
+Some tests call Bash (Git Bash on Windows) and `jq`. Make sure both are on your `PATH`.
 
-**For Python changes:**
 ```bash
-# Verify imports
-uv run python -c "from scripts.research import x_read, x_pulse, research, research_deep, youtube_extract; print('OK')"
-
-# Smoke test a command (requires API keys)
-uv run -m scripts.research.x_read "https://x.com/some/post"
+uv run pytest -q
+uv run python scripts/sweep_non_ascii.py --check
 ```
+
+The MCP protocol tests run only when `mcp` is installed. [CI](.github/workflows/ci.yml) checks both 1.x and 2.x.
 
 **For slash command changes:**
 1. Symlink your local checkout into `~/.claude/commands/`
