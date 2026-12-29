@@ -173,12 +173,12 @@ CREW = {
 }
 
 
-def setup(tmp_path: Path, *args: str, **extra_env: str):
+def setup(tmp_path: Path, *args: str, directory: Path | None = None, **extra_env: str):
     env = dict(os.environ, HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"))
     env.pop("CLAUDE_CONFIG_DIR", None)
     env.update(extra_env)
     return subprocess.run(
-        [sys.executable, str(SETUP), "--cursor-dir", str(tmp_path / "cursor"), *args],
+        [sys.executable, str(SETUP), "--cursor-dir", str(directory or tmp_path / "cursor"), *args],
         env=env, capture_output=True, text=True, check=False,
     )
 
@@ -241,11 +241,59 @@ def test_remove_restores_the_original_hooks(cursor):
     assert hooks_file(cursor) == CREW
 
 
+def test_remove_preserves_custom_timeout_with_the_same_command(cursor):
+    config = json.loads(setup(cursor, "--dry-run").stdout)
+    config["hooks"]["postToolUse"][-1]["timeout"] = 42
+    del config["hooks"]["preToolUse"]
+    (cursor / "cursor/hooks.json").write_text(json.dumps(config), encoding="utf-8")
+    assert setup(cursor).returncode == 0
+    assert setup(cursor, "--remove").returncode == 0
+    assert hooks_file(cursor) == config
+
+
+def test_moving_hooks_preserves_other_project_installations(cursor):
+    other = cursor / "project/.cursor"
+    for name in ("alternate", "moved"):
+        folder = cursor / name
+        folder.mkdir()
+        for script in ("validate-ai-first.sh", "vault-first-nudge.sh"):
+            (folder / script).touch()
+    assert setup(cursor).returncode == 0
+    assert setup(cursor, "--hooks-dir", str(cursor / "alternate"), directory=other).returncode == 0
+    path = other / "hooks.json"
+    before = path.read_bytes()
+
+    assert setup(cursor, "--hooks-dir", str(cursor / "moved")).returncode == 0
+    hooks = hooks_file(cursor)["hooks"]
+    assert len(hooks["postToolUse"]) == 2 and len(hooks["preToolUse"]) == 1
+    assert str(cursor / "moved") in hooks["postToolUse"][1]["command"]
+    assert setup(cursor, "--remove").returncode == 0
+    assert hooks_file(cursor) == CREW
+    assert path.read_bytes() == before
+    assert setup(cursor, "--remove", directory=other).returncode == 0
+    assert json.loads(path.read_bytes()) == {"version": 1, "hooks": {}}
+
+
+def test_legacy_commands_survive_installing_another_cursor_project(cursor):
+    assert setup(cursor).returncode == 0
+    hooks = hooks_file(cursor)["hooks"]
+    commands = [hooks[event][-1]["command"] for event in ("postToolUse", "preToolUse")]
+    state = cursor / "home/.config/obsidian-second-brain/cursor_hooks.json"
+    state.write_text(json.dumps({"commands": commands}), encoding="utf-8")
+
+    other = cursor / "project/.cursor"
+    assert setup(cursor, directory=other).returncode == 0
+    assert setup(cursor, "--remove", directory=other).returncode == 0
+    assert setup(cursor, "--remove").returncode == 0
+    assert hooks_file(cursor) == CREW
+
+
 def test_dry_run_writes_nothing(cursor):
     result = setup(cursor, "--dry-run")
     assert result.returncode == 0
     assert "preToolUse" in json.loads(result.stdout)["hooks"]
     assert hooks_file(cursor) == CREW
+    assert not (cursor / "home/.config/obsidian-second-brain/cursor_hooks.json").exists()
 
 
 def test_missing_hook_files_change_nothing(cursor, tmp_path):
