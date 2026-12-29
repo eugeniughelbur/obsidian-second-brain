@@ -193,9 +193,9 @@ CREW = {
 
 def setup(tmp_path: Path, *args: str):
     env = dict(os.environ, HOME=str(tmp_path / "home"), USERPROFILE=str(tmp_path / "home"))
-    env.pop("CODEX_HOME", None)
+    env["CODEX_HOME"] = str(tmp_path / "codex")
     return subprocess.run(
-        [sys.executable, str(SETUP), "--codex-home", str(tmp_path / "codex"), *args],
+        [sys.executable, str(SETUP), *args],
         env=env, capture_output=True, text=True, check=False,
     )
 
@@ -251,11 +251,67 @@ def test_remove_restores_the_original_hooks(codex):
     assert hooks_file(codex) == CREW
 
 
+def test_remove_preserves_custom_handlers_with_the_same_command(codex):
+    config = json.loads(setup(codex, "--dry-run").stdout)
+    config["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"] = 42
+    del config["hooks"]["PreToolUse"]
+    path = codex / "codex/hooks.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    assert setup(codex).returncode == 0
+
+    # Another handler may share the matcher's list with the installed one.
+    installed = hooks_file(codex)
+    other = {"type": "command", "command": "another tool"}
+    installed["hooks"]["PostToolUse"][-1]["hooks"].append(other)
+    path.write_text(json.dumps(installed), encoding="utf-8")
+    assert setup(codex, "--remove").returncode == 0
+    config["hooks"]["PostToolUse"].append({"matcher": "^apply_patch$", "hooks": [other]})
+    assert hooks_file(codex) == config
+
+
+def test_codex_homes_can_be_removed_independently(codex):
+    other = codex / "second"
+    assert setup(codex).returncode == 0
+    assert setup(codex, "--codex-home", str(other)).returncode == 0
+    path = other / "hooks.json"
+    before = path.read_bytes()
+    preview = setup(codex, "--remove", "--dry-run")
+    assert json.loads(preview.stdout) == CREW
+    assert hooks_file(codex) != CREW
+    assert setup(codex, "--remove").returncode == 0
+    assert hooks_file(codex) == CREW
+    assert path.read_bytes() == before
+    assert setup(codex, "--codex-home", str(other), "--remove").returncode == 0
+    assert json.loads(path.read_bytes())["hooks"] == {}
+
+
+def test_legacy_commands_require_both_installed_handlers(codex):
+    assert setup(codex).returncode == 0
+    hooks = hooks_file(codex)["hooks"]
+    commands = [hooks[event][0]["hooks"][0]["command"] for event in ("PostToolUse", "PreToolUse")]
+    state = codex / "home/.config/obsidian-second-brain/codex_hooks.json"
+    state.write_text(json.dumps({"commands": commands}), encoding="utf-8")
+
+    # A single matching command in another home is not evidence of an install.
+    other = codex / "second"
+    other.mkdir()
+    manual = {"hooks": {"PostToolUse": hooks["PostToolUse"]}}
+    path = other / "hooks.json"
+    path.write_text(json.dumps(manual), encoding="utf-8")
+    result = setup(codex, "--codex-home", str(other), "--remove")
+    assert json.loads(path.read_bytes()) == manual
+    assert result.returncode == 1 and "nothing changed" in result.stderr
+    assert json.loads(state.read_bytes())["commands"] == commands
+    assert setup(codex, "--remove").returncode == 0
+    assert hooks_file(codex) == CREW
+
+
 def test_dry_run_writes_nothing(codex):
     result = setup(codex, "--dry-run")
     assert result.returncode == 0
     assert "PostToolUse" in json.loads(result.stdout)["hooks"]
     assert hooks_file(codex) == CREW
+    assert not (codex / "home/.config/obsidian-second-brain/codex_hooks.json").exists()
 
 
 def test_missing_hook_files_change_nothing(codex, tmp_path):
@@ -264,8 +320,12 @@ def test_missing_hook_files_change_nothing(codex, tmp_path):
     assert hooks_file(codex) == CREW
 
 
-def test_a_broken_hooks_file_is_left_alone(codex):
-    (codex / "codex" / "hooks.json").write_text('{"hooks": []}', encoding="utf-8")
+@pytest.mark.parametrize("text", [
+    '{"hooks": []}',
+    '{"hooks": {"PreToolUse": [{"matcher": "Other", "hooks": {}}]}}',
+])
+def test_a_broken_hooks_file_is_left_alone(codex, text):
+    (codex / "codex" / "hooks.json").write_text(text, encoding="utf-8")
     result = setup(codex)
     assert result.returncode == 1
-    assert (codex / "codex" / "hooks.json").read_text(encoding="utf-8") == '{"hooks": []}'
+    assert (codex / "codex" / "hooks.json").read_text(encoding="utf-8") == text
