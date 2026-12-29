@@ -80,6 +80,10 @@ TEMPLATE_RE = re.compile(r"<%.*?%>")
 ALIAS_RE = re.compile(r"^aliases:\s*\n((?:\s*-\s*.+\n?)+)", re.MULTILINE)
 ALIAS_ITEM_RE = re.compile(r"^\s*-\s*(.+)$", re.MULTILINE)
 ALIAS_INLINE_RE = re.compile(r"^aliases:\s*\[(.+)\]\s*$", re.MULTILINE)
+# One alias without a list: `aliases: Old Name`. The excluded first characters
+# open a list, a mapping, a block scalar or a comment. link_graph has the same
+# pattern, for the reason above.
+ALIAS_SCALAR_RE = re.compile(r"^aliases:[ \t]+([^\s\[{|>#].*)$", re.MULTILINE)
 # Same two shapes as aliases, different key - `tags:` is at least as often a
 # block list (see references/vault-schema.md's own frontmatter examples) as
 # the inline `tags: [...]` form this project's own notes use (#221).
@@ -88,7 +92,7 @@ TAG_INLINE_RE = re.compile(r"^tags:\s*\[(.*)\]\s*$", re.MULTILINE)
 
 
 def parse_aliases(frontmatter: str) -> list:
-    """Extract aliases from frontmatter text - block style AND inline style.
+    """Extract aliases from frontmatter text - block, inline and single style.
 
     Inline `aliases: [X, Y]` is at least as common in Obsidian vaults as the
     block form; reading only the block style silently lost aliases, so links to
@@ -96,6 +100,10 @@ def parse_aliases(frontmatter: str) -> list:
     m = ALIAS_INLINE_RE.search(frontmatter)
     if m:
         return [a.strip().strip('"\'').lower() for a in m.group(1).split(",") if a.strip()]
+    scalar = ALIAS_SCALAR_RE.search(frontmatter)
+    if scalar:
+        alias = scalar.group(1).strip().strip('"\'').lower()
+        return [] if alias in ("", "~", "null") else [alias]
     block = ALIAS_RE.search(frontmatter)
     if not block:
         return []

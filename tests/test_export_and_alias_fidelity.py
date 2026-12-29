@@ -18,6 +18,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +91,27 @@ def test_indented_aliases_still_parse():
 
     got = [a.lower() for a in vault_health.parse_aliases("aliases:\n  - Foo\n  - Bar\n")]
     assert "foo" in got and "bar" in got
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("Old Name", ["old name"]),
+    ('"Old Name"', ["old name"]),
+    ("2026", ["2026"]),
+    ('""', []),
+    ("null", []),
+    ("~", []),
+    ("# none yet", []),
+    ("[Foo, Bar]", ["foo", "bar"]),
+])
+def test_a_single_alias_without_a_list_parses_in_both_tools(value, expected):
+    """`aliases: Old Name` is valid in Obsidian. Both tools returned nothing."""
+    import link_graph
+    import vault_health
+
+    fm = f"type: note\naliases: {value}\ntags: [x]\n"
+    assert vault_health.parse_aliases(fm) == expected
+    assert [a.lower() for a in link_graph._aliases(fm)] == expected
+    assert vault_health.ALIAS_SCALAR_RE.pattern == link_graph.ALIAS_SCALAR_RE.pattern.replace("(?m)^", "^")
 
 
 # --- S14 -------------------------------------------------------------------

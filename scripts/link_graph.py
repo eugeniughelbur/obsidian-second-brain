@@ -57,6 +57,8 @@ INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
 TYPE_RE = re.compile(r"(?m)^type:\s*[\"']?([A-Za-z0-9_-]+)")
 ALIAS_BLOCK_RE = re.compile(r"(?ms)^aliases:\s*\n((?:\s*-\s*.+\n?)+)")
 ALIAS_INLINE_RE = re.compile(r"(?m)^aliases:\s*\[(.+)\]")
+# One alias without a list, `aliases: Old Name`, as in vault_health.py.
+ALIAS_SCALAR_RE = re.compile(r"(?m)^aliases:[ \t]+([^\s\[{|>#].*)$")
 EM_DASH, EN_DASH = "\u2014", "\u2013"
 
 # Typed edges (graph engineering): the vault stores relationships as a named
@@ -162,6 +164,10 @@ def _aliases(fm: str) -> list[str]:
     m = ALIAS_INLINE_RE.search(fm)
     if m:
         out += [a.strip().strip("\"'") for a in m.group(1).split(",")]
+    m = ALIAS_SCALAR_RE.search(fm)
+    if m:
+        alias = m.group(1).strip().strip("\"'")
+        out += [] if alias.lower() in ("~", "null") else [alias]
     m = ALIAS_BLOCK_RE.search(fm)
     if m:
         out += [ln.strip().lstrip("-").strip().strip("\"'") for ln in m.group(1).splitlines() if ln.strip()]
