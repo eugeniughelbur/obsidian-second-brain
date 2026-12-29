@@ -241,14 +241,17 @@ def test_remove_restores_the_original_hooks(cursor):
     assert hooks_file(cursor) == CREW
 
 
-def test_remove_preserves_custom_timeout_with_the_same_command(cursor):
-    config = json.loads(setup(cursor, "--dry-run").stdout)
+def test_setup_refreshes_changed_hook_options_without_duplicates(cursor):
+    assert setup(cursor).returncode == 0
+    installed = hooks_file(cursor)
+    config = hooks_file(cursor)
     config["hooks"]["postToolUse"][-1]["timeout"] = 42
-    del config["hooks"]["preToolUse"]
+    config["hooks"]["preToolUse"][0]["matcher"] = "Bash"
     (cursor / "cursor/hooks.json").write_text(json.dumps(config), encoding="utf-8")
     assert setup(cursor).returncode == 0
+    assert hooks_file(cursor) == installed
     assert setup(cursor, "--remove").returncode == 0
-    assert hooks_file(cursor) == config
+    assert hooks_file(cursor) == CREW
 
 
 def test_moving_hooks_preserves_other_project_installations(cursor):
@@ -274,16 +277,24 @@ def test_moving_hooks_preserves_other_project_installations(cursor):
     assert json.loads(path.read_bytes()) == {"version": 1, "hooks": {}}
 
 
-def test_legacy_commands_survive_installing_another_cursor_project(cursor):
+@pytest.mark.parametrize("reinstall", [False, True])
+def test_legacy_commands_still_remove_a_partial_install_in_another_project(cursor, reinstall):
+    other = cursor / "project/.cursor"
     assert setup(cursor).returncode == 0
-    hooks = hooks_file(cursor)["hooks"]
+    assert setup(cursor, directory=other).returncode == 0
+    config = hooks_file(cursor)
+    hooks = config["hooks"]
     commands = [hooks[event][-1]["command"] for event in ("postToolUse", "preToolUse")]
     state = cursor / "home/.config/obsidian-second-brain/cursor_hooks.json"
     state.write_text(json.dumps({"commands": commands}), encoding="utf-8")
 
-    other = cursor / "project/.cursor"
-    assert setup(cursor, directory=other).returncode == 0
+    del hooks["preToolUse"]
+    hooks["postToolUse"][-1]["timeout"] = 42
+    (cursor / "cursor/hooks.json").write_text(json.dumps(config), encoding="utf-8")
+    if reinstall:
+        assert setup(cursor, directory=other).returncode == 0
     assert setup(cursor, "--remove", directory=other).returncode == 0
+    assert json.loads((other / "hooks.json").read_bytes()) == {"version": 1, "hooks": {}}
     assert setup(cursor, "--remove").returncode == 0
     assert hooks_file(cursor) == CREW
 
