@@ -2,6 +2,7 @@
 description: Undo the last vault-rewriting run - lists recent checkpoints, shows a dry run, restores only after you confirm
 category: meta
 triggers_en: ["undo that", "undo the last run", "roll back the vault", "restore the vault", "undo the save"]
+triggers_fr: ["annule ce que tu viens de faire dans le vault", "annule les derniers changements du vault", "reviens en arrière dans le vault", "remets le vault comme avant"]
 triggers_de: ["das rückgängig machen", "den letzten Lauf rückgängig machen", "Vault zurücksetzen", "Vault wiederherstellen"]
 triggers_es: ["deshaz eso", "deshaz la última ejecución", "revierte el vault", "restaura el vault"]
 triggers_pt: ["desfaça isso", "desfaça a última execução", "reverta o vault", "restaure o vault"]

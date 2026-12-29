@@ -2,6 +2,7 @@
 description: Measure how well vault search finds the right note for a natural-language question - recall@k and MRR, with the concrete failures
 category: meta
 triggers_en: ["evaluate retrieval", "how good is my vault search", "retrieval eval", "test vault search quality", "measure find quality"]
+triggers_fr: ["teste la recherche du vault", "mesure la qualité de la recherche", "est-ce que la recherche du vault marche bien", "la recherche trouve-t-elle les bonnes notes"]
 triggers_de: ["Abrufqualität bewerten", "wie gut ist meine Vault-Suche", "Retrieval-Evaluierung", "Qualität der Vault-Suche testen", "Suchqualität messen"]
 triggers_es: ["evalúa la búsqueda", "qué tal funciona la búsqueda de mi vault", "evaluación de recuperación", "prueba la calidad de la búsqueda", "comprueba si encuentra bien mis notas"]
 triggers_pt: ["avalie a recuperação", "quão boa é a busca do meu vault", "avaliação de recuperação", "teste a qualidade da busca do vault", "meça a qualidade da busca"]

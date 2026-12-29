@@ -2,6 +2,7 @@
 description: Deep-read an X (Twitter) post via Grok x_search - verbatim post, thread, TL;DR, claims, reply sentiment, voices to watch
 category: research
 triggers_en: ["read this x post", "deep read this tweet", "analyze this tweet", "read this thread"]
+triggers_fr: ["lis ce post x", "analyse ce tweet", "décortique ce thread", "que répondent les gens à ce tweet"]
 triggers_de: ["diesen X-Beitrag lesen", "diesen Tweet gründlich lesen", "diesen Tweet analysieren", "diesen Thread lesen"]
 triggers_es: ["léeme este post de x", "profundiza en este tweet", "analiza este tweet", "léeme este hilo"]
 triggers_pt: ["leia este post do x", "leitura profunda deste tweet", "analise este tweet", "leia esta thread"]

@@ -2,6 +2,7 @@
 description: Extract metadata, transcript, and summary from a podcast episode, saved as an AI-first note in the vault
 category: research
 triggers_en: ["summarize this podcast", "podcast episode summary", "extract podcast", "what's in this episode"]
+triggers_fr: ["résume ce podcast", "résume cet épisode", "ça parle de quoi dans cet épisode", "récupère la transcription du podcast"]
 triggers_de: ["diesen Podcast zusammenfassen", "Zusammenfassung der Podcastfolge", "Podcast auswerten", "was steckt in dieser Folge"]
 triggers_es: ["resume este pódcast", "resumen del episodio", "extrae este pódcast", "qué dice este episodio"]
 triggers_pt: ["resuma este podcast", "resumo de episódio de podcast", "extraia este podcast", "o que há neste episódio"]

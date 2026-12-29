@@ -2,6 +2,7 @@
 description: Show or update a kanban board - flags overdue items, updates from conversation
 category: vault
 triggers_en: ["show board", "kanban", "what is on my board", "update board"]
+triggers_fr: ["montre-moi le kanban", "ouvre mon kanban", "il y a quoi sur mon kanban", "mets à jour le kanban"]
 triggers_de: ["zeige mein Board", "Kanban", "was ist auf meinem Board", "Board aktualisieren"]
 triggers_es: ["muestra el tablero", "kanban", "qué hay en mi tablero", "actualiza el tablero", "cómo va mi tablero"]
 triggers_pt: ["mostre o board", "kanban", "o que está no meu board", "atualize o board"]

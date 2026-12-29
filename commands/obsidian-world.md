@@ -2,6 +2,7 @@
 description: Load your identity, values, priorities, and current state in one shot - with progressive context levels to avoid burning tokens
 category: vault
 triggers_en: ["load context", "what is going on", "where am I", "load my world"]
+triggers_fr: ["remets-toi dans le contexte", "charge mon contexte", "rappelle-toi qui je suis", "j'en suis où en ce moment"]
 triggers_de: ["Kontext laden", "was ist gerade los", "wo stehe ich", "meine Welt laden"]
 triggers_es: ["carga el contexto", "qué está pasando", "dónde estoy", "ponme al tanto de todo", "dame el resumen de mi vida"]
 triggers_pt: ["carregue contexto", "o que está acontecendo", "onde estou", "carregue meu mundo"]

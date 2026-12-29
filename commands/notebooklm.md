@@ -2,6 +2,7 @@
 description: Vault-first source-grounded research via Gemini File Search. One command, no browser. The grounded parallel to /research-deep (which is open-web via Perplexity).
 category: research
 triggers_en: ["notebooklm", "research grounded", "ground research in vault", "ask my notebook", "source-grounded research"]
+triggers_fr: ["réponds uniquement à partir de mes sources", "interroge mes sources", "cherche la réponse dans mes documents", "recherche notebooklm"]
 triggers_de: ["NotebookLM", "quellenbasierte Recherche", "Recherche mit meinem Vault", "frag mein Notebook", "Recherche auf Basis meiner Quellen"]
 triggers_es: ["notebooklm", "investigación fundamentada en mis notas", "basa esto en mi vault", "pregúntale a mis notas", "investigación con fuentes propias", "investiga en mis notas"]
 triggers_pt: ["notebooklm", "pesquisa ancorada", "ancore a pesquisa no vault", "pergunte ao meu notebook", "pesquisa ancorada em fontes"]

@@ -2,6 +2,7 @@
 description: Log a wrong answer the agent gave from the vault - fixes the note, records the wrong and right answer, turns it into a search test that reruns every time, and proposes a dated rule when the same mistake repeats
 category: vault
 triggers_en: ["log this wrong answer", "you got that fact wrong", "correct the vault", "add this to the corrections log", "check old corrections"]
+triggers_fr: ["tu t'es trompé dans ta réponse", "ce que tu as dit est faux", "corrige cette erreur dans le vault", "garde une trace de cette erreur", "revérifie les anciennes erreurs"]
 triggers_de: ["diese falsche Antwort festhalten", "das hast du falsch, merk dir die richtige Antwort", "korrigiere das im Vault", "ins Korrekturprotokoll aufnehmen"]
 triggers_es: ["registra esta respuesta incorrecta", "te equivocaste en ese dato", "corrige esto en el vault", "añádelo al registro de correcciones"]
 triggers_pt: ["registre esta resposta errada", "você errou esse dado", "corrija isso no vault", "adicione ao registro de correções"]

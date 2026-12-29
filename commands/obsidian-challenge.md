@@ -2,6 +2,7 @@
 description: Red-team your current idea against your own vault history - finds contradictions, past failures, and flawed assumptions
 category: thinking
 triggers_en: ["challenge this", "grill me on this", "red team my idea", "stress test this"]
+triggers_fr: ["challenge mon idée", "joue l'avocat du diable", "cherche la faille dans mon idée", "dis-moi pourquoi ça ne marchera pas"]
 triggers_de: ["stell das infrage", "nimm mich dazu in die Mangel", "prüfe meine Idee kritisch", "mach einen Stresstest dafür"]
 triggers_es: ["cuestiona esta idea", "ponme a prueba con esto", "haz de abogado del diablo con mi idea", "pon esto a prueba", "dime por qué esto no funcionaría"]
 triggers_pt: ["desafie isto", "questione minha ideia", "faça um red team da minha ideia", "teste esta ideia"]

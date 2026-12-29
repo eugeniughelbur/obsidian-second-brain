@@ -2,6 +2,7 @@
 description: Ingest a source or a resumable folder batch into the vault - update entities, consolidate concepts, and resolve contradictions.
 category: research
 triggers_en: ["ingest this source", "add this article", "import this", "absorb this"]
+triggers_fr: ["intègre cet article au vault", "ajoute cette source au vault", "importe ce document dans le vault", "lis ça et range-le dans mes notes"]
 triggers_de: ["diese Quelle übernehmen", "diesen Artikel hinzufügen", "das importieren", "das in meinen Vault aufnehmen"]
 triggers_es: ["haz una ingesta de esta fuente", "añade este artículo", "importa esto", "absorbe esto", "mete esto al vault", "procesa esta fuente"]
 triggers_pt: ["ingira esta fonte", "adicione este artigo", "importe isto", "absorva isto"]

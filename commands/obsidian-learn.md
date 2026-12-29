@@ -2,6 +2,7 @@
 description: Review vault learnings, prune stale ones, surface active patterns - the vault's lessons compound or expire
 category: thinking
 triggers_en: ["review learnings", "what have I learned", "show lessons", "prune learnings"]
+triggers_fr: ["qu'est-ce que j'ai appris", "montre-moi les leçons tirées", "passe en revue les leçons", "fais le tri dans les leçons"]
 triggers_de: ["Erkenntnisse durchgehen", "was habe ich gelernt", "Lerneffekte zeigen", "Erkenntnisse bereinigen"]
 triggers_es: ["revisa los aprendizajes", "qué he aprendido", "muéstrame las lecciones", "poda los aprendizajes"]
 triggers_pt: ["revise aprendizados", "o que eu aprendi", "mostre lições", "reduza aprendizados"]

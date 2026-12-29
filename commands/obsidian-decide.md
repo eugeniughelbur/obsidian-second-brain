@@ -3,6 +3,7 @@ description: Record decisions - lightweight by default (logged to project notes)
 category: thinking
 trigger-mode: proactive
 triggers_en: ["extract decisions", "log decisions", "what did we decide", "log this decision", "ADR", "record decision", "decision record"]
+triggers_fr: ["on a décidé quoi", "garde une trace de cette décision", "consigne cette décision", "liste les décisions qu'on a prises", "fais un ADR"]
 triggers_de: ["Entscheidungen herausarbeiten", "Entscheidungen festhalten", "was haben wir entschieden", "diese Entscheidung protokollieren", "ADR", "Entscheidung dokumentieren", "Entscheidungsprotokoll"]
 triggers_es: ["saca las decisiones de esta conversación", "registra las decisiones", "¿qué decidimos?", "anota esta decisión", "ADR", "acta de decisión formal"]
 triggers_pt: ["extraia decisões", "registre decisões", "o que decidimos", "registre esta decisão", "adr", "registrar decisão", "registro de decisão"]

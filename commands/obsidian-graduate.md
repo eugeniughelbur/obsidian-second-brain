@@ -2,6 +2,7 @@
 description: Promote an idea fragment into a full project spec with tasks, board entries, and structure
 category: thinking
 triggers_en: ["promote idea", "graduate this to project", "make a project from this", "elevate idea"]
+triggers_fr: ["fais de cette idée un projet", "transforme cette idée en projet", "passe cette idée en projet", "cette idée mérite un vrai projet"]
 triggers_de: ["Idee weiterentwickeln", "das zu einem Projekt machen", "aus dieser Idee ein Projekt machen", "Idee zum Projekt ausbauen"]
 triggers_es: ["promociona esta idea", "convierte esto en proyecto", "haz un proyecto de esto", "eleva esta idea"]
 triggers_pt: ["promova esta ideia", "transforme isto em projeto", "crie um projeto a partir disto", "eleve esta ideia"]

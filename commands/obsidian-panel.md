@@ -2,6 +2,7 @@
 description: Convene a panel of distinct perspectives on a decision - one independent verdict per lens, then a synthesis. A multi-persona complement to /obsidian-challenge
 category: thinking
 triggers_en: ["convene a panel", "advisor panel", "get multiple perspectives on", "panel review", "what would the experts say about"]
+triggers_fr: ["fais débattre plusieurs experts", "qu'en penseraient des experts", "donne-moi plusieurs points de vue sur", "réunis un panel d'experts"]
 triggers_de: ["ein Expertengremium einberufen", "Beratergremium", "mehrere Perspektiven auf", "Expertenrunde", "was würden die Experten dazu sagen"]
 triggers_es: ["convoca un panel", "panel de asesores", "dame varias perspectivas sobre esto", "revisión en panel", "qué dirían los expertos sobre esto"]
 triggers_pt: ["convoque um painel", "painel de especialistas", "obtenha múltiplas perspectivas sobre", "revisão em painel", "o que os especialistas diriam sobre"]

@@ -2,6 +2,7 @@
 description: Scan your vault and generate a _CLAUDE.md operating manual, index.md catalog, and log.md pointer
 category: meta
 triggers_en: ["init vault", "bootstrap vault", "setup vault", "scan vault"]
+triggers_fr: ["initialise le vault", "configure le vault", "prépare mon vault pour l'agent", "génère le _CLAUDE.md du vault"]
 triggers_de: ["Vault einrichten", "Vault initialisieren", "Vault konfigurieren", "Vault scannen"]
 triggers_es: ["inicializa el vault", "arranca el vault", "configura el vault", "escanea el vault", "inicia el vault", "deja listo el vault"]
 triggers_pt: ["inicialize o vault", "bootstrap do vault", "configure o vault", "escaneie o vault"]
