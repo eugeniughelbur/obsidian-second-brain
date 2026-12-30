@@ -43,6 +43,7 @@ from vault_folders import root_folder  # noqa: E402
 
 DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?([^\n]*)", re.MULTILINE)
 TEMPLATE_HEADER = re.compile(r"^##\s+Template\s*$", re.MULTILINE)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
 
 PER_DAY_FRONTMATTER = """---
 type: log
@@ -107,6 +108,29 @@ Example entry:
 """
 
 
+def _log_headers(text: str) -> tuple[list[re.Match[str]], int]:
+    """Find dated headers and the first template outside fences, at their original offsets."""
+    headers = []
+    template_pos = len(text)
+    fence = ""
+    for line in re.finditer(r"^.+", text, re.MULTILINE):
+        marker = FENCE.match(line.group())
+        if marker:
+            run, rest = marker.groups()
+            if fence:
+                if run.startswith(fence) and not rest.strip(" \t\r"):
+                    fence = ""
+            elif run.startswith("~") or "`" not in rest:
+                fence = run
+        elif not fence:
+            start, end = line.span()
+            if date := DATE_HEADER.match(text, start, end):
+                headers.append(date)
+            elif template_pos == len(text) and TEMPLATE_HEADER.match(text, start, end):
+                template_pos = start
+    return headers, template_pos
+
+
 def split_log(text: str) -> dict[str, str]:
     """Return {date: body} for each `## [YYYY-MM-DD]` section in text.
 
@@ -117,9 +141,7 @@ def split_log(text: str) -> dict[str, str]:
     section is dropped - it moves to the new root pointer file).
     """
     sections: dict[str, list[str]] = {}
-    headers = list(DATE_HEADER.finditer(text))
-    template_match = TEMPLATE_HEADER.search(text)
-    template_pos = template_match.start() if template_match else len(text)
+    headers, template_pos = _log_headers(text)
 
     for i, m in enumerate(headers):
         date = m.group(1)
@@ -150,8 +172,8 @@ PREVIOUS_POINTER = re.compile(
 
 def preamble_leftover(text: str) -> str:
     """Return user text above the first dated header, minus frontmatter and a lone `# ` title."""
-    first = DATE_HEADER.search(text)
-    pre = text[: first.start()] if first else ""
+    headers, _ = _log_headers(text)
+    pre = text[: headers[0].start()] if headers else ""
     previous = PREVIOUS_POINTER.match(pre)
     if previous:
         rest = pre[previous.end():].lstrip("\n")

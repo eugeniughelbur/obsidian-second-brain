@@ -26,6 +26,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 TWO_DAY_LOG = """---
@@ -164,6 +166,31 @@ def test_a_header_with_only_a_date_is_not_copied(tmp_path: Path) -> None:
     assert _entries(vault, "2026-01-03") == "- saved\n"
 
 
+@pytest.mark.parametrize("example", [
+    "```markdown\n## Template\n```",
+    "~~~markdown\n## Template\n~~~",
+    "```\n## [1999-01-01]\nexample line\n```",
+    "  ~~~~markdown\n~~~\n```\n~~~~ text\n## 1999-01-01\nexample line\n  ~~~~~  ",
+])
+def test_fenced_headings_stay_in_the_original_day(tmp_path: Path, example: str) -> None:
+    vault = _vault(tmp_path)
+    first = f"real start\n{example}\nKEEP-ME\n"
+    (vault / "log.md").write_text(
+        f"# Log\n\n## [2026-12-01]\n\n{first}"
+        "## [2026-12-02]\nother day\n## Template\nexample only\n",
+        encoding="utf-8",
+    )
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert sorted(p.name for p in (vault / "Logs").glob("*.md")) == [
+        "2026-12-01.md", "2026-12-02.md",
+    ]
+    assert _entries(vault, "2026-12-01") == first
+    assert _entries(vault, "2026-12-02") == "other day\n"
+
+
 PRESERVED = (
     "## Preserved from the old log.md\n\n"
     "> Kept verbatim from log.md before the split. The instructions above replace any it gives.\n\n"
@@ -227,6 +254,21 @@ def test_an_old_init_header_is_carried_not_refused(tmp_path: Path) -> None:
     pointer = (vault / "log.md").read_text(encoding="utf-8")
     assert pointer.endswith(f"\n{PRESERVED}{preamble}")
     assert _entries(vault, "2026-01-01").startswith("## [2026-01-01] init |")
+
+
+def test_a_fenced_date_in_the_preamble_stays_in_the_pointer(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    preamble = "Example:\n```markdown\n## [1999-01-01]\n```\nUndated note.\n"
+    (vault / "log.md").write_text(
+        f"# Log\n\n{preamble}\n## [2026-12-01]\nreal entry\n", encoding="utf-8"
+    )
+
+    result = _run(vault)
+
+    assert result.returncode == 0, result.stderr
+    assert (vault / "log.md").read_text(encoding="utf-8").endswith(f"{PRESERVED}{preamble}")
+    assert not (vault / "Logs" / "1999-01-01.md").exists()
+    assert _entries(vault, "2026-12-01") == "real entry\n"
 
 
 def test_a_fenced_block_not_on_line_one_is_user_text(tmp_path: Path) -> None:
