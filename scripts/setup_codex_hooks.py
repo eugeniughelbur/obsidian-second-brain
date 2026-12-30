@@ -54,6 +54,13 @@ HANDLERS = (
 )
 
 
+def configure_output() -> None:
+    """Windows pipes may default to a code page that cannot print a resolved path."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def codex_home(override: str | None) -> Path:
     if override:
         return Path(override).expanduser()
@@ -139,6 +146,7 @@ def merge(config: dict, wanted: list[tuple[str, str, str]], previous: set[str]) 
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--codex-home", help="Codex config folder (default: $CODEX_HOME or ~/.codex)")
     ap.add_argument(

@@ -196,7 +196,7 @@ def setup(tmp_path: Path, *args: str):
     env["CODEX_HOME"] = str(tmp_path / "codex")
     return subprocess.run(
         [sys.executable, str(SETUP), *args],
-        env=env, capture_output=True, text=True, check=False,
+        env=env, capture_output=True, check=False,
     )
 
 
@@ -223,7 +223,7 @@ def test_setup_adds_both_handlers_and_keeps_other_hooks(codex):
     assert post["hooks"][0]["command"].endswith("validate-ai-first.sh")
     assert pre["matcher"] == "^Bash$"
     assert pre["hooks"][0]["command"].endswith("vault-first-nudge.sh")
-    assert "/hooks" in result.stdout
+    assert b"/hooks" in result.stdout
 
 
 def test_setup_is_idempotent(codex):
@@ -249,6 +249,34 @@ def test_remove_restores_the_original_hooks(codex):
     setup(codex)
     assert setup(codex, "--remove").returncode == 0
     assert hooks_file(codex) == CREW
+
+
+@pytest.mark.parametrize(("codec", "name"), [("cp1252", "\u4e2d\u6587"), ("cp936", "\U0001f4d2")])
+def test_setup_emits_utf8_on_legacy_pipes(tmp_path, monkeypatch, codec, name):
+    project = tmp_path / name
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PYTHONIOENCODING", codec)
+    target = (project / "codex/hooks.json").resolve()
+    args = ("--codex-home", "codex")
+
+    installed = setup(tmp_path, *args)
+    assert installed.returncode == 0, installed.stderr
+    assert str(target) in installed.stdout.decode("utf-8")
+
+    for script in ("validate-ai-first.sh", "vault-first-nudge.sh"):
+        (project / script).touch()
+    before = target.read_bytes()
+    preview = setup(tmp_path, *args, "--dry-run", "--hooks-dir", ".")
+    assert preview.returncode == 0, preview.stderr
+    hooks = json.loads(preview.stdout.decode("utf-8"))["hooks"]
+    assert name in hooks["PostToolUse"][0]["hooks"][0]["command"]
+    assert target.read_bytes() == before
+
+    removed = setup(tmp_path, *args, "--remove")
+    assert removed.returncode == 0, removed.stderr
+    assert str(target) in removed.stdout.decode("utf-8")
+    assert hooks_file(project)["hooks"] == {}
 
 
 @pytest.mark.parametrize("edit", ["timeout", "old_matcher"])
@@ -324,9 +352,12 @@ def test_dry_run_writes_nothing(codex):
     assert not (codex / "home/.config/obsidian-second-brain/codex_hooks.json").exists()
 
 
-def test_missing_hook_files_change_nothing(codex, tmp_path):
-    result = setup(codex, "--hooks-dir", str(tmp_path / "nowhere"))
+def test_missing_hook_files_change_nothing(codex, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    missing = codex / "\u811a\u672c"
+    result = setup(codex, "--hooks-dir", str(missing))
     assert result.returncode == 1
+    assert str(missing.resolve()) in result.stderr.decode("utf-8")
     assert hooks_file(codex) == CREW
 
 
