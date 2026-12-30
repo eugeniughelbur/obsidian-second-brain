@@ -160,13 +160,16 @@ def test_undo_apply_restores_recreates_and_removes(vault, tmp_path):
     assert git(vault, "status", "--porcelain", tmp_path=tmp_path) == ""
 
 
-def test_undo_refuses_user_edited_files_and_restores_the_rest(vault, tmp_path):
+def test_undo_refuses_user_edited_files_and_restores_the_rest(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "2")
     cp_id = cp(vault, tmp_path, "begin", "--label", "x")["id"]
     simulate_run(vault)
     cp(vault, tmp_path, "end", cp_id)
-    # The user keeps working after the run.
+    # Later edits fill the last checkpoint slot. Undo the oldest entry.
+    newer = cp(vault, tmp_path, "begin")["id"]
     write(vault, "People/Ada.md", "ada edited by the user\n")
     write(vault, "Synthesis/New.md", "user extended the new page\n")
+    cp(vault, tmp_path, "end", newer)
 
     result = cp(vault, tmp_path, "undo", cp_id, "--apply")
 
@@ -177,6 +180,8 @@ def test_undo_refuses_user_edited_files_and_restores_the_rest(vault, tmp_path):
     assert read(vault, "Synthesis/New.md") == "user extended the new page\n"
     assert read(vault, "Projects/Alpha.md") == "alpha v1\n"
     assert result["restore"] == ["Projects/Alpha.md"]
+    listed = cp(vault, tmp_path, "list")["checkpoints"]
+    assert [c["id"] for c in listed] == [result["undo_checkpoint"], newer]
 
 
 def test_undo_refuses_a_deleted_note_the_user_recreated(vault, tmp_path):
@@ -560,7 +565,8 @@ def test_works_in_a_repo_with_no_commits_yet(tmp_path):
     assert not (root / "b.md").exists()
 
 
-def test_undo_of_an_undo(vault, tmp_path):
+def test_undo_of_an_undo(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "1")
     cp_id = cp(vault, tmp_path, "begin", "--label", "x")["id"]
     simulate_run(vault)
     cp(vault, tmp_path, "end", cp_id)
@@ -569,6 +575,7 @@ def test_undo_of_an_undo(vault, tmp_path):
     safety = first["undo_checkpoint"]
     assert read(vault, "People/Ada.md") == "ada v1\n"
     listed = {c["id"]: c for c in cp(vault, tmp_path, "list")["checkpoints"]}
+    assert list(listed) == [safety]
     assert listed[safety]["label"] == f"undo-{cp_id}"
     assert listed[safety]["has_after"] is True, "the safety checkpoint must be closed"
     assert listed[safety]["files_changed"] == 3
@@ -580,6 +587,40 @@ def test_undo_of_an_undo(vault, tmp_path):
     assert read(vault, "People/Ada.md") == "ada REWRITTEN\n"
     assert not (vault / "Projects/Alpha.md").exists()
     assert read(vault, "Synthesis/New.md") == "new page\n"
+
+
+def test_failed_undo_keeps_the_source_checkpoint_for_retry(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "1")
+    cp_id = cp(vault, tmp_path, "begin")["id"]
+    simulate_run(vault)
+    cp(vault, tmp_path, "end", cp_id)
+
+    # Snapshots use a private index, but git restore needs the real index lock.
+    lock = vault / ".git" / "index.lock"
+    lock.touch()
+    failed = cp(vault, tmp_path, "undo", cp_id, "--apply", rc=1)
+    lock.unlink()
+    assert "index.lock" in failed["error"]
+
+    retry = cp(vault, tmp_path, "undo", cp_id, "--apply")
+    assert read(vault, "People/Ada.md") == "ada v1\n"
+    listed = cp(vault, tmp_path, "list")["checkpoints"]
+    assert [c["id"] for c in listed] == [retry["undo_checkpoint"]]
+
+
+def test_undo_rejects_zero_retention_before_writing(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "1")
+    cp_id = cp(vault, tmp_path, "begin")["id"]
+    write(vault, "People/Ada.md", "changed\n")
+    cp(vault, tmp_path, "end", cp_id)
+    refs = git(vault, "for-each-ref", tmp_path=tmp_path)
+
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "0")
+    assert cp(vault, tmp_path, "undo", cp_id)["restore"] == ["People/Ada.md"]
+    failed = cp(vault, tmp_path, "undo", cp_id, "--apply", rc=1)
+    assert "OSB_CHECKPOINT_KEEP" in failed["error"]
+    assert read(vault, "People/Ada.md") == "changed\n"
+    assert git(vault, "for-each-ref", tmp_path=tmp_path) == refs
 
 
 def test_undo_twice_is_a_no_op(vault, tmp_path):
