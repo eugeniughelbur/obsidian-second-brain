@@ -333,8 +333,13 @@ def test_hook_read_leaves_the_rest_unread_for_the_next_event(sandbox):
 
 def test_identical_copies_that_do_not_fit_are_not_promised_again(sandbox):
     """Printing a line consumes its identical copies, so the note must not offer them."""
-    for _ in range(15):
-        add("codex", "same long job " + "y" * 570)
+    _, folder = sandbox
+    add("codex", "same long job " + "y" * 570)
+    # Copy the stored line: each `add` stamps HH:MM, so 15 adds that ran across
+    # a minute change were not identical and this test failed by chance (#536).
+    [log] = folder.glob("20*.md")
+    text = log.read_text(encoding="utf-8")
+    log.write_text(text + (text.splitlines()[-1] + "\n") * 14, encoding="utf-8")
     first = hook_context("claude")
     shown = [line for line in first.splitlines() if "same long job" in line]
     assert shown and len(shown) < 15
