@@ -26,6 +26,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 TWO_DAY_LOG = """---
@@ -168,6 +170,58 @@ PRESERVED = (
     "## Preserved from the old log.md\n\n"
     "> Kept verbatim from log.md before the split. The instructions above replace any it gives.\n\n"
 )
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        "Before the example.\n```markdown\n## Template\n```",
+        "  ~~~text\n## [1999-01-01] sample\n  ~~~~",
+        "   ````\n```\n~~~~\n````text\n## Template\n   `````",
+    ],
+)
+def test_fenced_headers_and_following_text_stay_in_their_day(tmp_path: Path, example: str) -> None:
+    vault = _vault(tmp_path)
+    body = f"{example}\nKeep this entry.\n"
+    (vault / "log.md").write_text(
+        f"## [2026-01-01]\n\n{body}##\u00a02026-01-02\nNext day.\n## Template\nPlaceholder.\n",
+        encoding="utf-8",
+    )
+
+    assert _run(vault).returncode == 0
+    assert _entries(vault, "2026-01-01") == body
+    assert _entries(vault, "2026-01-02") == "Next day.\n"
+    assert not (vault / "Logs" / "1999-01-01.md").exists()
+
+
+def test_fenced_date_in_the_preamble_survives_a_rerun(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    log = vault / "log.md"
+    example = "Example:\n```md\n## 1999-01-01\n```\nKeep this too.\n"
+    log.write_text(f"# Log\n{example}\n## 2026-01-01\nOne.\n", encoding="utf-8")
+
+    assert _run(vault).returncode == 0
+    pointer = log.read_text(encoding="utf-8")
+    assert pointer.endswith(PRESERVED + example)
+    log.write_text(pointer + "\n## 2026-01-02\nTwo.\n", encoding="utf-8")
+    assert _run(vault).returncode == 0
+    assert log.read_text(encoding="utf-8") == pointer
+    assert not (vault / "Logs" / "1999-01-01.md").exists()
+
+
+@pytest.mark.parametrize("closing", ["~~~\n", ""])
+def test_only_fenced_dates_leave_the_log_untouched(tmp_path: Path, closing: str) -> None:
+    vault = _vault(tmp_path)
+    log = vault / "log.md"
+    original = f"~~~md\n## [1999-01-01] example\n{closing}"
+    log.write_text(original, encoding="utf-8")
+
+    for args in (("--dry-run",), ()):
+        result = _run(vault, *args)
+        assert result.returncode == 1
+        assert "nothing to migrate" in result.stderr
+        assert log.read_text(encoding="utf-8") == original
+        assert not (vault / "Logs").exists()
 
 
 def test_text_above_the_first_dated_header_is_kept_in_the_pointer(tmp_path: Path) -> None:
