@@ -589,6 +589,40 @@ def test_undo_of_an_undo(vault, tmp_path, monkeypatch):
     assert read(vault, "Synthesis/New.md") == "new page\n"
 
 
+def test_failed_undo_keeps_the_source_checkpoint_for_retry(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "1")
+    cp_id = cp(vault, tmp_path, "begin")["id"]
+    simulate_run(vault)
+    cp(vault, tmp_path, "end", cp_id)
+
+    # Snapshots use a private index, but git restore needs the real index lock.
+    lock = vault / ".git" / "index.lock"
+    lock.touch()
+    failed = cp(vault, tmp_path, "undo", cp_id, "--apply", rc=1)
+    lock.unlink()
+    assert "index.lock" in failed["error"]
+
+    retry = cp(vault, tmp_path, "undo", cp_id, "--apply")
+    assert read(vault, "People/Ada.md") == "ada v1\n"
+    listed = cp(vault, tmp_path, "list")["checkpoints"]
+    assert [c["id"] for c in listed] == [retry["undo_checkpoint"]]
+
+
+def test_undo_rejects_zero_retention_before_writing(vault, tmp_path, monkeypatch):
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "1")
+    cp_id = cp(vault, tmp_path, "begin")["id"]
+    write(vault, "People/Ada.md", "changed\n")
+    cp(vault, tmp_path, "end", cp_id)
+    refs = git(vault, "for-each-ref", tmp_path=tmp_path)
+
+    monkeypatch.setenv("OSB_CHECKPOINT_KEEP", "0")
+    assert cp(vault, tmp_path, "undo", cp_id)["restore"] == ["People/Ada.md"]
+    failed = cp(vault, tmp_path, "undo", cp_id, "--apply", rc=1)
+    assert "OSB_CHECKPOINT_KEEP" in failed["error"]
+    assert read(vault, "People/Ada.md") == "changed\n"
+    assert git(vault, "for-each-ref", tmp_path=tmp_path) == refs
+
+
 def test_undo_twice_is_a_no_op(vault, tmp_path):
     cp_id = cp(vault, tmp_path, "begin", "--label", "x")["id"]
     simulate_run(vault)
