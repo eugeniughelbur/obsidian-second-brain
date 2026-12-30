@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+import yaml
+
 from .config import VAULT_PATH
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -102,9 +104,28 @@ def _yaml_scalar(v: Any) -> str:
         return str(v)
     s = str(v)
     if any(c in s for c in [":", "#", "\n", '"', "'", "[", "]", "{", "}"]) or s.strip() != s:
-        s = s.replace('"', '\\"')
-        return f'"{s}"'
-    return s
+        return _quoted(s)
+    return s if not s or _safe_unquoted(s) else _quoted(s)
+
+
+def _quoted(s: str) -> str:
+    # The backslash goes first: the later escapes add backslashes of their own.
+    for char, escape in (("\\", "\\\\"), ('"', '\\"'), ("\n", "\\n"), ("\r", "\\r"), ("\t", "\\t")):
+        s = s.replace(char, escape)
+    return f'"{s}"'
+
+
+def _safe_unquoted(s: str) -> bool:
+    """False when YAML cannot read `s` without quotes, or reads another word.
+
+    One value like `*NEW* update` makes every field of the note unreadable.
+    Dates and numbers stay unquoted, so Obsidian keeps their property type.
+    """
+    try:
+        got = yaml.safe_load(f"k: {s}")["k"]
+    except (yaml.YAMLError, ValueError):  # ValueError: a date such as 2026-13-45
+        return False
+    return got == s or not (got is None or isinstance(got, bool))
 
 
 def obsidian_uri(note_path: Path) -> str:

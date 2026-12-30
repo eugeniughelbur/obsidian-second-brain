@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A video or episode title can no longer make a research note's fields unreadable.** A title such as `*NEW* update` or `@name explains` was written without quotes, and a backslash was not escaped, so YAML could not read any field of the note. `/youtube`, `/podcast`, `/research`, `/research-deep` and `/x-pulse` share the fix in `scripts/research/lib/vault.py`. Dates and numbers are written as before. New tests in `tests/test_research_note_fields.py`.
 - **`/youtube` names the note without a key (#534, by @pushkarsingh32).** With a transcript but no `YOUTUBE_API_KEY` or Tapline metadata, the note was saved as `Video <id>` by `(unknown channel)`. Title and channel now come from YouTube's oEmbed address. `YOUTUBE_API_KEY` and Tapline still win, and a video with neither transcript nor metadata still stops. New tests in `tests/test_youtube_title_fallback.py`.
 - **`vault_health.py` reads a single tag written without a list (#525, by @daTuzzo).** `tags: concept` gave no tag, so the taxonomy and tag syntax checks skipped it. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_taxonomy_audit.py`.
 - **`link_graph.py` stops reading aliases at the end of the alias list (#525, by @daTuzzo).** The next key and its values became aliases too: with `tags:` and `- concept` below the list, `[[concept]]` linked to that note. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_link_graph_mirror.py`.
