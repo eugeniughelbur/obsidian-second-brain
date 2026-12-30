@@ -76,9 +76,21 @@ _STOPWORDS = frozenset(
 # discards the result - a 2-char CJK word is a full word, not noise (issue #159).
 # Match CJK runs explicitly so they can be indexed as overlapping character
 # bigrams (unigram when the run is a single char) instead of being dropped.
-_CJK_RE = re.compile(
-    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af\uff66-\uff9d]+"
+_CJK_CLASS = (
+    r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af\uff66-\uff9d"
 )
+_CJK_RE = re.compile(f"[{_CJK_CLASS}]+")
+# Extra East Asian `\w` ranges (Hangul Jamo for macOS NFD filenames, compat Jamo,
+# Bopomofo, iteration/repeat marks, halfwidth Hangul, CJK Ext-B..I) excluded from
+# title word boundaries only so `_query_terms()` bigram splitting stays unchanged.
+_EXTRA_EAST_ASIAN_CLASS = (
+    r"\u1100-\u11ff\u3005\u3031-\u3035\u3100-\u312f\u3130-\u318f\u31a0-\u31bf"
+    r"\u31f0-\u31ff\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc\U00020000-\U000323af"
+)
+# Python's `\b` treats `_` and CJK characters as word characters, so `\bdocker`
+# misses CJK-adjacent ASCII and `\bmemory` misses `agent_memory`. Excluding only
+# non-CJK word letters/digits keeps those boundaries clean (issue #519).
+_NON_CJK_WORD_CHAR = rf"[^\W_{_CJK_CLASS}{_EXTRA_EAST_ASIAN_CLASS}]"
 
 
 def _query_terms(query: str, *, drop_stopwords: bool = True) -> List[str]:
@@ -107,6 +119,40 @@ def _query_terms(query: str, *, drop_stopwords: bool = True) -> List[str]:
             seen.add(t)
             out.append(t)
     return out
+
+
+def _title_term_pattern(term: str) -> Optional[re.Pattern[str]]:
+    """Build a word-start matcher (up to 3 trailing word chars) for a title term.
+
+    Returns None for empty terms or terms containing CJK characters, which stay
+    on substring counting so bigram overlap continues to work.
+    """
+    if not term or _CJK_RE.search(term):
+        return None
+    if not term.isascii():
+        term = unicodedata.normalize("NFC", term)
+    w = _NON_CJK_WORD_CHAR
+    return re.compile(rf"(?<!{w}){re.escape(term)}{w}{{0,3}}(?!{w})")
+
+
+def _count_title_term(
+    title_low: str,
+    term: str,
+    pattern: Optional[re.Pattern[str]],
+) -> int:
+    """Count title matches for a term using word-start matching on non-CJK terms."""
+    if not term:
+        return 0
+    if pattern is None:
+        return title_low.count(term)
+    if not term.isascii():
+        term = unicodedata.normalize("NFC", term)
+    if not title_low.isascii():
+        title_low = unicodedata.normalize("NFC", title_low)
+    if term not in title_low:
+        return 0
+    return len(pattern.findall(title_low))
+
 
 _SEARCH_DEWEIGHT_PREFIXES = ("raw/",)
 _SEARCH_DEWEIGHT_FILES = {"log.md"}
@@ -556,10 +602,10 @@ _INDEX_CACHE: Dict[str, Any] = {}
 # where searches run back to back: the eval harness does one per case, and
 # /obsidian-find is interactive.
 #
-# Deliberately NOT an inverted term index. Scoring uses `low.count(term)`, which
-# is substring matching - "run" matches "running" - so tokenizing would change
-# results, and the retrieval numbers in scripts/eval/BASELINE.md are the contract.
-# This caches the inputs to the existing scorer and changes no ranking.
+# Deliberately NOT an inverted term index. Body scoring uses `low.count(term)`,
+# which is substring matching - "run" matches "running" - while title scoring
+# uses word-start matching with up to 3 trailing word chars (`_count_title_term`)
+# to prevent mid-word title hijacks while keeping plurals (issue #519).
 #
 # Keyed on (mtime_ns, size) so an edited note is re-read on the next search.
 # Bounded by total cached characters, evicting oldest-first, so a very large
@@ -837,6 +883,7 @@ def search(
     if semantic is None and len(terms) == 1:
         semantic = False
     limit = max(1, min(int(limit), 20))
+    title_matchers = [(t, _title_term_pattern(t)) for t in terms]
     scored: List[Dict[str, Any]] = []
     # Every note the scan reached, scoring or not. The staleness check diffs
     # this against the index for free rather than walking the vault a second time.
@@ -856,18 +903,24 @@ def search(
         # the term in its title. log1p saturates repeated mentions; dividing the body
         # contribution by a length factor stops long notes winning on sheer volume.
         # Title matches stay a strong, length-independent signal.
-        title_score = 0.0
-        body_score = 0.0
-        for t in terms:
-            tc = title_low.count(t)
-            if tc:
-                title_score += 5.0 * (1.0 + math.log1p(tc))
-            bc = low.count(t)
-            if bc:
-                body_score += 1.0 + math.log1p(bc)
-        score = title_score + (body_score / length_norm) if _SEARCH_LENGTH_NORM else float(
-            sum(low.count(t) + 5 * title_low.count(t) for t in terms)
-        )
+        if _SEARCH_LENGTH_NORM:
+            title_score = 0.0
+            body_score = 0.0
+            for t, pat in title_matchers:
+                tc = _count_title_term(title_low, t, pat)
+                if tc:
+                    title_score += 5.0 * (1.0 + math.log1p(tc))
+                bc = low.count(t)
+                if bc:
+                    body_score += 1.0 + math.log1p(bc)
+            score = title_score + (body_score / length_norm)
+        else:
+            score = float(
+                sum(
+                    low.count(t) + 5 * _count_title_term(title_low, t, pat)
+                    for t, pat in title_matchers
+                )
+            )
         if score:
             rel = md.relative_to(vault).as_posix()
             # static_weight folds the de-weight prefix, type weight and stale

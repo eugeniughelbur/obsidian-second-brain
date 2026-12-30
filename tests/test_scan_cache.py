@@ -8,9 +8,10 @@ A cache over a search path has exactly two ways to be wrong, and both are worse
 than the slowness it replaces: serving stale content after an edit, and growing
 without bound on a large vault. Both are tested here.
 
-Deliberately not an inverted term index: scoring uses `low.count(term)`, which
-is substring matching, so tokenizing would change results and the numbers in
-scripts/eval/BASELINE.md are the contract.
+Deliberately not an inverted term index: body scoring uses `low.count(term)`
+substring matching, while title scoring uses word-start matching with up to 3
+trailing word chars (`_count_title_term`, issue #519). This caches the inputs
+to the scorer without changing ranking.
 """
 
 from __future__ import annotations
