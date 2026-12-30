@@ -116,16 +116,23 @@ Example entry:
 def _headers(text: str) -> Iterator[re.Match[str]]:
     """Yield date and template headers outside code, keeping offsets into the original log."""
     fence = ""
+    fenced_dates: list[re.Match[str]] = []
     for match in LOG_MARKER.finditer(text):
         marker = match["fence"]
         if fence:
             # A closer uses the same character at least as many times, with no info string.
             if marker and marker.startswith(fence) and not match["info"].strip(" \t\r"):
                 fence = ""
+                fenced_dates.clear()
+            elif match["date"]:
+                fenced_dates.append(match)
         elif not marker:
             yield match
         elif marker.startswith("~") or "`" not in match["info"]:
             fence = marker
+    # A fence that never closes would pull every later day into one file, so the dates
+    # after it count. `## Template` still does not: it would drop the text below it.
+    yield from fenced_dates
 
 
 def split_log(text: str) -> dict[str, str]:

@@ -234,11 +234,41 @@ def test_fenced_date_in_the_preamble_survives_a_rerun(tmp_path: Path) -> None:
     assert not (vault / "Logs" / "1999-01-01.md").exists()
 
 
-@pytest.mark.parametrize("closing", ["~~~\n", ""])
-def test_only_fenced_dates_leave_the_log_untouched(tmp_path: Path, closing: str) -> None:
+@pytest.mark.parametrize(
+    "opening",
+    ["```\ncut off", "```markdown\n```python\nx = 1\n```\n```", "- item\n    ```\n    code\n```"],
+    ids=["never closed", "nested", "opener indented as code"],
+)
+def test_days_after_a_fence_that_never_closes_keep_their_own_files(
+    tmp_path: Path, opening: str
+) -> None:
+    vault = _vault(tmp_path)
+    (vault / "log.md").write_text(
+        f"## [2026-01-01]\n{opening}\n## Template\nKeep this.\n"
+        "## [2026-01-02]\nTwo.\n## [2026-01-03]\nThree.\n",
+        encoding="utf-8",
+    )
+
+    assert _run(vault).returncode == 0
+    assert _entries(vault, "2026-01-01") == f"{opening}\n## Template\nKeep this.\n"
+    assert _entries(vault, "2026-01-02") == "Two.\n"
+    assert _entries(vault, "2026-01-03") == "Three.\n"
+
+
+def test_an_open_fence_above_the_first_day_does_not_stop_the_migration(tmp_path: Path) -> None:
     vault = _vault(tmp_path)
     log = vault / "log.md"
-    original = f"~~~md\n## [1999-01-01] example\n{closing}"
+    log.write_text("# Log\n```\nOld note.\n\n## [2026-01-01]\nOne.\n", encoding="utf-8")
+
+    assert _run(vault).returncode == 0
+    assert log.read_text(encoding="utf-8").endswith(PRESERVED + "```\nOld note.\n")
+    assert _entries(vault, "2026-01-01") == "One.\n"
+
+
+def test_only_fenced_dates_leave_the_log_untouched(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    log = vault / "log.md"
+    original = "~~~md\n## [1999-01-01] example\n~~~\n"
     log.write_text(original, encoding="utf-8")
 
     for args in (("--dry-run",), ()):
