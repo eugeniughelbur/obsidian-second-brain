@@ -214,11 +214,16 @@ def _meta(ctx: Ctx, ref: str) -> dict[str, str]:
     return meta
 
 
-def begin(ctx: Ctx, label: str) -> dict:
+def _snapshot_before(ctx: Ctx, label: str) -> str:
     when = _now()
     cp_id = _new_id(ctx, when)
     commit = _commit(ctx, _build_tree(ctx), _message("before", label, ctx, when))
     _git(ctx.vault, "update-ref", _ref(cp_id, "before"), commit)
+    return cp_id
+
+
+def begin(ctx: Ctx, label: str) -> dict:
+    cp_id = _snapshot_before(ctx, label)
     pruned = prune(ctx, _keep_default())["pruned"]
     return {"ok": True, "id": cp_id, "label": label, "pruned": pruned}
 
@@ -458,7 +463,12 @@ def undo(ctx: Ctx, cp_id: str, apply: bool) -> dict:
         result["note"] = "dry run: nothing changed, re-run with --apply to restore"
         return result
 
-    safety = begin(ctx, f"undo-{cp_id}")["id"]
+    keep = _keep_default()
+    if keep == 0:
+        raise CheckpointError("Set OSB_CHECKPOINT_KEEP to at least 1 for a safety checkpoint")
+
+    # The oldest checkpoint may be our restore source. Prune only after undo succeeds.
+    safety = _snapshot_before(ctx, f"undo-{cp_id}")
     try:
         if plan["restore"]:
             paths = b"\0".join(os.fsencode(p) for p in plan["restore"])
@@ -480,6 +490,7 @@ def undo(ctx: Ctx, cp_id: str, apply: bool) -> dict:
             _remove_empty_parents(ctx, rel)
     finally:
         end(ctx, safety)
+    prune(ctx, keep)
     result["applied"] = True
     result["undo_checkpoint"] = safety
     return result
