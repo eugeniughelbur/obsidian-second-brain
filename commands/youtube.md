@@ -26,7 +26,7 @@ Use the obsidian-second-brain skill. Execute `/youtube [url] [--visual]`:
 
 3. The script:
    - Extracts the transcript via `youtube-transcript-api` (free, no API key).
-   - If `YOUTUBE_API_KEY` is set, also fetches title, channel, view/like counts, top comments. Otherwise skips metadata silently.
+   - If `YOUTUBE_API_KEY` is set, also fetches title, channel, view/like counts, top comments. Without a YouTube or Tapline key, only the title and channel are filled in, from YouTube's oEmbed address.
    - Sends the transcript (and optional comments) for AI-first summarization: Gemini (`gemini-2.5-flash`, generous free tier) when `GEMINI_API_KEY` is set, otherwise Grok; a Gemini failure falls back to Grok automatically.
    - Returns: TL;DR, Key Points, Notable Quotes, Themes & Topics, Comment Sentiment, Worth Following Up On.
    - With `--visual`: downloads the video (yt-dlp, <=720p) and extracts one frame per scene change (ffmpeg scene detection, not a fixed timer), so visual substance is captured. Hero frames are copied into the vault and embedded in the note; the full keyframe set is left on disk for you to read. Requires `yt-dlp` and `ffmpeg` on PATH (`brew install yt-dlp ffmpeg`). If either is missing or download fails, the visual layer is skipped with a warning and the transcript summary still saves.

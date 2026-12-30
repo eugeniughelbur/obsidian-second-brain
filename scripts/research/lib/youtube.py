@@ -6,14 +6,16 @@
 
 Transcripts work without an API key (youtube-transcript-api).
 Metadata + comments require YOUTUBE_API_KEY (free tier of YouTube Data API v3).
+Title + channel alone come from YouTube's oEmbed address, without a key.
 """
 
 import re
 from typing import Any
 
-from . import tapline
+from . import http, tapline
 from .config import YOUTUBE_API_KEY, get_optional
 
+_OEMBED_URL = "https://www.youtube.com/oembed"
 _REQUEST_URL = re.compile(r"https?://\S+")
 _KEY_PARAM = re.compile(r"(?i)\b(key|api_key|apikey|access_token)=[^&\s\"'<>]+")
 
@@ -130,6 +132,30 @@ def get_video_metadata(video_id: str) -> dict[str, Any] | None:
     except Exception as e:
         print(f"[YouTube metadata error: {_api_error_summary(e)}]")
         return None
+
+
+def get_title_and_channel(video_id: str) -> dict[str, str]:
+    """Title and channel from YouTube's oEmbed address, no API key. Empty dict if unavailable.
+
+    Not metadata: it has no date, description or counts, so a caller must not
+    take this answer as proof that the video could be read."""
+    try:
+        resp = http.get_session(retries=1).get(
+            _OEMBED_URL,
+            params={"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"},
+            # The session User-Agent carries RESEARCH_CONTACT_EMAIL; YouTube gets the bare name.
+            headers={"User-Agent": http.USER_AGENT_BASE},
+            timeout=http.DEFAULT_TIMEOUT,
+        )
+        if resp.status_code != 200:
+            return {}
+        body = resp.json()
+    except Exception:
+        return {}
+    if not isinstance(body, dict):
+        return {}
+    found = {"title": body.get("title"), "channel": body.get("author_name")}
+    return {k: v.strip() for k, v in found.items() if isinstance(v, str) and v.strip()}
 
 
 def get_top_comments(video_id: str, max_results: int = 20) -> list[dict[str, Any]]:
