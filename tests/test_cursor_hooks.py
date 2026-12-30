@@ -179,7 +179,7 @@ def setup(tmp_path: Path, *args: str, directory: Path | None = None, **extra_env
     env.update(extra_env)
     return subprocess.run(
         [sys.executable, str(SETUP), "--cursor-dir", str(directory or tmp_path / "cursor"), *args],
-        env=env, capture_output=True, text=True, check=False,
+        env=env, capture_output=True, check=False,
     )
 
 
@@ -239,6 +239,34 @@ def test_remove_restores_the_original_hooks(cursor):
     setup(cursor)
     assert setup(cursor, "--remove").returncode == 0
     assert hooks_file(cursor) == CREW
+
+
+@pytest.mark.parametrize(("codec", "name"), [("cp1252", "\u4e2d\u6587"), ("cp936", "\U0001f4d2")])
+def test_setup_emits_utf8_on_legacy_pipes(tmp_path, monkeypatch, codec, name):
+    project = tmp_path / name
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setenv("PYTHONIOENCODING", codec)
+    directory = Path("cursor")
+    target = (project / directory / "hooks.json").resolve()
+
+    installed = setup(tmp_path, directory=directory)
+    assert installed.returncode == 0, installed.stderr
+    assert str(target) in installed.stdout.decode("utf-8")
+
+    for script in ("validate-ai-first.sh", "vault-first-nudge.sh"):
+        (project / script).touch()
+    before = target.read_bytes()
+    preview = setup(tmp_path, "--dry-run", "--hooks-dir", ".", directory=directory)
+    assert preview.returncode == 0, preview.stderr
+    hooks = json.loads(preview.stdout.decode("utf-8"))["hooks"]
+    assert name in hooks["postToolUse"][0]["command"]
+    assert target.read_bytes() == before
+
+    removed = setup(tmp_path, "--remove", directory=directory)
+    assert removed.returncode == 0, removed.stderr
+    assert str(target) in removed.stdout.decode("utf-8")
+    assert hooks_file(project)["hooks"] == {}
 
 
 def test_setup_refreshes_changed_hook_options_without_duplicates(cursor):
@@ -307,8 +335,12 @@ def test_dry_run_writes_nothing(cursor):
     assert not (cursor / "home/.config/obsidian-second-brain/cursor_hooks.json").exists()
 
 
-def test_missing_hook_files_change_nothing(cursor, tmp_path):
-    assert setup(cursor, "--hooks-dir", str(tmp_path / "nowhere")).returncode == 1
+def test_missing_hook_files_change_nothing(cursor, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    missing = cursor / "\u811a\u672c"
+    result = setup(cursor, "--hooks-dir", str(missing))
+    assert result.returncode == 1
+    assert str(missing.resolve()) in result.stderr.decode("utf-8")
     assert hooks_file(cursor) == CREW
 
 
@@ -332,7 +364,7 @@ def test_setup_writes_nothing_beside_the_claude_code_plugin(cursor):
     plugin_home(cursor)
     result = setup(cursor)
     assert result.returncode == 0
-    assert "Third-Party Imports" in result.stdout
+    assert b"Third-Party Imports" in result.stdout
     assert hooks_file(cursor) == CREW
 
 
@@ -342,7 +374,7 @@ def test_setup_writes_nothing_beside_a_plugin_under_claude_config_dir(cursor):
     plugin_home(cursor, config)
     result = setup(cursor, CLAUDE_CONFIG_DIR=str(config))
     assert result.returncode == 0
-    assert "Third-Party Imports" in result.stdout
+    assert b"Third-Party Imports" in result.stdout
     assert hooks_file(cursor) == CREW
 
 
