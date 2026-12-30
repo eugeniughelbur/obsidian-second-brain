@@ -45,7 +45,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osb_env  # noqa: E402  (depends on the sys.path insert above)
-from setup_codex_hooks import command_for, read_json, update_commands, write_atomic  # noqa: E402
+from setup_codex_hooks import (  # noqa: E402
+    command_for,
+    configure_output,
+    read_json,
+    update_commands,
+    write_atomic,
+)
 
 STATE_FILE = "cursor_hooks.json"
 VALIDATOR = "validate-ai-first.sh"
@@ -108,6 +114,7 @@ def merge(config: dict, wanted: list[tuple[str, str, str, int]], previous: set[s
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument(
         "--cursor-dir",
