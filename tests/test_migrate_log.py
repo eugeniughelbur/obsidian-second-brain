@@ -194,6 +194,36 @@ def test_fenced_headers_and_following_text_stay_in_their_day(tmp_path: Path, exa
     assert not (vault / "Logs" / "1999-01-01.md").exists()
 
 
+def test_fenced_date_in_the_preamble_survives_a_rerun(tmp_path: Path) -> None:
+    vault = _vault(tmp_path)
+    log = vault / "log.md"
+    example = "Example:\n```md\n## 1999-01-01\n```\nKeep this too.\n"
+    log.write_text(f"# Log\n{example}\n## 2026-01-01\nOne.\n", encoding="utf-8")
+
+    assert _run(vault).returncode == 0
+    pointer = log.read_text(encoding="utf-8")
+    assert pointer.endswith(PRESERVED + example)
+    log.write_text(pointer + "\n## 2026-01-02\nTwo.\n", encoding="utf-8")
+    assert _run(vault).returncode == 0
+    assert log.read_text(encoding="utf-8") == pointer
+    assert not (vault / "Logs" / "1999-01-01.md").exists()
+
+
+@pytest.mark.parametrize("closing", ["~~~\n", ""])
+def test_only_fenced_dates_leave_the_log_untouched(tmp_path: Path, closing: str) -> None:
+    vault = _vault(tmp_path)
+    log = vault / "log.md"
+    original = f"~~~md\n## [1999-01-01] example\n{closing}"
+    log.write_text(original, encoding="utf-8")
+
+    for args in (("--dry-run",), ()):
+        result = _run(vault, *args)
+        assert result.returncode == 1
+        assert "nothing to migrate" in result.stderr
+        assert log.read_text(encoding="utf-8") == original
+        assert not (vault / "Logs").exists()
+
+
 def test_text_above_the_first_dated_header_is_kept_in_the_pointer(tmp_path: Path) -> None:
     """The issue's reproduction: the undated note was in neither output file."""
     plain = _vault(tmp_path / "plain")
