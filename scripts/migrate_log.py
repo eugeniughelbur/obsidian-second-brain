@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator
 from datetime import date as _date
 from pathlib import Path
 
@@ -41,8 +42,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from note_io import write_exact  # noqa: E402
 from vault_folders import root_folder  # noqa: E402
 
-DATE_HEADER = re.compile(r"^##\s+\[?(\d{4}-\d{2}-\d{2})\]?([^\n]*)", re.MULTILINE)
-TEMPLATE_HEADER = re.compile(r"^##\s+Template\s*$", re.MULTILINE)
+# Keep Unicode spacing after ##, but never join a bare ## to the next line.
+LOG_MARKER = re.compile(
+    r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)"
+    r"|^##[^\S\r\n]+\[?(?P<date>\d{4}-\d{2}-\d{2})\]?(?P<entry>.*)"
+    r"|^##[^\S\r\n]+Template[^\S\r\n]*\r?$",
+    re.MULTILINE,
+)
 
 PER_DAY_FRONTMATTER = """---
 type: log
@@ -107,6 +113,21 @@ Example entry:
 """
 
 
+def _headers(text: str) -> Iterator[re.Match[str]]:
+    """Yield date and template headers outside code, keeping offsets into the original log."""
+    fence = ""
+    for match in LOG_MARKER.finditer(text):
+        marker = match["fence"]
+        if fence:
+            # A closer uses the same character at least as many times, with no info string.
+            if marker and marker.startswith(fence) and not match["info"].strip(" \t\r"):
+                fence = ""
+        elif not marker:
+            yield match
+        elif marker.startswith("~") or "`" not in match["info"]:
+            fence = marker
+
+
 def split_log(text: str) -> dict[str, str]:
     """Return {date: body} for each `## [YYYY-MM-DD]` section in text.
 
@@ -117,18 +138,26 @@ def split_log(text: str) -> dict[str, str]:
     section is dropped - it moves to the new root pointer file).
     """
     sections: dict[str, list[str]] = {}
-    headers = list(DATE_HEADER.finditer(text))
-    template_match = TEMPLATE_HEADER.search(text)
-    template_pos = template_match.start() if template_match else len(text)
+    headers = []
+    template_pos = len(text)
+    for header in _headers(text):
+        if header["date"]:
+            headers.append(header)
+        else:
+            template_pos = min(template_pos, header.start())
 
     for i, m in enumerate(headers):
-        date = m.group(1)
+        date = m["date"]
         body_start = m.end()
         # Section ends at next date header or at the template marker
         next_header_pos = headers[i + 1].start() if i + 1 < len(headers) else len(text)
         body_end = min(next_header_pos, template_pos) if body_start < template_pos else next_header_pos
-        entry_start = m.start() if m.group(2).strip() else body_start
-        body = text[entry_start:body_end].strip()
+        entry_start = m.start() if m["entry"].strip() else body_start
+        raw = text[entry_start:body_end]
+        body = raw.strip()
+        if body.startswith(("```", "~~~")):
+            # The opening fence's indentation controls how its contents render.
+            body = re.sub(r"\A(?:[ \t]*\r?\n)+", "", raw).rstrip()
         if body:
             sections.setdefault(date, []).append(body)
 
@@ -150,7 +179,7 @@ PREVIOUS_POINTER = re.compile(
 
 def preamble_leftover(text: str) -> str:
     """Return user text above the first dated header, minus frontmatter and a lone `# ` title."""
-    first = DATE_HEADER.search(text)
+    first = next((m for m in _headers(text) if m["date"]), None)
     pre = text[: first.start()] if first else ""
     previous = PREVIOUS_POINTER.match(pre)
     if previous:
