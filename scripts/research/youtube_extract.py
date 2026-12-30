@@ -7,7 +7,7 @@
 
 Transcript: free, no API key needed (youtube-transcript-api).
 Metadata + comments: free, requires YOUTUBE_API_KEY (Data API v3).
-Without YOUTUBE_API_KEY: transcript-only mode.
+Without YOUTUBE_API_KEY or a Tapline key: transcript, title and channel only.
 
 Then summarizes via Grok (cheap call, no live_search).
 
@@ -169,8 +169,10 @@ def main(argv: list[str]) -> int:
         print("❌ Could not fetch transcript or metadata. Is the video public and does it have captions?", file=sys.stderr)
         return 1
 
-    title = (metadata or {}).get("title") or f"Video {video_id}"
-    channel = (metadata or {}).get("channel") or "(unknown channel)"
+    # Asked after the stop above: a title alone is not metadata.
+    named = {} if (metadata or {}).get("title") else youtube.get_title_and_channel(video_id)
+    title = (metadata or {}).get("title") or named.get("title") or f"Video {video_id}"
+    channel = (metadata or {}).get("channel") or named.get("channel") or "(unknown channel)"
     published = (metadata or {}).get("published_at") or "(unknown date)"
 
     # Visual layer (opt-in). Run before the summary so failures surface early.

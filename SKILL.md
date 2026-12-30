@@ -1094,7 +1094,7 @@ Steps:
 1. Parse video ID from URL or 11-char ID
 2. Run `uv run -m scripts.research.youtube_extract "<url>"` (add `--visual` for the frame layer, `--max-frames N` to cap frames read, default 24)
 3. Fetches transcript via `youtube-transcript-api`
-4. If `YOUTUBE_API_KEY` set: also fetches title, channel, view counts, top comments
+4. If `YOUTUBE_API_KEY` set: also fetches title, channel, view counts, top comments. Without it or a Tapline key: title and channel only, from YouTube's oEmbed address
 5. Sends transcript + comments to Gemini (Grok fallback) for AI-first summary: TL;DR, Key Points, Notable Quotes, Themes, Comment Sentiment, Worth Following Up On
 6. **Default save: auto-saves** to `Research/YouTube/YYYY-MM-DD - <video-title-slug>.md`
 
