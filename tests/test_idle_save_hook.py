@@ -182,6 +182,12 @@ def test_disabled_hook_exits_before_starting_python(box):
     ({"OBSIDIAN_IDLE_SAVE_ENABLED": "0"}, "flag off"),
     ({"OBSIDIAN_IDLE_SAVE_CHILD": "1"}, "the save's own Claude run"),
     ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, "a headless claude -p run"),
+    ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli", "OBSIDIAN_IDLE_SAVE_HEADLESS": "0"},
+     "a headless run with the opt-in off"),
+    ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli", "OBSIDIAN_IDLE_SAVE_HEADLESS": "1",
+      "OBSIDIAN_IDLE_SAVE_CHILD": "1"}, "the save's own run, headless runs opted in"),
+    ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli", "OBSIDIAN_IDLE_SAVE_HEADLESS": "1",
+      "OBSIDIAN_IDLE_SAVE_ENABLED": "0"}, "headless runs opted in, idle save off"),
     ({"OBSIDIAN_VAULT_PATH": "/no/such/vault"}, "no vault"),
 ])
 def test_hook_arms_nothing_when_it_should_not(box, extra, why):
@@ -269,6 +275,15 @@ def test_session_end_saves_at_once(box):
     bodies = box.wait_for_calls(1)
     assert len(bodies) == 1 and "END-USER" in bodies[0]
     assert box.runs()[-2]["trigger"] == "end"
+
+
+@posix_only
+def test_a_headless_run_that_opts_in_is_saved(box):
+    box.add(*chat("HEADLESS"))
+    box.hook("SessionEnd", CLAUDE_CODE_ENTRYPOINT="sdk-cli", OBSIDIAN_IDLE_SAVE_HEADLESS="1")
+    bodies = box.wait_for_calls(1)
+    assert len(bodies) == 1 and "HEADLESS-USER" in bodies[0]
+    assert "CHILD=1" in bodies[0], "the save of a headless run must still carry the marker"
 
 
 # ── only new turns, only said aloud ──────────────────────────────────────────

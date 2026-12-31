@@ -252,7 +252,9 @@ log_run "starting" summary_chars "${#SUMMARY}" hints_chars "${#PROJECT_HINTS}"
   # so it is not used for this restriction: with --dangerously-skip-permissions
   # it would leave Bash, WebFetch, and WebSearch available. MCP tools are not
   # covered by --tools; --strict-mcp-config with no --mcp-config keeps them out.
-  claude --dangerously-skip-permissions --strict-mcp-config \
+  # The marker keeps idle save from saving this run, also when the user opted
+  # headless runs in with OBSIDIAN_IDLE_SAVE_HEADLESS=1.
+  OBSIDIAN_IDLE_SAVE_CHILD=1 claude --dangerously-skip-permissions --strict-mcp-config \
     --tools "Read,Write,Edit,Glob,Grep" \
     -p < "$PROMPT_FILE" >> "$BG_LOG" 2>&1
   EXIT_CODE=$?

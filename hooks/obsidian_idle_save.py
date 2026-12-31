@@ -39,10 +39,12 @@ Guard rails:
     environment (the env section of ~/.claude/settings.json).
   - The save runs Claude, which would fire Stop again. The child runs with
     every hook off (--settings disableAllHooks), carries
-    OBSIDIAN_IDLE_SAVE_CHILD=1 and keeps no transcript. Any headless run
-    (CLAUDE_CODE_ENTRYPOINT=sdk-*) is skipped too, so a save never saves itself
-    or the PostCompact background agent's run, and the user's own hooks
-    (sounds, loggers, reply checks) do not fire on every save.
+    OBSIDIAN_IDLE_SAVE_CHILD=1 and keeps no transcript. The PostCompact
+    background agent's run carries the same marker, so neither is ever saved,
+    and the user's own hooks (sounds, loggers, reply checks) do not fire on
+    every save.
+  - Other headless runs (CLAUDE_CODE_ENTRYPOINT=sdk-*) are skipped unless
+    OBSIDIAN_IDLE_SAVE_HEADLESS=1 is in their environment.
   - One save at a time across all sessions, so two never edit one daily note
     at once. A stale lock (older than the run timeout) is reclaimed.
   - Filesystem tools only, no Bash, no network, no MCP. Add or update only.
@@ -62,6 +64,10 @@ Knobs (environment, all optional):
                                 after a save or an explicit completion can pass.
   OBSIDIAN_IDLE_SAVE_MAX_CHARS  cut the middle of longer excerpts. Default 120000.
   OBSIDIAN_IDLE_SAVE_GIT_IDS    1 includes confirmed Git commit IDs. Off by default.
+  OBSIDIAN_IDLE_SAVE_HEADLESS   1 also saves headless runs (`claude -p`, Agent
+                                SDK). Off by default. Set it in the environment
+                                of the runs to save, not in settings.json,
+                                where it would apply to every headless run.
   OBSIDIAN_IDLE_SAVE_MODEL      model for the save. Default sonnet. "default"
                                 uses whatever Claude Code would pick.
   OBSIDIAN_IDLE_SAVE_TIMEOUT    seconds before a save is stopped. Default 1200.
@@ -104,6 +110,7 @@ import osb_env  # noqa: E402
 
 ENABLE_KEY = "OBSIDIAN_IDLE_SAVE_ENABLED"
 CHILD_KEY = "OBSIDIAN_IDLE_SAVE_CHILD"
+HEADLESS_KEY = "OBSIDIAN_IDLE_SAVE_HEADLESS"
 TOOLS = "Read,Write,Edit,Glob,Grep"
 NO_HOOKS = json.dumps({"disableAllHooks": True})
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -301,9 +308,12 @@ def skip_reason() -> str | None:
         return "child"
     if os.environ.get(ENABLE_KEY, "").strip() != "1":
         return "disabled"
-    # Headless runs (`claude -p`, Agent SDK scripts) are other tools at work,
-    # including the PostCompact background agent. Saving them would save a save.
-    if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
+    # Headless runs (`claude -p`, Agent SDK scripts) are other tools at work, so
+    # they are skipped unless their launcher opts in. The PostCompact background
+    # agent sets CHILD_KEY and never gets this far. Environment only, like
+    # ENABLE_KEY: a line in the config file would opt in every headless run.
+    if (os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-")
+            and os.environ.get(HEADLESS_KEY, "").strip() != "1"):
         return "headless"
     return None
 
