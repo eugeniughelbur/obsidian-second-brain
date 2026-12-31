@@ -36,6 +36,7 @@ Resolve the other side of a pair from the health scan and write it:
         --merged-body-file /tmp/merged-body.md --apply
 """
 import argparse
+import json
 import sys
 from dataclasses import dataclass, field
 from datetime import date
@@ -64,6 +65,8 @@ def _bare_safe(s: str) -> bool:
         return False
     if s[0] in _UNSAFE_LEAD:
         return False
+    if any(c in s for c in "\n\r\t"):
+        return False
     return ": " not in s and not s.endswith(":") and " #" not in s
 
 
@@ -77,23 +80,32 @@ def _scalar(v) -> str:
     s = str(v)
     if _bare_safe(s):
         return s
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    # A JSON string is a valid double-quoted YAML scalar, line breaks included.
+    return json.dumps(s, ensure_ascii=False)
+
+
+def _dump_item(v, indent: int) -> str:
+    """Render one list item. A mapping, such as a `timeline:` entry, stays a mapping."""
+    pad = "  " * indent
+    if isinstance(v, dict) and v:
+        block = "\n".join(_dump_entry(k, sv, indent + 1) for k, sv in v.items())
+        return f"{pad}- {block.lstrip()}"
+    return f"{pad}- {_scalar(v)}"
 
 
 def _dump_entry(key: str, v, indent: int = 0) -> str:
     """Render one `key: value` frontmatter entry, block style.
 
-    Handles the three shapes a merge ever produces: a plain scalar, a flat list
-    (tags, aliases, related-projects, ...), and one-or-more levels of dict
-    (merged_from, and any relations:-style block a source note already carried).
-    List items are assumed scalar - no schema in ai-first-rules.md uses a list
-    of objects. Extend here if one ever does.
+    Handles the four shapes a merge ever produces: a plain scalar, a flat list
+    (tags, aliases, related-projects, ...), a list of mappings (`timeline:` in
+    references/vault-schema.md), and one-or-more levels of dict (merged_from,
+    and any relations:-style block a source note already carried).
     """
     pad = "  " * indent
     if isinstance(v, list):
         if not v:
             return f"{pad}{key}: []"
-        items = "\n".join(f"{pad}  - {_scalar(i)}" for i in v)
+        items = "\n".join(_dump_item(i, indent + 1) for i in v)
         return f"{pad}{key}:\n{items}"
     if isinstance(v, dict):
         if not v:
