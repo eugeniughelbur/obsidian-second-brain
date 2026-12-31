@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from unittest.mock import patch
+
 import pytest
 import yaml
 
@@ -17,6 +20,37 @@ def vault(monkeypatch, tmp_path):
 
 def _fields(path):
     return yaml.safe_load(path.read_text(encoding="utf-8").split("---\n")[1])
+
+
+def test_same_slug_keeps_both_topics_and_refreshes_the_right_one(vault):
+    def save(topic, body):
+        return vault.write_note("research", topic, {"type": "research", "topic": topic}, body)
+
+    with patch.object(vault, "datetime") as clock:
+        clock.now.return_value = datetime(2026, 3, 10)
+        first = save("C++ performance", "First report")
+        original = first.read_bytes()
+        second = save("C# performance", "Second report")
+        assert first.name == "2026-03-10 - c performance.md"
+        assert first.read_bytes() == original
+        assert _fields(second)["topic"] == "C# performance"
+        assert save("C# performance", "Updated report") == second
+        assert "Updated report" in second.read_text(encoding="utf-8")
+        assert first.read_bytes() == original
+
+
+@pytest.mark.parametrize("command, key", [("youtube", "video-id"), ("podcast", "guid")])
+def test_identical_titles_have_distinct_notes(vault, command, key):
+    def save(source_id):
+        fields = {"type": command, key: source_id}
+        return vault.write_note(command, "Weekly update", fields, "Summary")
+
+    with patch.object(vault, "datetime") as clock:
+        clock.now.return_value = datetime(2026, 3, 10)
+        first = save("a1b2c3d4e5f")
+        second = save("g6h7i8j9k0l")
+        assert first != second
+        assert save("a1b2c3d4e5f") == first
 
 
 @pytest.mark.parametrize("title", [

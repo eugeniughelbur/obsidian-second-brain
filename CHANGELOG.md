@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Distinct research notes can now share a title or filename stem.** Saving `C# performance` after `C++ performance` on the same day used to replace the first note. The second now gets a numbered filename. Running the same research again still updates its own note.
 - **A video or episode title can no longer make a research note's fields unreadable.** A title such as `*NEW* update` or `@name explains` was written without quotes, and a backslash was not escaped, so YAML could not read any field of the note. `/youtube`, `/podcast`, `/research`, `/research-deep` and `/x-pulse` share the fix in `scripts/research/lib/vault.py`. Dates and numbers are written as before. New tests in `tests/test_research_note_fields.py`.
 - **`/youtube` names the note without a key (#534, by @pushkarsingh32).** With a transcript but no `YOUTUBE_API_KEY` or Tapline metadata, the note was saved as `Video <id>` by `(unknown channel)`. Title and channel now come from YouTube's oEmbed address. `YOUTUBE_API_KEY` and Tapline still win, and a video with neither transcript nor metadata still stops. New tests in `tests/test_youtube_title_fallback.py`.
 - **`vault_health.py` reads a single tag written without a list (#525, by @daTuzzo).** `tags: concept` gave no tag, so the taxonomy and tag syntax checks skipped it. New tests in `tests/test_export_and_alias_fidelity.py` and `tests/test_taxonomy_audit.py`.
