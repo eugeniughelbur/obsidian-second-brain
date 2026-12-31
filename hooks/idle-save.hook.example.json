@@ -38,6 +38,11 @@
 //                                 (macOS osascript, Linux notify-send; off by
 //                                 default)
 //
+// Headless runs (claude -p, Agent SDK) are skipped. To save the runs of one
+// script or app, set OBSIDIAN_IDLE_SAVE_HEADLESS=1 in the environment it
+// starts Claude with. In the "env" section above it would apply to every
+// headless run.
+//
 // Each save is one extra Claude run, billed like any other.
 //
 // To DISABLE again: set OBSIDIAN_IDLE_SAVE_ENABLED to "0" (or remove it). The

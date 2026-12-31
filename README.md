@@ -655,6 +655,8 @@ Stop -> 5 min quiet -> obsidian-idle-save.sh -> claude -p (headless) -> vault up
 
 To include Git commit IDs in idle saves, set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1`. This is off by default. Only an ID from a matching successful commit summary is included. Command text, subjects and raw output stay out.
 
+Headless runs (`claude -p`, Agent SDK) are skipped. To save the runs of one script or app, set `OBSIDIAN_IDLE_SAVE_HEADLESS=1` in the environment it starts Claude with. This is off by default.
+
 **What arming it costs.** The headless run uses `--dangerously-skip-permissions`, because nobody is there to approve each write. That is why the agent ships inert and stays opt-in. Its tool surface is restricted with `--tools "Read,Write,Edit,Glob,Grep"` (the flag that removes every other built-in tool, not just pre-approves these) and no MCP servers are loaded, so it cannot run shell commands or reach the network, and it only adds and updates - it never deletes or merges. If that trade is not one you want, leave it off; every other command works without it.
 
 **Protect existing captures during idle save.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS=codex,imported` to keep matching notes in `Inbox/` link-only. The idle save then uses temporary file permissions and `dontAsk` in place of the default permission bypass. The list is built at the start of each save. [Setup and limits](SKILL.md#idle-save-stop--sessionend-hook).

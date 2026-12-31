@@ -32,7 +32,7 @@ def _run_hook(stdin: str, env_extra: dict, tmp_path: Path) -> subprocess.Complet
     # summary now arrives on stdin rather than in "$@".
     stub.write_text(
         "#!/usr/bin/env bash\n"
-        f'{{ echo "CWD=$(pwd -W 2>/dev/null || pwd)"; printf \'ARG=%s\\n\' "$@"; echo "STDIN<<<"; cat; }} > "{record}"\n',
+        f'{{ echo "CWD=$(pwd -W 2>/dev/null || pwd)"; echo "CHILD=${{OBSIDIAN_IDLE_SAVE_CHILD:-}}"; printf \'ARG=%s\\n\' "$@"; echo "STDIN<<<"; cat; }} > "{record}"\n',
         encoding="utf-8",
     )
     stub.chmod(0o755)
@@ -275,6 +275,23 @@ def test_launch_uses_strict_mcp_config(tmp_path):
         time.sleep(0.1)
     body = record.read_text(encoding="utf-8")
     assert "ARG=--strict-mcp-config" in body, "headless run must enforce filesystem-only MCP"
+
+
+def test_agent_run_is_marked_so_idle_save_skips_it(tmp_path):
+    """With OBSIDIAN_IDLE_SAVE_HEADLESS=1 idle save no longer skips headless
+    runs, so only this marker keeps it from saving the agent's own run."""
+    vault = tmp_path / "vault"; vault.mkdir()
+    r = _run_hook(json.dumps({"compact_summary": "shipped the widget"}), {
+        "OBSIDIAN_VAULT_PATH": str(vault), "OBSIDIAN_BG_AGENT_ENABLED": "1",
+        "OBSIDIAN_IDLE_SAVE_HEADLESS": "1", "OBSIDIAN_IDLE_SAVE_CHILD": "",
+    }, tmp_path)
+    assert r.returncode == 0
+    record = tmp_path / "claude-invocation.txt"
+    for _ in range(50):  # the spawn is async by design
+        if record.exists() and "STDIN<<<" in record.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.1)
+    assert "CHILD=1" in record.read_text(encoding="utf-8").splitlines()
 
 
 def test_summary_reaches_the_prompt_fenced_as_untrusted_data(tmp_path):

@@ -1373,9 +1373,11 @@ In T3 Code a reply may arrive through `send_to_user` alone. Idle save and the op
 
 **Optional Git commit IDs.** Set `OBSIDIAN_IDLE_SAVE_GIT_IDS=1` to include commit IDs in idle saves. This is off by default. The hook matches a single Bash or PowerShell `git commit` call (including `git -C <directory> commit`) to its successful result by tool ID. It keeps only the hexadecimal ID from one recognizable Git summary. Quiet commits without a summary, compound commands, ambiguous results and standalone HEAD lookups are skipped. An ID alone provides no evidence of a push. The session archive is unchanged.
 
+**Headless runs.** Runs started with `claude -p` or the Agent SDK are skipped. To save the runs of one script or app, set `OBSIDIAN_IDLE_SAVE_HEADLESS=1` in the environment it starts Claude with. This is off by default. In the `env` section of `settings.json` it would apply to every headless run.
+
 **Debugging:** every decision is one JSON line in `<vault>/.claude-runs/YYYY-MM-DD.jsonl` with `"hook": "idle-save"` (`starting`, `completed`, `failed`, `too_small`, `busy`). The headless run's own output is in `~/.config/obsidian-second-brain/idle-save/run.log`.
 
-**Safety:** same limits as the PostCompact agent: filesystem tools only, no MCP, add or update only. The save also runs with every hook off, so your own hooks do not fire on each save. One save runs at a time across all sessions. It skips headless runs, so it never saves its own run or the PostCompact agent's.
+**Safety:** same limits as the PostCompact agent: filesystem tools only, no MCP, add or update only. The save also runs with every hook off, so your own hooks do not fire on each save. One save runs at a time across all sessions. Its own run and the PostCompact agent's carry `OBSIDIAN_IDLE_SAVE_CHILD=1`, so neither is ever saved.
 
 **Optional capture protection.** Set `OBSIDIAN_IDLE_SAVE_PROTECT_TAGS=codex,imported` to keep existing Markdown captures with either tag under `Inbox/` link-only. Use comma-separated tag names containing letters, digits, underscores, hyphens or slashes. The hook matches whole frontmatter tags case-insensitively in a scalar, inline list or block list. It ignores mentions in the body. Leave the setting unset for the usual behavior.
 
