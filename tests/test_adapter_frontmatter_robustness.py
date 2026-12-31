@@ -108,3 +108,40 @@ def test_crlf_line_endings_still_parse(tmp_path):
     f.write_bytes(PLAIN.replace("\n", "\r\n").encode("utf-8"))
     assert _call("parse_frontmatter", f, "description").strip() == "Save the conversation to the vault."
     assert "Step one." in _call("command_body", f)
+
+
+# The match is on the first body line and the rest is bigger than any pipe
+# buffer, so a reader that stops at the match leaves awk writing to a closed pipe.
+LONG_TAIL = "More text to read.\n" * 20_000
+
+
+def _build_call(adapter: str, call: str) -> subprocess.CompletedProcess:
+    """Run a helper with the shell options scripts/build.sh sets."""
+    cmd = f'set -eo pipefail; source "{LIB}"; source "{REPO_ROOT}/adapters/{adapter}/adapter.sh"; {call}'
+    return subprocess.run([BASH, "-c", cmd], capture_output=True, text=True, check=False)
+
+
+def test_a_long_command_with_its_own_title_gets_no_second_one(tmp_path):
+    f = tmp_path / "crew.md"
+    f.write_text("---\ndescription: Shared log.\n---\n# Crew\n" + LONG_TAIL, encoding="utf-8")
+    result = _build_call("agent-skills", f'emit_skill_title "{f}" crew')
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_long_command_without_a_title_still_gets_one(tmp_path):
+    f = tmp_path / "crew.md"
+    f.write_text("---\ndescription: Shared log.\n---\n## Steps\n" + LONG_TAIL, encoding="utf-8")
+    result = _build_call("agent-skills", f'emit_skill_title "{f}" crew')
+    assert (result.returncode, result.stdout) == (0, "# Crew\n\n"), result.stderr
+
+
+@pytest.mark.parametrize("description, first_line, takes_args", [
+    ("Save a note.", "Use /save <topic>.", True),
+    ("Save a note about <topic>.", "Step one.", True),
+    ("Save a note.", "Step one.", False),
+])
+def test_pi_finds_the_argument_of_a_long_command(tmp_path, description, first_line, takes_args):
+    f = tmp_path / "save.md"
+    f.write_text(f"---\ndescription: {description}\n---\n{first_line}\n" + LONG_TAIL, encoding="utf-8")
+    result = _build_call("pi", f'if _pi_command_takes_args "{f}"; then echo yes; else echo no; fi')
+    assert result.stdout.split() == ["yes" if takes_args else "no"], result.stderr
