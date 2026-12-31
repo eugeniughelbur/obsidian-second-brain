@@ -116,7 +116,7 @@ def _dump_entry(key: str, v, indent: int = 0) -> str:
 
 
 def dump_frontmatter(fm: dict) -> str:
-    """The inverse of export_okf.parse_note's yaml.safe_load - there is no
+    """The inverse of export_okf.parse_note - there is no
     existing serializer in this repo (yaml.dump's default style does not match
     the hand-tuned conventions in CLAUDE.md), so this writes clean text
     directly instead of reformatting through PyYAML."""

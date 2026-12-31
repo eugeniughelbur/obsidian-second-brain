@@ -578,3 +578,60 @@ def test_multi_line_value_keeps_the_frontmatter_readable(tmp_path):
     fm = yaml.safe_load((vault / "Canonical.md").read_text(encoding="utf-8").split("---")[1])
     assert fm["summary"] == "First line\nSecond line"
     assert fm["status"] == "exploring"
+
+
+UNQUOTED_CANONICAL = """---
+date: 2026-03-02
+type: person
+company: [[Northwind Labs]]
+related:
+  - "[[Tidewater]]"
+  - [[Lisbon Office|Lisbon]]
+  - [[Acme, Inc]]
+  - [[1.10]]
+timeline:
+  - fact: Joined Northwind Labs
+    source: [[2026-02-20]]
+ai-first: true
+---
+"""
+
+UNQUOTED_RETIRED = """---
+date: 2026-03-02
+type: person
+company: "[[Northwind Labs]]"
+related: [[[Tidewater]], "[[Acme, Inc]]", [[Mira's Notes]]]
+ai-first: true
+---
+"""
+
+
+def test_links_written_without_quotes_stay_links(tmp_path):
+    """YAML reads `- [[Northwind Labs]]` as a list inside a list, so the merged
+    note got `"[['Northwind Labs']]"`, a link to nothing. A dated link came out as
+    `datetime.date(...)`, and the same link quoted on the other note was kept
+    twice or reported as a conflict."""
+    vault = _vault(tmp_path)
+    _write_pair(vault, canonical=UNQUOTED_CANONICAL, retired=UNQUOTED_RETIRED)
+    body_file = tmp_path / "body.md"
+    body_file.write_text(MERGED_BODY, encoding="utf-8")
+
+    result = _run(
+        "--path", str(vault),
+        "--canonical", "Canonical.md",
+        "--retire", "Retired.md",
+        "--merged-body-file", str(body_file),
+        "--apply",
+    )
+    assert result.returncode == 0, result.stderr
+    fm = yaml.safe_load((vault / "Canonical.md").read_text(encoding="utf-8").split("---")[1])
+    assert fm["company"] == "[[Northwind Labs]]"
+    assert fm["related"] == [
+        "[[Tidewater]]",
+        "[[Lisbon Office|Lisbon]]",
+        "[[Acme, Inc]]",
+        "[[1.10]]",
+        "[[Mira's Notes]]",
+    ]
+    assert fm["timeline"] == [{"fact": "Joined Northwind Labs", "source": "[[2026-02-20]]"}]
+    assert "merged_from" not in fm, "the same link with and without quotes is not a conflict"

@@ -183,6 +183,20 @@ def test_sources_move_to_frontmatter_and_resolve_like_body_links(tmp_path):
     )
 
 
+def test_a_source_link_without_quotes_is_exported(tmp_path):
+    """YAML reads `- [[Cited]]` as a list inside a list, so the source matched no
+    note and was dropped from the bundle without a word."""
+    vault = _v02_vault(tmp_path)
+    for name, sources in (("Listed", "\n  - [[Cited]]"), ("Single", " [[Cited]]")):
+        (vault / "Knowledge" / f"{name}.md").write_text(
+            f"---\ntype: decision\ndate: 2026-07-12\nsources:{sources}\n---\n\nChosen.\n",
+            encoding="utf-8",
+        )
+    assert _run_export(vault).returncode == 0
+    assert "  - resource: Cited.md" in _exported(vault, "Knowledge/Listed.md")
+    assert "  - resource: Cited.md" in _exported(vault, "Knowledge/Single.md")
+
+
 def test_a_note_with_no_sources_gets_no_sources_key(tmp_path):
     vault = _v02_vault(tmp_path)
     assert _run_export(vault).returncode == 0
