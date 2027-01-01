@@ -308,6 +308,11 @@ PR_UPDATE = ("Update on pull request #12 (https://github.com/example/demo/pull/1
 ORCA = ("---- From: ORCA:ITEMS (orca:items) (status) ----\n"
         'Subject: Orca checked back (item 12 "Example")\nPlease review.')
 
+SCHEDULED = ('[T3 Code: scheduled task "scheduled-task:1" sent this prompt, not the user typing '
+             "in this chat.]\n\nCheck the queue.")
+DELEGATED = ("Delegated task node:delegated-task:a (Two images) in child thread "
+             "thread:delegated-task:a [completed]:\n- Done.")
+
 
 @pytest.mark.parametrize("notice", [
     PR_UPDATE,
@@ -316,6 +321,9 @@ ORCA = ("---- From: ORCA:ITEMS (orca:items) (status) ----\n"
     "Recurring scheduled review, started by Windows Task Scheduler (set up 2026-01-01).",
     ORCA,
     ORCA.replace("----", "\u2500" * 4).replace("\n", "\r\n"),
+    SCHEDULED,
+    DELEGATED,
+    'Delegated task "Check the guide" [completed] in child thread thread:delegated-task:b:\nDone.',
 ])
 def test_notices_stay_separate_from_the_person_in_the_same_minute(tmp_path, notice):
     path = write_transcript(tmp_path / "t.jsonl", [
@@ -347,6 +355,8 @@ def test_queued_notices_keep_their_source_and_drop_the_rules_preamble(tmp_path):
     "Update on pull request #12, which T3 Code is watching for you: what does this mean?",
     "Recurring scheduled review, started by Windows Task Scheduler yesterday. Did it run?",
     "Follow-up check 1 of 2 is done", "Recurring scheduled review, please reschedule it",
+    "Delegated task is done, what next?", "Why does it say this?\n" + DELEGATED,
+    "T3 Code: scheduled task did not run", "What is this?\n" + SCHEDULED,
     "Continue where you left off.", "Continue where you left off. Your last turn was cut short.",
 ])
 def test_similar_human_words_stay_user_text(tmp_path, text):
