@@ -322,3 +322,21 @@ def test_a_numeric_scalar_alias_does_not_crash_the_export(tmp_path):
     result, linker = _export_with_alias(tmp_path, "2026", "2026")
     assert result.returncode == 0, result.stderr
     assert "[2026](Target.md)" in linker.read_text(encoding="utf-8")
+
+
+def test_links_inside_a_table_resolve_like_links_outside_one(tmp_path):
+    vault = tmp_path / "v2"
+    vault.mkdir()
+    (vault / "blue-lamp.md").write_text("# Blue lamp\n", encoding="utf-8")
+    (vault / "lamp.png").write_bytes(b"png")
+    (vault / "Overview.md").write_text(
+        "| Project | Photo |\n| --- | --- |\n"
+        "| [[blue-lamp\\|Blue Lamp]] | ![[lamp.png\\|200]] |\n\n"
+        "Outside: [[blue-lamp|Blue Lamp]] and ![[lamp.png|200]]\n",
+        encoding="utf-8",
+    )
+    result = _run_export(vault)
+
+    assert result.returncode == 0, result.stderr
+    out = (_bundle(vault) / "Overview.md").read_text(encoding="utf-8")
+    assert "| [Blue Lamp](blue-lamp.md) | ![200](lamp.png) |" in out
