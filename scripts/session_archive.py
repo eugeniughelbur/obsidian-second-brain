@@ -138,10 +138,18 @@ _ORCA_CHECKBACK = re.compile(
     r"^[\u2500 \t-]*From: ORCA:ITEMS \(orca:items\) \(status\)[\u2500 \t-]*\r?\n"
     r"Subject: Orca checked back \(item \d+\b", re.M,
 )
+# T3 Code sends both of these as plain user rows: a scheduled prompt, and the
+# report of a task the agent delegated.
+_T3_SCHEDULED = re.compile(
+    r'\[T3 Code: scheduled task ".{1,300}?" sent this prompt, not the user typing in this chat\.\]')
+_T3_DELEGATED = re.compile(
+    r"Delegated task [^\n]{1,600}? in child thread thread:delegated-task:")
 
 
 def _automation_notice(text: str) -> str:
     """Return the notice without injected rules, or an empty string for ordinary text."""
+    if _T3_SCHEDULED.match(text) or _T3_DELEGATED.match(text):
+        return text
     if _PR_WATCH.match(text) or _FOLLOW_UP.match(text) or _SCHEDULED_REVIEW.match(text):
         return text
     if _ORCA_CHECKBACK.match(text):
