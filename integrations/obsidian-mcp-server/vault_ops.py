@@ -183,7 +183,6 @@ _STATUS_RE = re.compile(r"(?m)^status:\s*['\"]?([A-Za-z0-9_-]+)")
 # own status was never updated - the exact "vault forgot to update the old
 # note" failure the freshness policy warns about. Checked within the candidate
 # set only (both notes compete on the same query), so it stays O(results).
-_SUPERSEDES_RE = re.compile(r"(?m)^supersedes:\s*(.+)$")
 _WIKILINK_TARGET_RE = re.compile(r"\[\[([^\]|#]+)")
 # Typed-edge supersession (#408). A note states "I replace that one" either as
 # the legacy top-level `supersedes:` scalar or as a `relations:` block - and it
@@ -255,9 +254,14 @@ def _supersession_edges(text: str) -> tuple[set, set]:
     paths with, so a vault-relative path in the link resolves. A `relations:`
     key outside the two supersession types produces an edge the freshness rerank
     does not act on; the typed-edge lint still validates it."""
-    fm_lines, _, had_fm = _split_frontmatter(text[:_EDGE_SCAN_CHARS])
+    window = text[:_EDGE_SCAN_CHARS]
+    fm_lines, _, had_fm = _split_frontmatter(window)
     if not had_fm:
-        return set(), set()
+        if not (window.startswith("---") and len(window) == _EDGE_SCAN_CHARS):
+            return set(), set()
+        # The frontmatter is longer than the window, so its closing fence is not
+        # in view. Read the lines that are, without the last one, which may be cut.
+        fm_lines = window.splitlines()[1:-1]
 
     def targets(raw: str) -> set:
         return {_link_stem(t) for t in _WIKILINK_TARGET_RE.findall(raw) if t.strip()}
@@ -269,7 +273,9 @@ def _supersession_edges(text: str) -> tuple[set, set]:
     for line in fm_lines:
         if not line.strip():
             continue
-        if line[:1] not in (" ", "\t"):
+        # YAML allows the items of a list at column 0, under their key.
+        item_at_col_0 = line.startswith("-") and key in sinks
+        if line[:1] not in (" ", "\t") and not item_at_col_0:
             # A column-0 key ends any open block and may open a new one.
             m = _EDGE_KEY_RE.match(line)
             key = None
@@ -331,15 +337,12 @@ def _freshness_rerank(results, vault: Path, current_intent: bool):
             text = ""
         head = text[:400]
         heads.append(head)
-        for line in _SUPERSEDES_RE.findall(head):
-            for target in _WIKILINK_TARGET_RE.findall(line):
-                superseded_targets.add(_link_stem(target))
         if not text:
             continue
         supersedes, superseded_by = _supersession_edges(text)
         superseded_targets |= supersedes
         if superseded_by:
-            self_superseded.add(PurePosixPath(r["path"]).stem.lower())
+            self_superseded.add(r["path"])
 
     rescored = []
     for i, (r, head) in enumerate(zip(results, heads, strict=True)):
@@ -354,7 +357,7 @@ def _freshness_rerank(results, vault: Path, current_intent: bool):
             weight *= _STATUS_FADE
         # Own edge: `relations.superseded_by` is the note saying it no longer
         # holds - the same admission `status: superseded` makes.
-        if stem in self_superseded:
+        if r["path"] in self_superseded:
             weight *= _STATUS_FADE
         if current_intent and head:
             weight *= _freshness_weight(_note_age_days(head, vault / r["path"]), True)

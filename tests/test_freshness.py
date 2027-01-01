@@ -218,6 +218,60 @@ def test_supersession_edges_tolerates_no_frontmatter():
     assert vault_ops._supersession_edges("plain body, supersedes: [[x]]\n") == (set(), set())
 
 
+def test_supersession_edges_reads_a_list_at_column_0():
+    """Valid YAML, and the shape PyYAML writes by default."""
+    text = '---\nsupersedes:\n- "[[a]]"\n- "[[b]]"\nstatus: active\n- "[[c]]"\n---\nbody\n'
+    assert vault_ops._supersession_edges(text) == ({"a", "b"}, set())
+
+
+def test_supersession_edges_reads_frontmatter_longer_than_the_window():
+    """The closing fence is past the window, but the claim is inside it."""
+    sources = "".join(f'  - "https://example.com/{i:04}/{"a" * 60}"\n' for i in range(60))
+    text = f'---\nsupersedes: "[[a]]"\nsources:\n{sources}---\nbody\n'
+    assert text.index("\n---\n") > vault_ops._EDGE_SCAN_CHARS
+    assert vault_ops._supersession_edges(text) == ({"a"}, set())
+
+
+def test_supersession_edges_ignores_a_short_note_with_no_closing_fence():
+    assert vault_ops._supersession_edges('---\nsupersedes: "[[a]]"\nbody\n') == (set(), set())
+
+
+def test_freshness_rerank_ignores_supersedes_in_body_prose(tmp_path):
+    """A `supersedes: [[...]]` line in body prose (not frontmatter) must not fade its target."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "target.md").write_text("---\ntype: note\n---\nactive target\n", encoding="utf-8")
+    (vault / "guide.md").write_text(
+        "---\ntype: note\n---\nExample schema:\nsupersedes: [[target]]\n",
+        encoding="utf-8",
+    )
+    results = [{"path": "target.md", "title": "target"}, {"path": "guide.md", "title": "guide"}]
+
+    out = vault_ops._freshness_rerank(results, vault, current_intent=False)
+    assert [r["path"] for r in out] == ["target.md", "guide.md"]
+
+
+def test_freshness_rerank_superseded_by_scopes_to_exact_path(tmp_path):
+    """`relations.superseded_by` fades only the note that declares it, not a same-stem sibling."""
+    vault = tmp_path / "vault"
+    (vault / "active").mkdir(parents=True)
+    (vault / "archive").mkdir(parents=True)
+    (vault / "active" / "plan.md").write_text("---\ntype: note\n---\nactive\n", encoding="utf-8")
+    (vault / "archive" / "plan.md").write_text(
+        '---\ntype: note\nrelations:\n  superseded_by: ["[[new-plan]]"]\n---\nold\n',
+        encoding="utf-8",
+    )
+    (vault / "other.md").write_text("---\ntype: note\n---\nother\n", encoding="utf-8")
+    results = [
+        {"path": "active/plan.md", "title": "plan"},
+        {"path": "other.md", "title": "other"},
+        {"path": "archive/plan.md", "title": "plan"},
+    ]
+
+    out = vault_ops._freshness_rerank(results, vault, current_intent=False)
+    assert [r["path"] for r in out] == ["active/plan.md", "other.md", "archive/plan.md"]
+
+
 def test_search_ranks_relations_superseded_note_last(tmp_path, monkeypatch):
     """End to end through `search()` with the semantic arm forced off, which is
     the path the issue reported (`OBSIDIAN_SEARCH_SEMANTIC=0`)."""
