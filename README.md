@@ -383,7 +383,7 @@ Shared agent memory isn't new. What Crew adds is the three parts above.
 | `/obsidian-retrieval-eval` | Measures vault search quality -- recall@k + MRR on natural-language questions, with the concrete failures and ranked fixes |
 | `/obsidian-decide [--formal]` | Logs decisions to the right project notes; `--formal` writes a full ADR record (the vault knows why it's structured this way) |
 | `/obsidian-visualize` | Generates a visual canvas map of your second brain |
-| `/obsidian-learn` | Reviews vault learnings, prunes stale ones, surfaces patterns to promote into rules, and lists `_CLAUDE.md` rules older than 90 days for a keep-or-drop check |
+| `/obsidian-learn` | Reviews vault learnings, prunes stale ones, surfaces patterns to promote into rules, and lists `_CLAUDE.md` rules older than 90 days for a keep-or-drop check. `/obsidian-learn chats` reads your past Claude Code chats and shows what you keep correcting |
 | `/obsidian-init` | Generates `_CLAUDE.md`, `index.md`, `log.md` |
 | `/obsidian-architect` | Scans a codebase and writes maintained architecture notes (overview, modules, decisions, a code tour in reading order) into the vault; re-run to refresh only the notes the code has outgrown |
 | `/crew setup` | Shared job log and lessons with a human keep decision; works without Obsidian |
