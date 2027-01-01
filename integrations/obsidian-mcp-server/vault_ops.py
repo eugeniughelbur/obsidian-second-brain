@@ -183,7 +183,6 @@ _STATUS_RE = re.compile(r"(?m)^status:\s*['\"]?([A-Za-z0-9_-]+)")
 # own status was never updated - the exact "vault forgot to update the old
 # note" failure the freshness policy warns about. Checked within the candidate
 # set only (both notes compete on the same query), so it stays O(results).
-_SUPERSEDES_RE = re.compile(r"(?m)^supersedes:\s*(.+)$")
 _WIKILINK_TARGET_RE = re.compile(r"\[\[([^\]|#]+)")
 # Typed-edge supersession (#408). A note states "I replace that one" either as
 # the legacy top-level `supersedes:` scalar or as a `relations:` block - and it
@@ -331,15 +330,12 @@ def _freshness_rerank(results, vault: Path, current_intent: bool):
             text = ""
         head = text[:400]
         heads.append(head)
-        for line in _SUPERSEDES_RE.findall(head):
-            for target in _WIKILINK_TARGET_RE.findall(line):
-                superseded_targets.add(_link_stem(target))
         if not text:
             continue
         supersedes, superseded_by = _supersession_edges(text)
         superseded_targets |= supersedes
         if superseded_by:
-            self_superseded.add(PurePosixPath(r["path"]).stem.lower())
+            self_superseded.add(r["path"])
 
     rescored = []
     for i, (r, head) in enumerate(zip(results, heads, strict=True)):
@@ -354,7 +350,7 @@ def _freshness_rerank(results, vault: Path, current_intent: bool):
             weight *= _STATUS_FADE
         # Own edge: `relations.superseded_by` is the note saying it no longer
         # holds - the same admission `status: superseded` makes.
-        if stem in self_superseded:
+        if r["path"] in self_superseded:
             weight *= _STATUS_FADE
         if current_intent and head:
             weight *= _freshness_weight(_note_age_days(head, vault / r["path"]), True)
