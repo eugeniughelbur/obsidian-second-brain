@@ -372,7 +372,8 @@ def main():
         from_dir = pathlib.PurePath(from_rel).parent
 
         def repl(m):
-            embed, inner = m.group(1), m.group(2)
+            # inside a table Obsidian escapes the alias pipe as `\|`
+            embed, inner = m.group(1), m.group(2).replace("\\|", "|")
             target = inner.split("|", 1)[0].split("#", 1)[0].strip()
             display = inner.split("|", 1)[1].strip() if "|" in inner else target
             tgt_rel = name_to_rel.get(_nfc(_link_name(target)).lower())
@@ -416,7 +417,7 @@ def main():
                 continue
             m = WIKILINK_RE.fullmatch(s)
             if m:
-                target = m.group(2).split("|", 1)[0].split("#", 1)[0].strip()
+                target = m.group(2).replace("\\|", "|").split("|", 1)[0].split("#", 1)[0].strip()
                 tgt_rel = name_to_rel.get(_nfc(_link_name(target)).lower())
                 if not tgt_rel:
                     continue
