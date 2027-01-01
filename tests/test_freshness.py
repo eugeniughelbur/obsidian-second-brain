@@ -218,6 +218,24 @@ def test_supersession_edges_tolerates_no_frontmatter():
     assert vault_ops._supersession_edges("plain body, supersedes: [[x]]\n") == (set(), set())
 
 
+def test_supersession_edges_reads_a_list_at_column_0():
+    """Valid YAML, and the shape PyYAML writes by default."""
+    text = '---\nsupersedes:\n- "[[a]]"\n- "[[b]]"\nstatus: active\n- "[[c]]"\n---\nbody\n'
+    assert vault_ops._supersession_edges(text) == ({"a", "b"}, set())
+
+
+def test_supersession_edges_reads_frontmatter_longer_than_the_window():
+    """The closing fence is past the window, but the claim is inside it."""
+    sources = "".join(f'  - "https://example.com/{i:04}/{"a" * 60}"\n' for i in range(60))
+    text = f'---\nsupersedes: "[[a]]"\nsources:\n{sources}---\nbody\n'
+    assert text.index("\n---\n") > vault_ops._EDGE_SCAN_CHARS
+    assert vault_ops._supersession_edges(text) == ({"a"}, set())
+
+
+def test_supersession_edges_ignores_a_short_note_with_no_closing_fence():
+    assert vault_ops._supersession_edges('---\nsupersedes: "[[a]]"\nbody\n') == (set(), set())
+
+
 def test_freshness_rerank_ignores_supersedes_in_body_prose(tmp_path):
     """A `supersedes: [[...]]` line in body prose (not frontmatter) must not fade its target."""
     vault = tmp_path / "vault"

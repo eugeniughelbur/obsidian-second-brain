@@ -254,9 +254,14 @@ def _supersession_edges(text: str) -> tuple[set, set]:
     paths with, so a vault-relative path in the link resolves. A `relations:`
     key outside the two supersession types produces an edge the freshness rerank
     does not act on; the typed-edge lint still validates it."""
-    fm_lines, _, had_fm = _split_frontmatter(text[:_EDGE_SCAN_CHARS])
+    window = text[:_EDGE_SCAN_CHARS]
+    fm_lines, _, had_fm = _split_frontmatter(window)
     if not had_fm:
-        return set(), set()
+        if not (window.startswith("---") and len(window) == _EDGE_SCAN_CHARS):
+            return set(), set()
+        # The frontmatter is longer than the window, so its closing fence is not
+        # in view. Read the lines that are, without the last one, which may be cut.
+        fm_lines = window.splitlines()[1:-1]
 
     def targets(raw: str) -> set:
         return {_link_stem(t) for t in _WIKILINK_TARGET_RE.findall(raw) if t.strip()}
@@ -268,7 +273,9 @@ def _supersession_edges(text: str) -> tuple[set, set]:
     for line in fm_lines:
         if not line.strip():
             continue
-        if line[:1] not in (" ", "\t"):
+        # YAML allows the items of a list at column 0, under their key.
+        item_at_col_0 = line.startswith("-") and key in sinks
+        if line[:1] not in (" ", "\t") and not item_at_col_0:
             # A column-0 key ends any open block and may open a new one.
             m = _EDGE_KEY_RE.match(line)
             key = None
