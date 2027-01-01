@@ -98,8 +98,8 @@ _pi_emit_prompts() {
 
 _pi_command_takes_args() {
   local file="$1"
-  command_body "$file" | grep -qE '<[^>]+>' \
-    || parse_frontmatter "$file" description | grep -qE '<[^>]+>'
+  # No pipe into `grep -q`: see emit_skill_title in adapters/lib.sh.
+  grep -qE '<[^>]+>' <<< "$(command_body "$file"; parse_frontmatter "$file" description)"
 }
 
 _pi_rewrite_paths_for_prompt() {
