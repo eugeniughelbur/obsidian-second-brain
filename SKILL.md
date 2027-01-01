@@ -822,11 +822,13 @@ The vault knows why it's structured the way it is - when a future session asks "
 
 ---
 
-### `/obsidian-learn [recent|all|topic]`
+### `/obsidian-learn [recent|all|topic|chats]`
 
 **Reviews the lessons scattered across the vault and turns them into a living rulebook.**
 
 Scans daily notes, dev logs, ADRs, and auto-generated pattern reports for lessons, mistakes, and wins, then classifies each as active, stale, superseded, or a promotion candidate (appeared 3+ times - worth becoming a permanent rule in `_CLAUDE.md`). Default scope is the last 30 days (`all` for the whole vault, or a named topic). Writes a Learnings Review to `wiki/concepts/YYYY-MM-DD - Learnings Review.md` and offers to promote candidates or archive stale lessons with confirmation. It also runs `scripts/rule_dates.py` on `_CLAUDE.md` and lists every rule whose newest `added` or `checked` date is more than 90 days old, plus undated lines in `## Corrections`, then walks them one at a time: keep (re-stamped `(checked <today>)`), rewrite or drop. Lessons that are not reviewed do not compound.
+
+`/obsidian-learn chats` reads past chats instead of notes. `scripts/chat_replies.py` lists what the owner said back to the agent in every Claude Code chat on the computer (last 30 days, `chats all` for everything, `chats here` for the current folder), with secrets redacted and tool output left out. The agent groups what came back on 3 or more separate days, opens the chat around each finding to check it, and shows at most 5 with quotes, dates and a proposed fix. A fix is a check (script, hook or test) before it is another line in `_CLAUDE.md`. Nothing is written until the owner approves it.
 
 ---
 
