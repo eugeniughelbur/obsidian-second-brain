@@ -36,6 +36,7 @@ The optional argument is a scope: `recent` (last 30 days, default), `all` (entir
    ```bash
    uv run --directory "SKILL_ROOT" python scripts/rule_dates.py --path "<vault>"
    ```
+   If the agent's global instructions file holds dated rules (`~/.claude/CLAUDE.md` for Claude Code), run it once more with `--path` on that file.
    It prints JSON: `due` (rules whose newest `added` or `checked` date is more than 90 days old, oldest first), `undated_corrections` (lines in `## Corrections` with no date) and `has_corrections_section`. It never edits the file. If `missing` is true, the vault has no `_CLAUDE.md`: skip this step.
 
 5. Generate the Learnings Report:
@@ -76,11 +77,14 @@ Lessons that aren't reviewed don't compound. This command turns scattered notes 
 
 ## Check before rule
 
-A rule in `_CLAUDE.md` is text an agent has to notice and obey, and every line is paid for at each session start. So before proposing a new line, take the first of these that fits:
+A rule in `_CLAUDE.md` is text an agent has to notice and obey, and every line is paid for at each session start. So before proposing a new line, look for an instruction that says the opposite. Hooks and plugins that add text to every message count. Two instructions that fight are fixed by removing one, not by adding a third. If there is none, take the first of these that fits:
 
 1. **A check.** Can a script, hook, test or template refuse the mistake? Banned characters, a missing field, a length limit, a wrong folder and a forgotten command all can. Say in one line what it checks, where it runs, and which existing check it could join.
 2. **A sharper rule.** A rule already covers it: rewrite that line instead of adding a second one.
-3. **A new rule.** One imperative line for `## Corrections`, ending in `(added YYYY-MM-DD)`. Use this when the mistake needs judgment that no check has.
+3. **A new rule.** One imperative line, ending in `(added YYYY-MM-DD)`. Use this when the mistake needs judgment that no check has. Put it where the agent will read it when the mistake happens:
+   - about this vault: `_CLAUDE.md`, under `## Corrections`
+   - a habit in every project (reply length, tone, how work is checked): the agent's global instructions file, `~/.claude/CLAUDE.md` for Claude Code. `_CLAUDE.md` is read only when the agent works with the vault.
+   - about one project: that project's `CLAUDE.md` or `AGENTS.md`
 4. **A command or skill edit.** The lesson is about how one command works. Show the file and the exact change. For a command of this skill, say that an update overwrites local edits, so the lasting fix is an issue or pull request on its repo.
 
 A rule that exists and is still broken is the strongest case for 1: the text has had its chance.
@@ -110,7 +114,7 @@ C5. Check each theme before it is shown. Open at least 2 of its references:
    ```
    It prints the reply with the agent message before it. Drop a theme when the context shows something else, and correct its day count.
 
-C6. Look for a rule that already covers the theme: `_CLAUDE.md`, `~/.claude/CLAUDE.md`, and the `CLAUDE.md` or `AGENTS.md` of the project the chats belong to. If one exists, count the days on or after its date. No date on it means "date unknown": say so and do not guess.
+C6. Look for a rule that already covers the theme: `_CLAUDE.md`, `~/.claude/CLAUDE.md`, and the `CLAUDE.md` or `AGENTS.md` of the project the chats belong to. If one exists, count the days on or after its date. No date on it means "date unknown": say so and do not guess. Look for a conflict too: read the hooks and enabled plugins in `~/.claude/settings.json` that add text to a message, and compare them with the rule.
 
 C7. Pick one destination per theme with "Check before rule" above.
 
@@ -119,13 +123,14 @@ C8. Show at most 5 themes, most days first, then stop and wait. For each:
    - how often: days and chats, with the first and last date
    - 2 short quotes with their dates
    - the rule that exists, with its date, or "no rule yet"
-   - the proposed change, as exact text
+   - the proposed change, as exact text, and the file it goes into
 
    End with one line: how many replies and chats were read, how many themes stayed under 3 days, and `unreadable` if it is not 0. If nothing reached 3 days, say that. Do not lower the bar to have something to show.
 
 C9. Write only what the owner approves, by name or number. Nothing else changes, and there is no report note.
-   - A rule goes into `_CLAUDE.md` under `## Corrections` with `(added <today>)`. Create the section from `references/claude-md-template.md` if it is missing. Write the rule, not the quote: chats hold other people's names and private details.
+   - A rule goes into the file named in step C8, with `(added <today>)`. A sharpened rule stays where it is and gets the date. In `_CLAUDE.md`, create `## Corrections` from `references/claude-md-template.md` if it is missing. Write the rule, not the quote: chats hold other people's names and private details.
    - A check counts as done only after it refuses an example built from the finding and passes a clean one. Show both results. Ask before touching a settings file or another repo.
+   - Copy a global instructions or settings file before you change it, and tell the owner where the copy is. `/obsidian-undo` covers only the vault.
    - Append to the operation log: if `Logs/` exists write `**HH:MM** - learn | chats: N replies read, T themes, K approved` to `Logs/YYYY-MM-DD.md`; otherwise append `## [YYYY-MM-DD] learn | chats: N replies read, T themes, K approved` to `log.md`.
 
    Then delete the `folder` from step C2, also when the owner approves nothing. It holds private chat text.

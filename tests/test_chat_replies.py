@@ -245,3 +245,20 @@ def test_the_command_asks_first_and_prefers_a_check():
     assert section.index("**A check.**") < section.index("**A new rule.**")
     steps = body.split("## Scope `chats`", 1)[1]
     assert steps.index("then stop and wait") < steps.index("Write only what the owner approves")
+
+
+def test_a_habit_goes_to_the_file_every_project_reads():
+    body = (REPO_ROOT / "commands" / "obsidian-learn.md").read_text(encoding="utf-8")
+    section = body.split("## Check before rule", 1)[1].split("## Scope `chats`", 1)[0]
+    assert "a habit in every project" in section and "`~/.claude/CLAUDE.md`" in section
+    assert section.index("says the opposite") < section.index("**A check.**")
+    assert "with `--path` on that file" in body, "dated global rules must come up for review too"
+
+
+def test_rule_dates_reads_a_global_instructions_file(tmp_path):
+    rules = tmp_path / "CLAUDE.md"
+    rules.write_text("# Global\n\n- Short replies (added 2026-01-01)\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "rule_dates.py"),
+                           "--path", str(rules), "--today", "2026-12-01"],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert [r["text"] for r in json.loads(done.stdout)["due"]] == ["Short replies (added 2026-01-01)"]
