@@ -93,6 +93,24 @@ def _skipped(parts) -> bool:
     return any(p.lower() in SKIP_DIRS or p.lower().endswith("templates") for p in parts)
 
 
+class _NoteLoader(yaml.SafeLoader):
+    """SafeLoader that keeps a link written without quotes, `[[Note]]`, as text.
+
+    To YAML that is a list inside a list, and the name in it is a value to convert:
+    `[[Acme, Inc]]` became two items and `[[2026-02-20]]` a date. Only the source
+    text still holds the link as written, so it is taken from there."""
+
+    def construct_yaml_seq(self, node):
+        start, end = node.start_mark, node.end_mark
+        raw = start.buffer[start.pointer:end.pointer]
+        if WIKILINK_RE.fullmatch(raw):
+            return raw
+        return super().construct_yaml_seq(node)
+
+
+_NoteLoader.add_constructor("tag:yaml.org,2002:seq", _NoteLoader.construct_yaml_seq)
+
+
 def parse_note(text):
     """Return (fm, body, malformed).
 
@@ -111,7 +129,7 @@ def parse_note(text):
     if not m:
         return {}, text, False
     try:
-        fm = yaml.safe_load(m.group(1)) or {}
+        fm = yaml.load(m.group(1), Loader=_NoteLoader) or {}
     except Exception:
         return {}, text, True
     if not isinstance(fm, dict):
