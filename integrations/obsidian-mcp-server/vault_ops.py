@@ -1680,7 +1680,8 @@ def backlinks(target: str) -> Dict[str, Any]:
     `[[Note|alias]]` and folder-qualified links `[[folder/Note]]` are handled).
     A name that matches several notes returns candidates instead of guessing.
     When the target is one of several notes sharing a stem, only links that
-    name its folder count, because a bare `[[Name]]` could mean any of them.
+    name its folder or a unique alias count, because a bare `[[Name]]` could
+    mean any of them.
     """
     vault = resolve_vault()
     key = (target or "").strip()
@@ -1693,9 +1694,16 @@ def backlinks(target: str) -> Dict[str, Any]:
     if hit is not None:
         stem = _norm_link(idx["paths"][hit])
         shared = len(idx["names"].get(stem, ())) > 1
+        # Bare links through a frontmatter alias count when that alias belongs
+        # only to this note; a shared alias stays ambiguous, like a shared stem.
+        unique_aliases = {
+            name for name, owners in idx["names"].items()
+            if owners == {hit} and name != stem
+        }
     else:  # no live note: still report links to the wanted note, as before
         stem = _norm_link(Path(key).name if "/" in key or key.endswith(".md") else key)
         shared = False
+        unique_aliases = set()
     full = _nfc(hit[:-3]).lower() if hit else ""
     refs: List[str] = []
     for i, md in enumerate(_iter_notes(vault)):
@@ -1705,18 +1713,19 @@ def backlinks(target: str) -> Dict[str, Any]:
         if (rel == hit) if hit else (md.stem.lower() == stem):  # not the note itself
             continue
         text = _read_safe(md, limit=_MAX_FILE_BYTES) or ""
+        links = _wikilinks(text)
         if shared:
             found = any(_nfc(link.strip("/")).lower().removesuffix(".md") == full
-                        for link in _wikilinks(text))
+                        for link in links)
         else:
-            found = any(_norm_link(link) == stem for link in _wikilinks(text))
-        if found:
+            found = any(_norm_link(link) == stem for link in links)
+        if found or any("/" not in link and _norm_link(link) in unique_aliases for link in links):
             refs.append(rel)  # forward slashes on every OS, like the candidates
     out: Dict[str, Any] = {"target": stem, "count": len(refs), "backlinks": sorted(refs)}
     if shared:
         out["note"] = (
             "several notes share this name; only links that name the folder "
-            f"(like [[{hit[:-3]}]]) were counted"
+            f"(like [[{hit[:-3]}]]){' or a unique alias' if unique_aliases else ''} were counted"
         )
     return out
 

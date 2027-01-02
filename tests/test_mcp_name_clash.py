@@ -103,6 +103,61 @@ def test_backlinks_unique_alias_resolves_to_its_note(vault):
     assert got["backlinks"] == ["Daily/one.md"]
 
 
+def test_backlinks_counts_links_written_with_a_unique_alias(vault):
+    v, ops = vault
+    _write(
+        v,
+        "People/Alexander.md",
+        'type: person\naliases: [Lex, "Alex K"]',
+        body="Self mention [[Lex]].\n",
+    )
+    _write(v, "Daily/one.md", body="See [[Alexander]].\n")
+    _write(v, "Daily/two.md", body="Met [[Lex|him]] and [[Alex K#Notes]].\n")
+    _write(v, "Daily/wrong_folder.md", body="Unrelated [[Other/Lex]].\n")
+    for query in ("Alexander", "People/Alexander.md", "Lex"):
+        got = ops.backlinks(query)
+        assert got["backlinks"] == ["Daily/one.md", "Daily/two.md"]
+        assert got["count"] == 2
+        assert got["target"] == "alexander"
+
+
+def test_backlinks_ignores_links_to_a_shared_alias(vault):
+    v, ops = vault
+    _write(v, "People/Alexander.md", "type: person\naliases: [Alex]")
+    _write(v, "Clients/Alex Corp.md", "type: client\naliases: [Alex]")
+    _write(v, "Daily/ambiguous.md", body="See [[Alex]].\n")
+    _write(v, "Daily/exact.md", body="See [[Alexander]].\n")
+    got = ops.backlinks("Alexander")
+    assert got["backlinks"] == ["Daily/exact.md"]
+    assert got["count"] == 1
+
+
+def test_backlinks_shared_stem_counts_unique_alias_but_not_bare_stem(vault):
+    v, ops = vault
+    _write(v, "People/Alex.md", "type: person\naliases: [Alex Smith]")
+    _write(v, "Clients/Alex.md", "type: client")
+    _write(v, "Daily/bare.md", body="Met [[Alex]].\n")
+    _write(v, "Daily/folder.md", body="Met [[People/Alex]].\n")
+    _write(v, "Daily/alias.md", body="Met [[Alex Smith]].\n")
+    for query in ("People/Alex.md", "Alex Smith"):
+        got = ops.backlinks(query)
+        assert got["backlinks"] == ["Daily/alias.md", "Daily/folder.md"]
+        assert got["count"] == 2
+        assert "share this name" in got["note"]
+
+
+def test_backlinks_scalar_block_numeric_and_unicode_aliases(vault):
+    v, ops = vault
+    _write(v, "Concepts/Canonical.md", "type: concept\naliases: Old Name")
+    _write(v, "Concepts/Founder.md", "type: concept\naliases:\n  - Gr\u00fcnder\n  - 0")
+    _write(v, "Daily/one.md", body="Ref [[Old Name]].\n")
+    _write(v, "Daily/two.md", body="Ref [[Gru\u0308nder]] and `[[Old Name]]`.\n")
+    _write(v, "Daily/three.md", body="Ref [[0]].\n")
+    assert ops.backlinks("Canonical")["backlinks"] == ["Daily/one.md"]
+    assert ops.backlinks("Founder")["backlinks"] == ["Daily/three.md", "Daily/two.md"]
+    assert ops.backlinks("0")["backlinks"] == ["Daily/three.md", "Daily/two.md"]
+
+
 def test_backlinks_export_and_trash_copies_are_not_candidates(vault):
     v, ops = vault
     _write(v, "People/Alex.md", "type: person")
