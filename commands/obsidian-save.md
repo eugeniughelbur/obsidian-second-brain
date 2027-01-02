@@ -9,6 +9,7 @@ triggers_es: ["guarda esto", "guarda la conversación", "guarda al vault", "guar
 triggers_pt: ["salve isto", "salve a conversa", "salve no vault", "obsidian save"]
 triggers_ru: ["сохрани это", "сохрани разговор", "сохрани в хранилище", "сохрани в обсидиан"]
 triggers_ko: ["이거 저장해줘", "대화 내용 저장해줘", "보관함에 저장해", "옵시디언에 저장해", "지금 대화 옵시디언에 저장해줘", "세션 내용 노트로 남겨줘", "오늘 작업 기록해줘", "핵심 결정 볼트에 반영해줘"]
+triggers_ja: ["この会話を保存して", "Obsidianに保存して", "ここまでの話をノートに残して", "大事なところを保管庫に残しておいて"]
 triggers_zh: ["保存这段对话", "把值得保留的内容存进知识库", "把刚才聊的整理进笔记", "保存到我的知识库"]
 ---
 

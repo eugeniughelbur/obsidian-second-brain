@@ -8,6 +8,7 @@ triggers_es: ["notebooklm", "investigación fundamentada en mis notas", "basa es
 triggers_pt: ["notebooklm", "pesquisa ancorada", "ancore a pesquisa no vault", "pergunte ao meu notebook", "pesquisa ancorada em fontes"]
 triggers_ru: ["notebooklm", "ответь по моим источникам", "поищи в моих источниках", "ответь только по моим документам", "ответь по моим материалам"]
 triggers_ko: ["notebooklm", "내 자료만 근거로 답해줘", "내 소스에서 찾아서 답해줘", "내 문서 기반으로 조사해줘"]
+triggers_ja: ["notebooklmで調べて", "自分の資料だけを根拠に答えて", "手元の資料から答えを探して", "資料に書いてあることだけで答えて"]
 triggers_zh: ["用我的资料做研究", "基于知识库回答", "问问我的笔记", "做有来源依据的研究", "用 NotebookLM 研究"]
 ---
 

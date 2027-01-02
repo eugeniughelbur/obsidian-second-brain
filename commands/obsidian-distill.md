@@ -8,6 +8,7 @@ triggers_es: ["destila esto", "condensa esta nota", "resúmelo con fuentes", "de
 triggers_pt: ["destile isto", "condense esta nota", "resuma com fontes", "destile esta fonte", "reduza isto com proveniência"]
 triggers_ru: ["выжми суть", "сократи эту заметку", "сожми с указанием источников", "выдели главные тезисы", "перескажи кратко со ссылками на источник"]
 triggers_ko: ["핵심만 뽑아줘", "이 노트 압축해줘", "출처 달아서 요약해줘", "주요 주장만 추려줘"]
+triggers_ja: ["このノートの要点だけ抜き出して", "出典付きで要約して", "長いから要点だけにして", "この資料を短くまとめて"]
 triggers_zh: ["提炼这篇笔记", "把这个内容压缩成关键结论", "总结这份材料并标明出处", "精简内容但保留来源", "从这个来源提炼要点"]
 ---
 

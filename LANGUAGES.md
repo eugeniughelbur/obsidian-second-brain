@@ -18,7 +18,7 @@ Notes in these languages work too:
 
 ## Command phrases in your language
 
-The [command reference](https://eugeniughelbur.github.io/obsidian-second-brain/) lists the phrases that start each command in English, German, Spanish, Portuguese, Russian, Simplified Chinese, Korean and French. You can say "speichere das" or "保存这段对话" instead of typing `/obsidian-save`.
+The [command reference](https://eugeniughelbur.github.io/obsidian-second-brain/) lists the phrases that start each command in English, German, Spanish, Portuguese, Russian, Simplified Chinese, Korean, French and Japanese. You can say "speichere das" or "保存这段对话" instead of typing `/obsidian-save`.
 
 ## Encoding
 

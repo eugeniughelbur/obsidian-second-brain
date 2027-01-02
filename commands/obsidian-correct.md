@@ -8,6 +8,7 @@ triggers_es: ["registra esta respuesta incorrecta", "te equivocaste en ese dato"
 triggers_pt: ["registre esta resposta errada", "você errou esse dado", "corrija isso no vault", "adicione ao registro de correções"]
 triggers_ru: ["запиши неверный ответ", "ты ошибся в факте", "исправь ошибку в заметке", "добавь в журнал исправлений", "проверь старые исправления"]
 triggers_ko: ["틀린 답 기록해줘", "너 사실을 잘못 말했어", "노트에 잘못된 내용 고쳐줘", "정정 기록에 추가해줘", "지난 정정 내역 확인해줘"]
+triggers_ja: ["さっきの答え間違ってるよ", "それ事実と違う", "間違えた答えを記録して", "ノートの間違いを直して", "前に間違えたところを再チェックして"]
 triggers_zh: ["记录这个错误回答", "你说错了，记住正确答案", "在知识库里改正这个", "加到纠错记录里"]
 ---
 

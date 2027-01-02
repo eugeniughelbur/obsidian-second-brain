@@ -9,6 +9,7 @@ triggers_es: ["nota de hoy", "crea la diaria de hoy", "abre mi diaria", "abre la
 triggers_pt: ["nota de hoje", "crie a nota diária de hoje", "abra a diária", "nota diária de hoje"]
 triggers_ru: ["заметка на сегодня", "создай дневную заметку", "открой дневник", "сегодняшняя заметка"]
 triggers_ko: ["오늘 노트 만들어줘", "데일리 노트 열어줘", "오늘 일지 써줘", "일일 노트 업데이트해줘"]
+triggers_ja: ["今日のノートを作って", "デイリーノートを開いて", "今日のデイリーノート", "デイリーノートを更新して"]
 triggers_zh: ["打开今天的日记", "创建今天的每日笔记", "更新今天的日记", "看看今天要做什么"]
 ---
 

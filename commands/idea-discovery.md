@@ -8,6 +8,7 @@ triggers_es: ["descubre ideas para seguir", "qué rumbos tomar", "qué vale la p
 triggers_pt: ["em que devo trabalhar agora", "descoberta de ideias", "mostre próximos caminhos", "o que vale a pena perseguir"]
 triggers_ru: ["чем мне заняться дальше", "что делать дальше", "какие идеи стоит развивать", "найди мне следующее направление"]
 triggers_ko: ["이제 뭐 하면 좋을까", "다음에 뭘 작업할지 골라줘", "키워볼 만한 아이디어 찾아줘", "다음 방향 제안해줘"]
+triggers_ja: ["次は何をやればいいかな", "次に取り組むことを提案して", "次の一手が思いつかない", "寝かせてるアイデアで進める価値があるのはどれ"]
 triggers_zh: ["我接下来该做什么", "帮我找下一个方向", "有哪些想法值得继续", "从笔记里发现新方向"]
 ---
 

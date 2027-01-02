@@ -8,6 +8,7 @@ triggers_es: ["promociona esta idea", "convierte esto en proyecto", "haz un proy
 triggers_pt: ["promova esta ideia", "transforme isto em projeto", "crie um projeto a partir disto", "eleve esta ideia"]
 triggers_ru: ["преврати идею в проект", "сделай из этого проект", "идея созрела для проекта", "оформи идею как проект"]
 triggers_ko: ["아이디어를 프로젝트로 승격해줘", "이걸로 프로젝트 만들자", "이 아이디어 이제 본격적으로 해보자", "아이디어를 프로젝트로 키워줘"]
+triggers_ja: ["このアイデアをプロジェクトにして", "このアイデアを本格的に進めたい", "アイデアをプロジェクトに格上げして", "これもうプロジェクトにしよう"]
 triggers_zh: ["把这个想法变成项目", "将这条灵感升级为项目", "为这个想法建立完整项目", "把它拆成项目和任务"]
 ---
 

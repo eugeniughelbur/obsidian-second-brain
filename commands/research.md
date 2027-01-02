@@ -8,6 +8,7 @@ triggers_es: ["investiga esto", "búscalo", "busca información sobre", "investi
 triggers_pt: ["pesquise isto", "procure", "encontre informações sobre", "pesquisa perplexity"]
 triggers_ru: ["исследуй это", "поищи информацию о", "найди информацию про", "погугли про"]
 triggers_ko: ["이거 조사해줘", "웹에서 찾아 정리해줘", "에 대한 정보 찾아줘", "검색해서 알아봐줘", "이 주제 자료 조사해줘", "근거 모아서 비교 조사해줘"]
+triggers_ja: ["これについて調べて", "ネットで調べて", "出典付きで調べて", "最新の情報を集めて"]
 triggers_zh: ["研究一下这个问题", "帮我查资料", "搜索关于这个主题的信息", "做一份带引用的网络研究"]
 ---
 

@@ -9,6 +9,7 @@ triggers_es: ["revisión de la bóveda", "revisa mis notas viejas", "qué notas 
 triggers_pt: ["check-in do cofre", "revise minhas notas antigas", "quais notas estão desatualizadas", "me pergunte sobre notas antigas"]
 triggers_ru: ["актуальны ли мои старые заметки", "проверь мои старые заметки", "какие заметки устарели", "спроси меня про старые заметки"]
 triggers_ko: ["오래된 노트 아직 맞는지 확인해줘", "낡은 노트 점검하자", "어떤 노트가 오래됐어", "예전 정보 나한테 물어봐줘"]
+triggers_ja: ["古いノートがまだ正しいか確認して", "情報が古くなってるノートはどれ", "昔のノートの内容を私に確認して", "しばらく見てないノートを点検しよう"]
 triggers_zh: ["知识库核对", "检查我的旧笔记", "哪些笔记过时了", "问我旧笔记有没有更新"]
 ---
 

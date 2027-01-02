@@ -9,6 +9,7 @@ triggers_es: ["configurar Crew", "ver el registro de Crew"]
 triggers_pt: ["configurar o Crew", "ver o registro do Crew"]
 triggers_ru: ["настрой crew", "что делали другие агенты", "покажи журнал crew", "общий журнал агентов"]
 triggers_ko: ["crew 설정해줘", "다른 에이전트들이 뭐 했는지 알려줘", "crew 로그 보여줘", "에이전트 공용 일지 확인해줘"]
+triggers_ja: ["crewを使えるようにして", "crewの記録を見せて", "他のエージェントは何してた", "エージェント共有の日誌を確認して"]
 triggers_zh: ["设置 Crew", "查看 Crew 日志"]
 ---
 
