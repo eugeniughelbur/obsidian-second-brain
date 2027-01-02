@@ -8,6 +8,7 @@ triggers_es: ["revisa los aprendizajes", "qué he aprendido", "muéstrame las le
 triggers_pt: ["revise aprendizados", "o que eu aprendi", "mostre lições", "reduza aprendizados", "o que eu vivo corrigindo"]
 triggers_ru: ["покажи уроки", "чему я научился", "пересмотри выводы", "убери устаревшие уроки", "что я постоянно исправляю"]
 triggers_ko: ["배운 점 보여줘", "내가 뭘 배웠지", "교훈 다시 훑어보자", "낡은 교훈 정리해줘", "내가 자꾸 고쳐주는 게 뭐야"]
+triggers_ja: ["これまでの学びを見せて", "何を学んだか振り返りたい", "古くなった教訓を整理して", "毎回同じこと直してる気がする", "過去のチャットから学びを拾って"]
 triggers_zh: ["回顾我学到的东西", "我最近学到了什么", "整理知识库里的经验", "清理过时的学习记录", "我总是在纠正什么"]
 ---
 

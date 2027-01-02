@@ -8,6 +8,7 @@ triggers_es: ["nuevo proyecto", "crea una nota de proyecto", "configura el proye
 triggers_pt: ["novo projeto", "crie uma nota de projeto", "configuração de projeto", "inicie um projeto"]
 triggers_ru: ["новый проект", "создай заметку проекта", "заведи проект", "начинаем проект"]
 triggers_ko: ["새 프로젝트", "프로젝트 노트 만들어줘", "프로젝트 하나 시작하자", "프로젝트 셋업해줘"]
+triggers_ja: ["新しいプロジェクトを始める", "プロジェクトのノートを作って", "プロジェクトを立ち上げたい", "プロジェクトノートを更新して"]
 triggers_zh: ["创建一个新项目", "新建项目笔记", "开始这个项目", "为项目建立基本结构"]
 ---
 

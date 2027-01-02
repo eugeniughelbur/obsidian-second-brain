@@ -8,6 +8,7 @@ triggers_es: ["x pulse", "qué es tendencia en twitter", "escanea x en busca de"
 triggers_pt: ["x pulse", "o que está em alta no x", "escaneie o x em busca de", "pulso do twitter"]
 triggers_ru: ["что в тренде в твиттере", "что обсуждают в твиттере", "просканируй X по теме", "о чём сейчас пишут в X"]
 triggers_ko: ["트위터에서 뭐가 핫해", "X 트렌드 알려줘", "X에서 이 주제 훑어줘", "트위터 반응 동향 봐줘"]
+triggers_ja: ["Xで今何が話題", "Xのトレンドを教えて", "Twitterで何がバズってる", "この話題のXでの反応を見て"]
 triggers_zh: ["看看 X 上这个话题的趋势", "推特上这个话题有什么热点", "扫描 X 上的热门讨论", "分析这个主题的社交媒体风向"]
 ---
 

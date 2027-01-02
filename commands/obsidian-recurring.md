@@ -8,6 +8,7 @@ triggers_es: ["tarea recurrente", "obligación mensual", "recuérdamelo cada mes
 triggers_pt: ["tarefa recorrente", "obrigação mensal", "me lembre todo mês", "pagamento recorrente", "acompanhe algo recorrente"]
 triggers_ru: ["регулярная задача", "ежемесячный платёж", "напоминай каждый месяц", "повторяющийся платёж", "отслеживай регулярные платежи"]
 triggers_ko: ["반복 업무 등록해줘", "매달 알려줘", "정기 결제 추적해줘", "매월 납부 챙겨줘", "주기적으로 해야 하는 일이야"]
+triggers_ja: ["毎月リマインドして", "毎週やることに追加して", "定期的な支払いを記録して", "毎月の支払いを忘れないようにして", "定期タスクとして登録して"]
 triggers_zh: ["添加一个周期任务", "每个月提醒我", "记录这项定期付款", "跟踪一个重复事项", "记录一件要定期处理的事"]
 ---
 

@@ -9,6 +9,7 @@ triggers_es: ["guarda a esta persona", "añade una persona", "nueva nota de cont
 triggers_pt: ["salve esta pessoa", "adicione uma pessoa", "nova nota de contato", "crie uma nota de pessoa"]
 triggers_ru: ["запомни этого человека", "добавь человека", "заведи заметку о человеке", "новый контакт"]
 triggers_ko: ["이 사람 기억해둬", "인물 추가해줘", "인물 노트 만들어줘", "새 연락처 등록해줘"]
+triggers_ja: ["この人のことを覚えておいて", "人物ノートを作って", "この人を登録して", "この人の情報を更新して"]
 triggers_zh: ["保存这个人的信息", "新建联系人笔记", "为这个人建档", "更新这个人的资料"]
 ---
 

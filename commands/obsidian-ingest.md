@@ -8,6 +8,7 @@ triggers_es: ["haz una ingesta de esta fuente", "añade este artículo", "import
 triggers_pt: ["ingira esta fonte", "adicione este artigo", "importe isto", "absorva isto"]
 triggers_ru: ["добавь этот источник", "добавь эту статью", "импортируй это", "добавь это в базу знаний"]
 triggers_ko: ["이 자료 흡수해줘", "이 글 추가해줘", "이거 가져와서 정리해", "지식 베이스에 넣어줘", "이 자료 볼트에 흡수해줘", "문서 내용으로 엔티티 노트 갱신해줘", "새 소스 인제스트해줘", "관련 노트들 업데이트해줘"]
+triggers_ja: ["この記事を取り込んで", "この資料を保管庫に入れて", "このフォルダをまとめて取り込んで", "これを読んでノートに反映して"]
 triggers_zh: ["把这篇文章纳入知识库", "导入这份资料", "用这个来源更新我的笔记", "消化这份材料"]
 ---
 

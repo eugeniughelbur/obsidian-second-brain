@@ -9,6 +9,7 @@ triggers_es: ["captura esta idea", "guarda esta idea", "nota rápida", "apunta e
 triggers_pt: ["capture esta ideia", "salve esta ideia", "anotação rápida", "registre um pensamento"]
 triggers_ru: ["запиши идею", "сохрани эту идею", "быстрая заметка", "запиши мысль"]
 triggers_ko: ["아이디어 메모해줘", "이 아이디어 저장해", "빠른 메모", "생각난 거 적어둬"]
+triggers_ja: ["このアイデアをメモして", "ちょっとメモしといて", "思いついたから書いといて", "忘れないうちにアイデアを残して"]
 triggers_zh: ["记下这个想法", "帮我快速记一笔", "先把这个灵感存下来", "随手记一下"]
 ---
 

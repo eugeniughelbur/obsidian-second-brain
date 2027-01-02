@@ -9,6 +9,7 @@ triggers_es: ["haz una lluvia de ideas conmigo", "piensa esto conmigo", "ayúdam
 triggers_pt: ["faça um brainstorm comigo", "pense nisso comigo", "me ajude a desenhar isto", "me entreviste sobre esta ideia"]
 triggers_ru: ["давай побрейнштормим", "помоги продумать идею", "давай вместе обдумаем идею", "помоги спроектировать это", "поспрашивай меня про эту идею"]
 triggers_ko: ["브레인스토밍 하자", "같이 고민해줘", "이거 설계하는 거 도와줘", "아이디어에 대해 나한테 질문해줘", "생각 정리 좀 도와줘"]
+triggers_ja: ["ブレストしよう", "壁打ち相手になって", "一緒に考えて", "このアイデアについて質問して", "質問しながら考えを整理して"]
 triggers_zh: ["陪我头脑风暴", "和我一起把这个想清楚", "通过提问帮我完善这个想法", "帮我设计这个方案"]
 ---
 

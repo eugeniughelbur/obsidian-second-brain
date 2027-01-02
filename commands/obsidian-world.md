@@ -8,6 +8,7 @@ triggers_es: ["carga el contexto", "qué está pasando", "dónde estoy", "ponme 
 triggers_pt: ["carregue contexto", "o que está acontecendo", "onde estou", "carregue meu mundo"]
 triggers_ru: ["загрузи контекст", "введи меня в курс дела", "напомни мой контекст", "напомни кто я и чем занят"]
 triggers_ko: ["컨텍스트 불러와", "지금 상황 브리핑해줘", "내가 어디까지 했더라", "내가 누구고 뭐 중요한지 읽어와"]
+triggers_ja: ["コンテキストを読み込んで", "私のことを思い出して", "今の状況を把握して", "どこまでやったっけ", "前回の続きから始めよう"]
 triggers_zh: ["加载我的完整背景", "告诉我现在的整体状况", "读取我的身份和当前重点", "先了解一下我的情况"]
 ---
 
